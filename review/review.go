@@ -3,6 +3,8 @@
 package review
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"strings"
 
 	"github.com/wolfgarnet/codereview/diff"
@@ -16,6 +18,14 @@ type Change struct {
 	Last    int
 	Added   int
 	Removed int
+	// ID is the change's content identity; see identify.
+	ID string
+}
+
+// Checks remembers which changes have been reviewed, by Change.ID.
+type Checks interface {
+	Reviewed(id string) bool
+	Mark(id string, reviewed bool) error
 }
 
 // File is one changed file under review.
@@ -35,7 +45,8 @@ type File struct {
 
 // Review is the whole set of files.
 type Review struct {
-	Files []*File
+	Files  []*File
+	checks Checks
 }
 
 // New builds a review from parsed diff files.
@@ -44,6 +55,9 @@ func New(files []*diff.File) *Review {
 	for _, file := range files {
 		reviewed := &File{Diff: file, Expanded: map[int]bool{}}
 		reviewed.Changes = findChanges(file.Lines)
+		for index := range reviewed.Changes {
+			reviewed.Changes[index].ID = identify(file, reviewed.Changes[index])
+		}
 		reviewed.Checked = make([]bool, len(reviewed.Changes))
 		if syntax.Supported(file.Path()) {
 			reviewed.Spans = highlight(file.Lines)
@@ -51,6 +65,31 @@ func New(files []*diff.File) *Review {
 		result.Files = append(result.Files, reviewed)
 	}
 	return result
+}
+
+// UseChecks takes the checks of every change from checks, and records later
+// checking and unchecking there.
+func (review *Review) UseChecks(checks Checks) {
+	review.checks = checks
+	for _, file := range review.Files {
+		for index, change := range file.Changes {
+			file.Checked[index] = checks.Reviewed(change.ID)
+		}
+	}
+}
+
+// SetChecked checks or unchecks a change and records it. The check is set
+// even when recording fails, so the reviewer's view stays true to what they
+// did; the error says it will not be remembered.
+func (review *Review) SetChecked(file *File, index int, checked bool) error {
+	if file.Checked[index] == checked {
+		return nil
+	}
+	file.Checked[index] = checked
+	if review.checks == nil {
+		return nil
+	}
+	return review.checks.Mark(file.Changes[index].ID, checked)
 }
 
 // Reviewed counts checked changes.
@@ -108,6 +147,49 @@ func findChanges(lines []diff.Line) []Change {
 		changes = append(changes, change)
 	}
 	return changes
+}
+
+// identityContext is how many unchanged lines either side of a change are
+// part of its identity.
+const identityContext = 3
+
+// identify hashes what makes a change the same change across revisions: the
+// file's path, the change's own lines, and up to identityContext unchanged
+// lines either side. Line numbers are left out, so an edit keeps its identity
+// when code above it grows or shrinks. The context stops at a neighbouring
+// change, so editing a neighbour does not reopen this one.
+//
+// The path is included so the same edit in two files is two reviews; the
+// price is that renaming a file reopens its changes.
+func identify(file *diff.File, change Change) string {
+	hash := sha256.New()
+	write := func(prefix string, text string) {
+		hash.Write([]byte(prefix))
+		hash.Write([]byte(text))
+		hash.Write([]byte{0})
+	}
+	write("path:", file.Path())
+
+	lines := file.Lines
+	first := change.First
+	for first > 0 && change.First-first < identityContext && lines[first-1].Kind == diff.Context {
+		first--
+	}
+	last := change.Last
+	for last < len(lines)-1 && last-change.Last < identityContext && lines[last+1].Kind == diff.Context {
+		last++
+	}
+	for index := first; index <= last; index++ {
+		switch lines[index].Kind {
+		case diff.Added:
+			write("+", lines[index].Text)
+		case diff.Removed:
+			write("-", lines[index].Text)
+		default:
+			write(" ", lines[index].Text)
+		}
+	}
+	return hex.EncodeToString(hash.Sum(nil)[:16])
 }
 
 // highlight colours the old and the new file separately, each as a whole

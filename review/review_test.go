@@ -1,0 +1,184 @@
+package review
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/wolfgarnet/codereview/diff"
+)
+
+// fileOf builds a diff file from lines written as "+text", "-text" or " text",
+// with line numbers counted as git would.
+func fileOf(path string, lines ...string) *diff.File {
+	file := &diff.File{OldPath: path, NewPath: path}
+	oldLine, newLine := 1, 1
+	for _, line := range lines {
+		text := line[1:]
+		switch line[0] {
+		case '+':
+			file.Lines = append(file.Lines, diff.Line{Kind: diff.Added, New: newLine, Text: text})
+			newLine++
+		case '-':
+			file.Lines = append(file.Lines, diff.Line{Kind: diff.Removed, Old: oldLine, Text: text})
+			oldLine++
+		default:
+			file.Lines = append(file.Lines, diff.Line{Kind: diff.Context, Old: oldLine, New: newLine, Text: text})
+			oldLine++
+			newLine++
+		}
+	}
+	return file
+}
+
+func onlyChangeID(t *testing.T, file *diff.File) string {
+	t.Helper()
+	reviewed := New([]*diff.File{file})
+	require.Len(t, reviewed.Files[0].Changes, 1)
+	return reviewed.Files[0].Changes[0].ID
+}
+
+// unchanged returns count context lines named prefix0, prefix1, …
+func unchanged(prefix string, count int) []string {
+	lines := make([]string, count)
+	for index := range lines {
+		lines[index] = " " + prefix + strings.Repeat("x", index)
+	}
+	return lines
+}
+
+func join(parts ...[]string) []string {
+	var result []string
+	for _, part := range parts {
+		result = append(result, part...)
+	}
+	return result
+}
+
+func TestIdentity(t *testing.T) {
+	base := join(unchanged("above", 5), []string{"-old", "+new"}, unchanged("below", 5))
+
+	testCases := []struct {
+		name  string
+		other *diff.File
+		same  bool
+	}{
+		{
+			name:  "same content is the same change",
+			other: fileOf("a.go", base...),
+			same:  true,
+		},
+		{
+			name:  "lines added far above keep the identity",
+			other: fileOf("a.go", join(unchanged("extra", 20), base)...),
+			same:  true,
+		},
+		{
+			name:  "unchanged lines beyond the context do not count",
+			other: fileOf("a.go", join([]string{" different"}, base[1:])...),
+			same:  true,
+		},
+		{
+			name:  "edited change text is a new change",
+			other: fileOf("a.go", join(unchanged("above", 5), []string{"-old", "+newer"}, unchanged("below", 5))...),
+			same:  false,
+		},
+		{
+			name:  "edited context next to the change is a new change",
+			other: fileOf("a.go", join(unchanged("above", 4), []string{" edited", "-old", "+new"}, unchanged("below", 5))...),
+			same:  false,
+		},
+		{
+			name:  "the same edit in another file is another change",
+			other: fileOf("b.go", base...),
+			same:  false,
+		},
+		{
+			name:  "an addition is not the removal of the same text",
+			other: fileOf("a.go", join(unchanged("above", 5), []string{"-new", "+old"}, unchanged("below", 5))...),
+			same:  false,
+		},
+	}
+
+	baseID := onlyChangeID(t, fileOf("a.go", base...))
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			otherID := onlyChangeID(t, testCase.other)
+			if testCase.same {
+				assert.Equal(t, baseID, otherID)
+			} else {
+				assert.NotEqual(t, baseID, otherID)
+			}
+		})
+	}
+}
+
+func TestIdentityIgnoresAnEditedNeighbour(t *testing.T) {
+	first := New([]*diff.File{fileOf("a.go", " a", "-one", "+uno", " b", "-two", "+dos", " c")}).Files[0]
+	second := New([]*diff.File{fileOf("a.go", " a", "-one", "+uno", " b", "-two", "+zwei", " c")}).Files[0]
+	require.Len(t, first.Changes, 2)
+	require.Len(t, second.Changes, 2)
+
+	assert.Equal(t, first.Changes[0].ID, second.Changes[0].ID, "the untouched change")
+	assert.NotEqual(t, first.Changes[1].ID, second.Changes[1].ID, "the edited change")
+}
+
+// memoryChecks is a Checks kept in a map.
+type memoryChecks struct {
+	reviewed map[string]bool
+	marks    int
+}
+
+func (checks *memoryChecks) Reviewed(id string) bool { return checks.reviewed[id] }
+
+func (checks *memoryChecks) Mark(id string, reviewed bool) error {
+	checks.marks++
+	if reviewed {
+		checks.reviewed[id] = true
+	} else {
+		delete(checks.reviewed, id)
+	}
+	return nil
+}
+
+func TestChecksSurviveANewRevision(t *testing.T) {
+	checks := &memoryChecks{reviewed: map[string]bool{}}
+
+	before := New([]*diff.File{fileOf("a.go", join(
+		unchanged("pad", 8),
+		[]string{"-one", "+uno"}, unchanged("gap", 10), []string{"-two", "+dos"},
+	)...)})
+	before.UseChecks(checks)
+	file := before.Files[0]
+	require.NoError(t, before.SetChecked(file, 0, true))
+	require.NoError(t, before.SetChecked(file, 1, true))
+
+	// The author pushes a fix: code is added at the top, the second change is
+	// reworked, and a new change appears.
+	after := New([]*diff.File{fileOf("a.go", join(
+		unchanged("header", 8), []string{"+brand new"}, unchanged("pad", 8),
+		[]string{"-one", "+uno"}, unchanged("gap", 10), []string{"-two", "+deux"},
+	)...)})
+	after.UseChecks(checks)
+
+	assert.Equal(t, []bool{false, true, false}, after.Files[0].Checked,
+		"new change open, untouched change still checked, reworked change open")
+}
+
+func TestSetChecked(t *testing.T) {
+	checks := &memoryChecks{reviewed: map[string]bool{}}
+	reviewed := New([]*diff.File{fileOf("a.go", "+x")})
+	reviewed.UseChecks(checks)
+	file := reviewed.Files[0]
+
+	require.NoError(t, reviewed.SetChecked(file, 0, true))
+	require.NoError(t, reviewed.SetChecked(file, 0, true))
+	assert.Equal(t, 1, checks.marks, "setting the same state again records nothing")
+	assert.True(t, checks.reviewed[file.Changes[0].ID])
+
+	require.NoError(t, reviewed.SetChecked(file, 0, false))
+	assert.Empty(t, checks.reviewed)
+	assert.Equal(t, []bool{false}, file.Checked)
+}

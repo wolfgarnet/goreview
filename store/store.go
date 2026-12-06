@@ -1,0 +1,125 @@
+// Package store keeps a repository's review checks on disk, inside the
+// repository's git directory, so they are never committed and go away with
+// the clone.
+package store
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+// formatVersion is written into the file; a file of a newer version is
+// refused rather than rewritten in the old shape.
+const formatVersion = 1
+
+// Store is the set of reviewed change ids of one repository. Every Mark
+// writes the file straight away, so there is nothing to save on exit.
+type Store struct {
+	path     string
+	reviewed map[string]time.Time
+	now      func() time.Time
+}
+
+type document struct {
+	Version int `json:"version"`
+	// Reviewed maps a change id to when it was checked. The time is unused
+	// today; it is kept so old checks could be expired later without a
+	// format change.
+	Reviewed map[string]time.Time `json:"reviewed"`
+}
+
+// Locate is where checks for the repository at directory are kept:
+// codereview/checks.json in git's common directory, so every worktree of a
+// clone shares one set.
+func Locate(directory string) (string, error) {
+	output, err := exec.Command("git", "-C", directory, "rev-parse", "--path-format=absolute", "--git-common-dir").Output()
+	if err != nil {
+		if exitError, ok := err.(*exec.ExitError); ok {
+			return "", fmt.Errorf("finding the git directory: %s", strings.TrimSpace(string(exitError.Stderr)))
+		}
+		return "", fmt.Errorf("finding the git directory: %w", err)
+	}
+	return filepath.Join(strings.TrimSpace(string(output)), "codereview", "checks.json"), nil
+}
+
+// Open reads the checks at path. A missing file is an empty set. A file that
+// cannot be read is an error, never an empty set: starting empty would wipe
+// every check on the next Mark.
+func Open(path string) (*Store, error) {
+	store := &Store{path: path, reviewed: map[string]time.Time{}, now: time.Now}
+	data, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return store, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("reading checks: %w", err)
+	}
+	var stored document
+	if err := json.Unmarshal(data, &stored); err != nil {
+		return nil, fmt.Errorf("reading checks %s: %w", path, err)
+	}
+	if stored.Version > formatVersion {
+		return nil, fmt.Errorf("checks %s are format %d; this build reads up to %d", path, stored.Version, formatVersion)
+	}
+	if stored.Reviewed != nil {
+		store.reviewed = stored.Reviewed
+	}
+	return store, nil
+}
+
+// Path is the file the store writes.
+func (store *Store) Path() string { return store.path }
+
+// Reviewed reports whether the change with id has been checked.
+func (store *Store) Reviewed(id string) bool {
+	_, ok := store.reviewed[id]
+	return ok
+}
+
+// Mark checks or unchecks a change and writes the file.
+func (store *Store) Mark(id string, reviewed bool) error {
+	if reviewed == store.Reviewed(id) {
+		return nil
+	}
+	if reviewed {
+		store.reviewed[id] = store.now().UTC().Truncate(time.Second)
+	} else {
+		delete(store.reviewed, id)
+	}
+	return store.write()
+}
+
+// write replaces the file through a temporary one, so a crash mid-write
+// leaves the old checks rather than half a file.
+func (store *Store) write() error {
+	data, err := json.MarshalIndent(document{Version: formatVersion, Reviewed: store.reviewed}, "", "\t")
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(store.path), 0o755); err != nil {
+		return fmt.Errorf("saving checks: %w", err)
+	}
+	temporary, err := os.CreateTemp(filepath.Dir(store.path), "checks-*.json")
+	if err != nil {
+		return fmt.Errorf("saving checks: %w", err)
+	}
+	defer os.Remove(temporary.Name()) // a no-op once renamed
+	if _, err := temporary.Write(data); err != nil {
+		temporary.Close()
+		return fmt.Errorf("saving checks: %w", err)
+	}
+	if err := temporary.Close(); err != nil {
+		return fmt.Errorf("saving checks: %w", err)
+	}
+	if err := os.Rename(temporary.Name(), store.path); err != nil {
+		return fmt.Errorf("saving checks: %w", err)
+	}
+	return nil
+}

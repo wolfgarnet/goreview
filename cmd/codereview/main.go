@@ -5,6 +5,10 @@
 //
 // The arguments go to git diff unchanged: none compares the working tree to
 // HEAD, "master...HEAD" shows a branch, "HEAD~3" the last three commits.
+//
+// Checks are saved as they are made, in the repository's .git/codereview/,
+// keyed by each change's content: a change that is the same in a later
+// revision stays checked, and one that differs comes back unchecked.
 package main
 
 import (
@@ -27,6 +31,7 @@ import (
 	"github.com/wolfgarnet/codereview/codeview"
 	"github.com/wolfgarnet/codereview/diff"
 	"github.com/wolfgarnet/codereview/review"
+	"github.com/wolfgarnet/codereview/store"
 )
 
 func main() {
@@ -43,6 +48,16 @@ func main() {
 		log.Fatal(err)
 	}
 	reviewed := review.New(files)
+
+	checksPath, err := store.Locate(*directory)
+	if err != nil {
+		log.Fatal(err)
+	}
+	checks, err := store.Open(checksPath)
+	if err != nil {
+		log.Fatalf("%v\n(move the file aside to start with no checks)", err)
+	}
+	reviewed.UseChecks(checks)
 
 	scale := ebiten.Monitor().DeviceScaleFactor()
 	source, err := text.NewGoTextFaceSource(bytes.NewReader(gomono.TTF))

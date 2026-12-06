@@ -53,6 +53,9 @@ type CodeView struct {
 
 	drawOptions text.DrawOptions
 
+	// problem is shown in the footer until the next check saves cleanly.
+	problem string
+
 	// OnFileShown fires when the view moves to another file by itself, so the
 	// host can follow it in its file list.
 	OnFileShown func(index int)
@@ -267,7 +270,11 @@ func (view *CodeView) setChecked(change int, checked bool) {
 	if view.file.Checked[change] == checked {
 		return
 	}
-	view.file.Checked[change] = checked
+	if err := view.review.SetChecked(view.file, change, checked); err != nil {
+		view.problem = "Not saved: " + err.Error()
+	} else {
+		view.problem = ""
+	}
 	if view.OnProgress != nil {
 		view.OnProgress(view.file)
 	}
@@ -594,8 +601,12 @@ func (view *CodeView) drawFooter(screen *ebiten.Image, geometry layout) {
 	footer := geometry.footer
 	fill(screen, footer, view.theme.HeaderBackground)
 	top := float64(footer.Min.Y) + (float64(footer.Dy())-view.lineHeight)/2
-	help := "n/N change   u next unreviewed   x review+next   space toggle   e folds   [ ] file   j/k scroll   h/l sideways"
-	view.drawText(screen, help, float64(footer.Min.X)+12*view.scale, top, view.theme.Dim, text.AlignStart)
+	if view.problem != "" {
+		view.drawText(screen, view.problem, float64(footer.Min.X)+12*view.scale, top, view.theme.RemovedMarker, text.AlignStart)
+	} else {
+		help := "n/N change   u next unreviewed   x review+next   space toggle   e folds   [ ] file   j/k scroll   h/l sideways"
+		view.drawText(screen, help, float64(footer.Min.X)+12*view.scale, top, view.theme.Dim, text.AlignStart)
+	}
 
 	reviewed, total := view.review.Progress()
 	overall := fmt.Sprintf("%d / %d overall", reviewed, total)

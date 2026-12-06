@@ -36,14 +36,14 @@ git repository, not only pixelmaster.
 - `review/` — the review model: files, changes, checks.
 - `codeview/` — the CodeView widget, row folding, theme.
 - `cmd/codereview/` — the app: window, file list, wiring.
-- New in later phases: a state store (phase 1), navigation index (phase 6),
-  GitHub fetch (phase 8).
+- `store/` — the check store (phase 1).
+- New in later phases: navigation index (phase 6), GitHub fetch (phase 8).
 
 ## Phases
 - [x] **Phase 0 — Prototype**: whole-file diff, Go colours, folding,
   checkbox per change, navigation across files, file list with progress.
   State in memory only. (c43fc39)
-- [ ] **Phase 1 — Remembered checks that survive new commits**: give each
+- [x] **Phase 1 — Remembered checks that survive new commits**: give each
   change a content identity and save checks per repository, so reopening the
   tool or reviewing a new revision unchecks only changes that differ.
 - [ ] **Phase 2 — Reload**: `r` re-runs git diff in place, keeps checks, and
@@ -82,23 +82,48 @@ git repository, not only pixelmaster.
 - The file list is a stock ebitenui `List`; `UpdateEntry` refreshes one file's
   progress label without rebuilding the list.
 
-### Change identity (phase 1, proposed)
-- Identity = hash of the change's own lines (kind and text) plus a few
-  unchanged lines either side, so the same edit in the same place keeps its
-  identity when line numbers shift, and an identical edit elsewhere does not
-  share it.
+### Change identity (phase 1)
+- `review.Change.ID` = first 16 bytes of SHA-256, hex, over: the file path,
+  then each line of the change with its kind (`+`/`-`), then up to 3
+  (`identityContext`) unchanged lines either side. Line numbers are not
+  hashed, so an edit keeps its identity when code above it grows or shrinks.
+- The context stops at a neighbouring change: reworking one change does not
+  reopen the change next to it.
+- Consequence, accepted: a change whose surrounding lines change reopens,
+  including when new code lands right next to it, or a change at the top of a
+  file gets lines above it for the first time. Code next to an edit is part
+  of what was reviewed.
+- The path is hashed (decided v2): the same edit in two files is two reviews,
+  and renaming a file reopens its changes.
+- Two identical changes with identical context in one file share an id, and
+  so one check. Rare; accepted.
 - Checks are stored per repository, not per range: a change reviewed once is
-  reviewed in any range that contains it.
+  reviewed in any range that contains it. Full-context diffs make a change's
+  context the file itself, so it hashes the same in every range.
+
+### Check store (phase 1)
+- `store.Store` behind the `review.Checks` interface (`Reviewed`, `Mark`).
+  `review.Review.UseChecks` loads every change's check; `SetChecked` records
+  it. The view sets the check even when recording fails, and shows "Not
+  saved: …" in the footer until a later check saves cleanly.
+- Location (decided v2): `codereview/checks.json` in git's *common*
+  directory (`git rev-parse --git-common-dir`), so all worktrees of a clone
+  share one set. Never committed; gone with the clone.
+- Format: `{"version": 1, "reviewed": {"<id>": "<RFC 3339 time>"}}`. The time
+  is unused, kept so expiry could be added without a format change.
+- Every `Mark` rewrites the file through a temporary file and a rename, so a
+  crash leaves the old checks, never half a file. Nothing to save on exit.
+- An unreadable or corrupt file stops the tool at startup instead of being
+  treated as empty: empty would overwrite every check on the next tick. A
+  file of a newer format version is refused the same way.
+- Nothing is ever pruned (decided v2): an id is about 70 bytes on disk.
 
 ## Open questions
-- Phase 1: does the identity include the file path? Including it means a
-  rename re-opens every change in the file; leaving it out risks two files
-  with the same edit sharing a check.
-- Phase 1: where does state live — inside `.git/` (never committed, lost
-  with the clone) or in the user's config directory keyed by repository path?
-- Phase 1: pruning — stored hashes for changes no longer in any diff grow
-  forever. Expire by age, or keep (they are tiny)?
 - Phase 5: which keys for search, given `n`/`N` already step through changes.
 
 ## Revision history
 - v1 (2026-12-06) — initial spec; phase 0 (prototype) landed as c43fc39.
+- v2 (2026-12-06) — phase 1: content-hash change ids (path + lines + 3
+  context lines, stopping at neighbours); checks saved per repository in
+  git's common dir, written atomically, corrupt file refused; no pruning.
+  Three phase-1 open questions closed.

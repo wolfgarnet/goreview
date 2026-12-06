@@ -1,0 +1,107 @@
+package store
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestRoundTrip(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "nested", "checks.json")
+	store, err := Open(path)
+	require.NoError(t, err)
+	store.now = func() time.Time { return time.Date(2026, 12, 6, 9, 30, 15, 500, time.UTC) }
+
+	require.NoError(t, store.Mark("aaa", true))
+	require.NoError(t, store.Mark("bbb", true))
+	require.NoError(t, store.Mark("bbb", false))
+
+	reopened, err := Open(path)
+	require.NoError(t, err)
+	assert.True(t, reopened.Reviewed("aaa"))
+	assert.False(t, reopened.Reviewed("bbb"))
+	assert.Equal(t, time.Date(2026, 12, 6, 9, 30, 15, 0, time.UTC), reopened.reviewed["aaa"])
+
+	leftovers, err := filepath.Glob(filepath.Join(filepath.Dir(path), "checks-*.json"))
+	require.NoError(t, err)
+	assert.Empty(t, leftovers, "temporary files are cleaned up")
+}
+
+func TestOpen(t *testing.T) {
+	testCases := []struct {
+		name     string
+		contents *string
+		wantErr  bool
+	}{
+		{name: "missing file is an empty set"},
+		{name: "empty document", contents: pointer(`{}`)},
+		{name: "current version", contents: pointer(`{"version":1,"reviewed":{"aaa":"2026-12-06T09:30:15Z"}}`)},
+		{name: "corrupt file is refused, not emptied", contents: pointer(`{"version":1,"rev`), wantErr: true},
+		{name: "newer format is refused", contents: pointer(`{"version":2,"reviewed":{}}`), wantErr: true},
+	}
+
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "checks.json")
+			if testCase.contents != nil {
+				require.NoError(t, os.WriteFile(path, []byte(*testCase.contents), 0o644))
+			}
+			store, err := Open(path)
+			if testCase.wantErr {
+				assert.Error(t, err)
+				return
+			}
+			require.NoError(t, err)
+			require.NoError(t, store.Mark("zzz", true), "a fresh store can be written")
+		})
+	}
+}
+
+func TestLocateUsesTheCommonGitDirectory(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+	repository := t.TempDir()
+	runGit(t, repository, "init", "-q")
+	runGit(t, repository, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "start")
+	worktree := filepath.Join(t.TempDir(), "worktree")
+	runGit(t, repository, "worktree", "add", "-q", worktree)
+
+	fromRepository, err := Locate(repository)
+	require.NoError(t, err)
+	fromWorktree, err := Locate(worktree)
+	require.NoError(t, err)
+
+	resolved, err := filepath.EvalSymlinks(repository)
+	require.NoError(t, err)
+	assert.Equal(t, filepath.Join(resolved, ".git", "codereview", "checks.json"), evalDirectory(t, fromRepository))
+	assert.Equal(t, evalDirectory(t, fromRepository), evalDirectory(t, fromWorktree), "worktrees share one set of checks")
+}
+
+func TestLocateOutsideARepository(t *testing.T) {
+	_, err := Locate(t.TempDir())
+	assert.Error(t, err)
+}
+
+func runGit(t *testing.T, directory string, arguments ...string) {
+	t.Helper()
+	output, err := exec.Command("git", append([]string{"-C", directory}, arguments...)...).CombinedOutput()
+	require.NoError(t, err, string(output))
+}
+
+// evalDirectory resolves symlinks in a path's existing directory part, so
+// paths through /tmp symlinks compare equal.
+func evalDirectory(t *testing.T, path string) string {
+	t.Helper()
+	gitDirectory := filepath.Dir(filepath.Dir(path))
+	resolved, err := filepath.EvalSymlinks(gitDirectory)
+	require.NoError(t, err)
+	return filepath.Join(resolved, "codereview", "checks.json")
+}
+
+func pointer(value string) *string { return &value }

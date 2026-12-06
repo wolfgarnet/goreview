@@ -28,4 +28,8 @@ size before HiDPI scaling.
 Click a change's box to toggle it, a fold to open it, and the scrollbar (one
 tick per change, grey once reviewed) to jump.
 
-Prototype: review state lives in memory and is lost on exit.
+Checks are saved as you make them, in the reviewed repository's
+`.git/codereview/checks.json` (shared by its worktrees, never committed). Each
+change is remembered by its content: the file path, its lines, and up to three
+unchanged lines either side. After a new commit, changes that are still the
+same stay checked even if they moved; changes that differ come back unchecked.
