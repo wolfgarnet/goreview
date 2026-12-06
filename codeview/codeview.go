@@ -92,6 +92,18 @@ type CodeView struct {
 	// OnCopy fires with text to put on the clipboard and a description of it
 	// for the footer.
 	OnCopy func(text string, description string)
+	// OnFind fires when the reviewer asks to search; the host shows a search
+	// input and feeds it to SetSearch and StepMatch.
+	OnFind func()
+
+	// search is the text searched for in the file on show; matches are its
+	// hits, matchesByLine indexes them by line, and currentMatch is the one
+	// stepped to, or -1.
+	search        string
+	lastSearch    string // the last query searched, kept for F3 after the search closes
+	matches       []Match
+	matchesByLine map[int][]int
+	currentMatch  int
 }
 
 // Settings shape the view.
@@ -158,6 +170,7 @@ func (view *CodeView) ShowFile(index int) {
 		view.widths[lineIndex] = width
 		view.maxWidth = max(view.maxWidth, width)
 	}
+	view.findMatches()
 	view.rebuildRows()
 	view.scroll, view.scrollTarget, view.scrollColumn = 0, 0, 0
 	view.current = -1
@@ -451,7 +464,22 @@ func (view *CodeView) handleKeys() {
 
 	// With Control (or Command) held, letters are shortcuts, not the
 	// review keys: Ctrl+X must not mark a change reviewed.
+	if typed('/') && view.OnFind != nil {
+		view.OnFind()
+		return
+	}
+	if inpututil.IsKeyJustPressed(ebiten.KeyF3) {
+		if shift {
+			view.FindAgain(-1)
+		} else {
+			view.FindAgain(1)
+		}
+		return
+	}
 	if controlPressed() {
+		if inpututil.IsKeyJustPressed(ebiten.KeyF) && view.OnFind != nil {
+			view.OnFind()
+		}
 		if inpututil.IsKeyJustPressed(ebiten.KeyC) {
 			if shift {
 				view.copyChangeMarkdown()
@@ -520,6 +548,120 @@ func (view *CodeView) ChangeAt(point image.Point) (*review.File, int, bool) {
 		return nil, 0, false
 	}
 	return view.file, view.rows[index].Change, true
+}
+
+// typed reports whether character was typed this tick. Keys like / sit on
+// different physical keys per keyboard layout (Shift+7 on a Danish one), so
+// they are matched by the character they type, not by key position.
+func typed(character rune) bool {
+	for _, input := range ebiten.AppendInputChars(nil) {
+		if input == character {
+			return true
+		}
+	}
+	return false
+}
+
+// SetSearch searches the file for query, highlights every match and steps
+// to the first one at or after the top of the view. An empty query clears
+// the search.
+func (view *CodeView) SetSearch(query string) {
+	view.search = query
+	if query != "" {
+		view.lastSearch = query
+	}
+	view.findMatches()
+	if view.file == nil || len(view.matches) == 0 {
+		return
+	}
+	line := 0
+	if top := int(view.scroll); top < len(view.rows) {
+		line = view.rows[top].Line
+	}
+	view.currentMatch = NextMatch(view.matches, line, 0, 1)
+	view.revealMatch()
+}
+
+// StepMatch steps to the next match (direction 1) or the previous (-1),
+// wrapping around the file.
+func (view *CodeView) StepMatch(direction int) {
+	if len(view.matches) == 0 {
+		return
+	}
+	line, offset := 0, 0
+	if view.currentMatch >= 0 {
+		current := view.matches[view.currentMatch]
+		line, offset = current.Line, current.Start
+		if direction > 0 {
+			offset++
+		}
+	}
+	view.currentMatch = NextMatch(view.matches, line, offset, direction)
+	view.revealMatch()
+}
+
+// FindAgain steps to the next match (direction 1) or the previous (-1). With
+// no search highlighted it brings back the last query first, stepping from
+// the top of the view; it does nothing if nothing was ever searched.
+func (view *CodeView) FindAgain(direction int) {
+	if view.search != "" {
+		view.StepMatch(direction)
+		return
+	}
+	if view.lastSearch == "" || view.file == nil {
+		return
+	}
+	view.search = view.lastSearch
+	view.findMatches()
+	if len(view.matches) == 0 {
+		return
+	}
+	line := 0
+	if top := int(view.scroll); top < len(view.rows) {
+		line = view.rows[top].Line
+	}
+	view.currentMatch = NextMatch(view.matches, line, 0, direction)
+	view.revealMatch()
+}
+
+// SearchActive reports whether a search is highlighted.
+func (view *CodeView) SearchActive() bool { return view.search != "" }
+
+func (view *CodeView) findMatches() {
+	view.matches, view.matchesByLine, view.currentMatch = nil, nil, -1
+	if view.file == nil || view.search == "" {
+		return
+	}
+	view.matches = FindMatches(view.file.Diff.Lines, view.search)
+	view.matchesByLine = map[int][]int{}
+	for index, match := range view.matches {
+		view.matchesByLine[match.Line] = append(view.matchesByLine[match.Line], index)
+	}
+}
+
+// revealMatch brings the current match into view, opening the fold that
+// hides it if there is one.
+func (view *CodeView) revealMatch() {
+	if view.currentMatch < 0 {
+		return
+	}
+	match := view.matches[view.currentMatch]
+	row := view.rowOfLine(match.Line)
+	if view.rows[row].Kind == RowFold {
+		view.file.Expanded[view.rows[row].Line] = true
+		view.rebuildRows()
+		row = view.rowOfLine(match.Line)
+	}
+	visible := view.visibleRows()
+	if float64(row) < view.scrollTarget+2 || float64(row) > view.scrollTarget+visible-3 {
+		view.scrollTarget = view.clampScroll(float64(row) - math.Floor(visible/3))
+	}
+	text := view.file.Diff.Lines[match.Line].Text
+	column := ColumnAtOffset(text, match.Start, view.tabWidth)
+	columns := int((float64(view.layout().body.Max.X) - view.layout().codeX) / view.characterWidth)
+	if column < view.scrollColumn || column > view.scrollColumn+columns-5 {
+		view.scrollColumn = max(0, column-10)
+	}
 }
 
 // HasSelection reports whether text is selected.
@@ -787,6 +929,17 @@ func (view *CodeView) drawBody(screen *ebiten.Image, geometry layout) {
 			view.drawText(body, "-", geometry.markerX, top, theme.RemovedMarker, text.AlignStart)
 		}
 
+		for _, matchIndex := range view.matchesByLine[row.Line] {
+			match := view.matches[matchIndex]
+			first := ColumnAtOffset(line.Text, match.Start, view.tabWidth)
+			last := ColumnAtOffset(line.Text, match.End, view.tabWidth)
+			colour := theme.Match
+			if matchIndex == view.currentMatch {
+				colour = theme.MatchCurrent
+			}
+			x := geometry.codeX + float64(first-view.scrollColumn)*view.characterWidth
+			fillFloat(code, x, top, float64(last-first)*view.characterWidth, view.lineHeight, colour)
+		}
 		if first, last, ok := view.selection.ColumnsOnRow(index, view.widths[row.Line]); ok {
 			x := geometry.codeX + float64(first-view.scrollColumn)*view.characterWidth
 			fillFloat(code, x, top, float64(last-first)*view.characterWidth, view.lineHeight, theme.Selection)
@@ -874,7 +1027,17 @@ func (view *CodeView) drawHeader(screen *ebiten.Image, geometry layout) {
 	}
 	view.drawText(screen, name, x+3*view.characterWidth, top, view.theme.Text, text.AlignStart)
 
-	progress := fmt.Sprintf("%d / %d changes reviewed", view.file.Reviewed(), len(view.file.Changes))
+	progress := fmt.Sprintf("%d / %d in file", view.file.Reviewed(), len(view.file.Changes))
+	if view.search != "" {
+		switch {
+		case len(view.matches) == 0:
+			progress = "no matches   " + progress
+		case view.currentMatch < 0:
+			progress = fmt.Sprintf("%d matches   ", len(view.matches)) + progress
+		default:
+			progress = fmt.Sprintf("match %d / %d   ", view.currentMatch+1, len(view.matches)) + progress
+		}
+	}
 	if notes := view.file.NoteCount(); notes > 0 {
 		progress = fmt.Sprintf("%d %s   ", notes, map[bool]string{true: "note", false: "notes"}[notes == 1]) + progress
 	}
@@ -885,7 +1048,18 @@ func (view *CodeView) drawHeader(screen *ebiten.Image, geometry layout) {
 	if view.file.Done() {
 		colour = view.theme.AddedMarker
 	}
-	view.drawText(screen, progress, float64(header.Max.X)-12*view.scale, top, colour, text.AlignEnd)
+
+	// The whole review's progress sits at the far right, the file's before it.
+	reviewed, total := view.review.Progress()
+	overall := fmt.Sprintf("%d / %d overall", reviewed, total)
+	overallColour := view.theme.Text
+	if reviewed == total {
+		overallColour = view.theme.AddedMarker
+	}
+	right := float64(header.Max.X) - 12*view.scale
+	view.drawText(screen, overall, right, top, overallColour, text.AlignEnd)
+	right -= text.Advance(overall, view.face) + 3*view.characterWidth
+	view.drawText(screen, progress, right, top, colour, text.AlignEnd)
 }
 
 func (view *CodeView) drawFooter(screen *ebiten.Image, geometry layout) {
@@ -898,13 +1072,9 @@ func (view *CodeView) drawFooter(screen *ebiten.Image, geometry layout) {
 	case view.noticeTicks > 0:
 		view.drawText(screen, view.notice, float64(footer.Min.X)+12*view.scale, top, view.theme.Fresh, text.AlignStart)
 	default:
-		help := "n/N change   u unreviewed   x review+next   space toggle   c note   m export   e folds   [ ] file   r reload   esc quit"
+		help := "n/N change   u unreviewed   x review+next   space toggle   c note   m export   / find   F3 next match   e folds   [ ] file   r reload   esc quit"
 		view.drawText(screen, help, float64(footer.Min.X)+12*view.scale, top, view.theme.Dim, text.AlignStart)
 	}
-
-	reviewed, total := view.review.Progress()
-	overall := fmt.Sprintf("%d / %d overall", reviewed, total)
-	view.drawText(screen, overall, float64(footer.Max.X)-12*view.scale, top, view.theme.Text, text.AlignEnd)
 }
 
 func (view *CodeView) drawText(destination *ebiten.Image, value string, x float64, top float64, colour color.Color, align text.Align) {

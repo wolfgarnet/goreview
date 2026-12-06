@@ -27,16 +27,23 @@ size before HiDPI scaling, over the configuration's.
 | `r` | reload: run the diff again, keeping checks and your place |
 | `c` | write or edit the note on the change (Enter or a click elsewhere saves, Escape cancels, empty removes) |
 | `m` | export every note as Markdown: copied, and written to `.git/codereview/notes.md` |
+| `/` or `Ctrl+F` | search this file: matches highlight as you type; Enter / Shift+Enter step through them |
+| `F3` / `Shift+F3` | next / previous match — also after the search is closed, bringing the last query back |
 | drag in the code | select text |
 | `Ctrl+C` | copy the selection, or with none the change in focus (its new lines) |
 | `Ctrl+Shift+C` | copy the change in focus as Markdown — location, diff and its note, as in the export |
-| `Escape` | close the first open thing: the note editor (dropping the edit), the selection, then the tool — checks and notes are already saved |
+| `Escape` | close the first open thing: the note editor (dropping the edit), the search row, search highlights, the selection, then the tool — checks and notes are already saved |
 | `j` `k`, arrows, PgUp/PgDn, Home/End, wheel | scroll |
 | `h` `l`, Shift+wheel | scroll sideways |
 
 After a reload, changes that were not there before carry a yellow dot, a
 yellow scrollbar tick and a `*` in the file list until checked, and the footer
 says how many arrived and went.
+
+Search ignores case unless the query has a capital letter, looks in folded
+code too (opening the fold it jumps into), and follows you to the next file.
+Clicking into the code gives the keys back to the view with the matches still
+highlighted; `/` returns to the search.
 
 In the note editor, `Ctrl+A`, `Ctrl+X`, `Ctrl+C` and `Ctrl+V` select, cut,
 copy and paste; a pasted line break becomes a space. On Linux the clipboard

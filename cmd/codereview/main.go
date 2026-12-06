@@ -133,6 +133,7 @@ type app struct {
 	// right holds the code view, and the note editor while it is open.
 	right  *widget.Container
 	editor *noteEditor
+	search *searchBar
 	// title names what is reviewed; exportPath is where notes are written.
 	title      string
 	exportPath string
@@ -171,12 +172,14 @@ func newApp(reviewed *review.Review, codeFace *text.GoTextFace, listFace *text.F
 	result.right = widget.NewContainer(
 		widget.ContainerOpts.Layout(widget.NewGridLayout(
 			widget.GridLayoutOpts.Columns(1),
-			widget.GridLayoutOpts.Stretch([]bool{true}, []bool{true, false}),
+			widget.GridLayoutOpts.Stretch([]bool{true}, []bool{true, false, false}),
 		)),
 	)
 	result.right.AddChild(result.view)
 	result.editor = newNoteEditor(listFace, scale, func(note string) { result.finishNote(note, true) })
 	result.view.OnEditNote = result.editNote
+	result.search = newSearchBar(listFace, scale, result.view.SetSearch, result.view.StepMatch)
+	result.view.OnFind = result.find
 	result.view.OnExport = result.exportNotes
 
 	root.AddChild(result.list)
@@ -191,8 +194,8 @@ func newApp(reviewed *review.Review, codeFace *text.GoTextFace, listFace *text.F
 }
 
 // handleEscape gives Escape to the first thing it closes: the note editor
-// (dropping the edit), then the selection, then the tool itself, reported
-// as true. It lives here, before the UI updates, so one press closes one
+// (dropping the edit), then the Find row, then search highlights brought
+// back by F3, then the selection, then the tool itself, reported as true. It lives here, before the UI updates, so one press closes one
 // thing: were the view to handle it too, cancelling the editor would let
 // the same press reach the view and quit. Quitting loses nothing, since
 // checks and notes are saved as they are made.
@@ -203,6 +206,10 @@ func (app *app) handleEscape() bool {
 	switch {
 	case app.editor.isOpen():
 		app.finishNote("", false)
+	case app.search.open:
+		app.closeSearch()
+	case app.view.SearchActive():
+		app.view.SetSearch("") // highlights brought back by F3
 	case app.view.HasSelection():
 		app.view.ClearSelection()
 	default:
@@ -333,6 +340,9 @@ func (app *app) Update() error {
 		return ebiten.Termination
 	}
 	app.updateEditor()
+	app.updateSearch()
+	// The view's keys pause while typing goes to the note editor or the search.
+	app.view.Suspended = app.editor.isOpen() || app.searchHasKeys()
 	app.ui.Update()
 	return nil
 }

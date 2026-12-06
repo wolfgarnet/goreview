@@ -61,7 +61,7 @@ git repository, not only pixelmaster.
   as Markdown with file and line references.
 - [x] **Phase 5 — Select and copy**: drag to select text, copy to the system
   clipboard; also copy the notes export, and paste into the note editor.
-- [ ] **Phase 6 — Search in file**: `/` to search, step through matches. Key
+- [x] **Phase 6 — Search in file**: `/` to search, step through matches. Key
   clash with `n`/`N` (change navigation) to be settled in the phase.
 - [ ] **Phase 7 — Code navigation**: go to definition and find callers, into
   files the diff does not touch, shown read-only in the same view with a back
@@ -291,6 +291,44 @@ git repository, not only pixelmaster.
 - Not done: double-click to select a word, keyboard selection (Shift with
   arrows), select-all in the code view.
 
+### Search in file (phase 6)
+- Keys (decided at the phase start, cheap to change): `/` or `Ctrl+F` opens
+  a Find row under the code; Enter and Shift+Enter step to the next and
+  previous match from inside the input. `n`/`N` keep stepping through
+  changes — no key changes meaning with a mode.
+- `/` is matched by the character typed (`ebiten.AppendInputChars`), not
+  by `KeySlash`: Ebiten keys are physical positions, and on a Danish layout
+  `/` is Shift+7 while `KeySlash` is the `-` key.
+- Matching (`FindMatches`): plain substring, case-insensitive unless the
+  query has an upper-case letter; non-overlapping; over every diff line,
+  added and removed alike, folded or not. Case folding keeps byte offsets
+  valid by leaving any rune whose lower case has another byte length as
+  it is.
+- The search starts at the top visible row and wraps (`NextMatch`).
+  Stepping to a match inside a fold opens that fold, then scrolls it to a
+  third of the way down if it is not comfortably in view, and scrolls
+  sideways if the match is off to the right.
+- Highlights: every match tinted, the current one brighter, drawn under
+  the selection; the header shows "match i / n", "n matches" before any
+  step (after switching files — the query carries over and is searched
+  again), or "no matches".
+- The view's keys pause only while the Find input has the focus; a click
+  outside the row takes the focus away, so the reviewer can work with the
+  matches still lit, and `/` refocuses with the query selected. The view's
+  `Suspended` is now set by the app every tick from the editor and search
+  state, before the UI updates.
+- F3 / Shift+F3 (added in review) step to the next / previous match from
+  the view or from the Find input. The view remembers the last query, so
+  after the Find row is closed F3 brings it back — highlights and all — and
+  steps from the top of the view; Escape then clears the highlights. `/`
+  reopening the row relights the query it still holds.
+- Escape order: note editor → Find row → highlights brought back by F3 →
+  selection → quit.
+- The whole review's progress moved from the bottom bar to the top bar's
+  right end ("i / n in file   j / m overall", the overall turning green
+  when everything is reviewed); the bottom bar keeps key help and messages.
+- Not done: search across all files, regular expressions, whole-word.
+
 ## Open questions
 - Show or export notes whose change is no longer in the diff (it was
   reworked)? Today they stay in the store, invisible.
@@ -298,7 +336,6 @@ git repository, not only pixelmaster.
 - Show untracked files without `git add -N`?
 - A Markdown finder (the enclosing heading's section)? Prose files get only
   fixed lines today.
-- Phase 6: which keys for search, given `n`/`N` already step through changes.
 
 ## Revision history
 - v1 (2026-12-06) — initial spec; phase 0 (prototype) landed as c43fc39.
@@ -325,3 +362,8 @@ git repository, not only pixelmaster.
   by `m`, cut/copy/paste in the note editor, through `golang.design/x/
   clipboard` failing soft; `Ctrl+Shift+C` copies one change as Markdown;
   Escape closes editor, selection, then quits.
+- v8 (2026-12-06) — phase 6: search in file (`/`/`Ctrl+F`, Enter/Shift+Enter
+  inside the input, smart case, folds opened on reveal, query carried
+  across files); `/` matched by typed character for non-US layouts; search
+  key question closed. F3 / Shift+F3 with a remembered query; overall
+  progress moved to the top bar.
