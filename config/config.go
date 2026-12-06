@@ -53,6 +53,8 @@ type Config struct {
 	Display struct {
 		TabWidth int     `yaml:"tabWidth"`
 		FontSize float64 `yaml:"fontSize"`
+		// Layout is how a file starts out: unified, or split side by side.
+		Layout string `yaml:"layout"`
 	} `yaml:"display"`
 
 	AI struct {
@@ -82,6 +84,7 @@ func Default() Config {
 	config.Context.Indentation.MaxLines = scope.DefaultSettings.IndentationMaxLines
 	config.Display.TabWidth = scope.DefaultSettings.TabWidth
 	config.Display.FontSize = 14
+	config.Display.Layout = "unified"
 	config.FileTypes = map[string]string{}
 	return config
 }
@@ -214,6 +217,9 @@ func (config Config) validate() error {
 	}
 	if config.Display.FontSize < 6 {
 		return fmt.Errorf("display.fontSize is %g; it must be at least 6", config.Display.FontSize)
+	}
+	if !slices.Contains([]string{"unified", "split"}, config.Display.Layout) {
+		return fmt.Errorf("display.layout is %q; use unified or split", config.Display.Layout)
 	}
 	for pattern, kind := range config.FileTypes {
 		if _, err := path.Match(pattern, ""); err != nil {

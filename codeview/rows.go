@@ -23,9 +23,14 @@ const (
 
 // Row is one visible row. For RowLine, Line indexes the file's lines; for
 // RowFold, Line and FoldEnd bound the hidden lines, inclusive.
+//
+// In split rows (see SplitRows), a RowLine row shows Line in the left pane
+// and Right in the right pane; either may be -1, an empty cell. Unified rows
+// leave Right unset.
 type Row struct {
 	Kind    RowKind
 	Line    int
+	Right   int
 	FoldEnd int
 	// Change is the change the line belongs to, or -1.
 	Change int
@@ -114,6 +119,57 @@ func AddNotes(file *review.File, rows []Row, columns int) []Row {
 		}
 	}
 	return result
+}
+
+// SplitRows pairs unified rows for the side-by-side layout. An unchanged
+// line shows on both sides. Within each change, the removed lines go left
+// and the added lines right, in order, so the k-th removed line sits beside
+// the k-th added one; the shorter side gets empty cells. Fold and note rows
+// pass through and span both panes.
+func SplitRows(rows []Row, lines []diff.Line) []Row {
+	result := make([]Row, 0, len(rows))
+	for index := 0; index < len(rows); {
+		row := rows[index]
+		if row.Kind != RowLine {
+			result = append(result, row)
+			index++
+			continue
+		}
+		if row.Change < 0 {
+			row.Right = row.Line
+			result = append(result, row)
+			index++
+			continue
+		}
+		var removed, added []int
+		for ; index < len(rows) && rows[index].Kind == RowLine && rows[index].Change == row.Change; index++ {
+			if lines[rows[index].Line].Kind == diff.Removed {
+				removed = append(removed, rows[index].Line)
+			} else {
+				added = append(added, rows[index].Line)
+			}
+		}
+		for pair := 0; pair < max(len(removed), len(added)); pair++ {
+			left, right := -1, -1
+			if pair < len(removed) {
+				left = removed[pair]
+			}
+			if pair < len(added) {
+				right = added[pair]
+			}
+			result = append(result, Row{Kind: RowLine, Line: left, Right: right, Change: row.Change})
+		}
+	}
+	return result
+}
+
+// AnyLine is a line the row shows: Line, or Right when the left cell of a
+// split row is empty.
+func (row Row) AnyLine() int {
+	if row.Line < 0 {
+		return row.Right
+	}
+	return row.Line
 }
 
 // Wrap breaks text into lines of at most columns characters, at spaces

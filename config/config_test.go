@@ -40,6 +40,7 @@ context:
     maxLines: 80
 display:
   fontSize: 16
+  layout: split
 fileTypes:
   "*.data": json
   "*.txt": lines
@@ -59,6 +60,7 @@ fileTypes:
 	assert.Equal(t, 10, config.Context.Lines, "user setting the repository leaves alone")
 	assert.Equal(t, 200, config.Context.Go.MaxLines, "repository wins")
 	assert.Equal(t, 16.0, config.Display.FontSize)
+	assert.Equal(t, "split", config.Display.Layout)
 	assert.Equal(t, 40, config.Context.JSON.MaxLines, "default where neither file says")
 	assert.Equal(t, map[string]string{"*.data": "json", "*.txt": "indentation"}, config.FileTypes,
 		"file types merge by pattern, the repository winning")
@@ -76,6 +78,7 @@ func TestLoadRefuses(t *testing.T) {
 		{name: "zero cap", files: map[string]string{"repo.yaml": "context:\n  json:\n    maxLines: 0\n"}},
 		{name: "negative lines", files: map[string]string{"repo.yaml": "context:\n  lines: -1\n"}},
 		{name: "tiny font", files: map[string]string{"repo.yaml": "display:\n  fontSize: 2\n"}},
+		{name: "unknown layout", files: map[string]string{"repo.yaml": "display:\n  layout: sideways\n"}},
 		{name: "unknown file type", files: map[string]string{"repo.yaml": "fileTypes:\n  \"*.x\": python\n"}},
 		{name: "bad pattern", files: map[string]string{"repo.yaml": "fileTypes:\n  \"[\": json\n"}},
 		{name: "unknown agent", files: map[string]string{"repo.yaml": "ai:\n  agent: chatgpt\n"}},

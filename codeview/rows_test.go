@@ -174,3 +174,58 @@ func TestAddNotes(t *testing.T) {
 	assert.False(t, rows[3].NoteFirst)
 	assert.Equal(t, 0, rows[2].Change)
 }
+
+func TestSplitRows(t *testing.T) {
+	// Each wanted row is "left/right" as line indexes, "_" for an empty
+	// cell, "fold" for a fold row and "note" for a note row.
+	testCases := []struct {
+		name    string
+		pattern string
+		note    bool
+		want    []string
+	}{
+		{name: "unchanged lines show on both sides", pattern: "..", want: []string{"0/0", "1/1"}},
+		{name: "replaced line sits beside its replacement", pattern: ".-+.", want: []string{"0/0", "1/2", "3/3"}},
+		{name: "more removed than added", pattern: "---+", want: []string{"0/3", "1/_", "2/_"}},
+		{name: "more added than removed", pattern: "-+++", want: []string{"0/1", "_/2", "_/3"}},
+		{name: "only added", pattern: ".++.", want: []string{"0/0", "_/1", "_/2", "3/3"}},
+		{name: "interleaved lines pair in order", pattern: "-+-+", want: []string{"0/1", "2/3"}},
+		{name: "changes never share a row", pattern: "-.+", want: []string{"0/_", "1/1", "_/2"}},
+		{name: "folds pass through", pattern: "-.........", want: []string{"0/_", "1/1", "2/2", "fold"}},
+		{name: "a note follows its change", pattern: "-+.", note: true, want: []string{"0/1", "note", "2/2"}},
+	}
+
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			file := fileFrom(testCase.pattern)
+			if testCase.note {
+				file.Notes[0] = "why"
+			}
+			rows := AddNotes(file, BuildRows(file, FoldSettings{Context: 2, Minimum: 3}), 40)
+			var got []string
+			for _, row := range SplitRows(rows, file.Diff.Lines) {
+				switch row.Kind {
+				case RowFold:
+					got = append(got, "fold")
+				case RowNote:
+					got = append(got, "note")
+				default:
+					got = append(got, cell(row.Line)+"/"+cell(row.Right))
+				}
+			}
+			assert.Equal(t, testCase.want, got)
+		})
+	}
+}
+
+func cell(line int) string {
+	if line < 0 {
+		return "_"
+	}
+	return fmt.Sprint(line)
+}
+
+func TestAnyLine(t *testing.T) {
+	assert.Equal(t, 3, Row{Kind: RowLine, Line: 3, Right: 4}.AnyLine())
+	assert.Equal(t, 4, Row{Kind: RowLine, Line: -1, Right: 4}.AnyLine())
+}

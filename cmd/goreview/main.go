@@ -110,6 +110,7 @@ func main() {
 	viewSettings := codeview.Settings{
 		Folds:    codeview.FoldSettings{Context: settings.Context.Lines, Minimum: settings.Fold.Minimum},
 		TabWidth: settings.Display.TabWidth,
+		Split:    settings.Display.Layout == "split",
 	}
 	app := newApp(reviewed, codeFace, &listFace, scale, viewSettings)
 	app.title, app.rangeTitle = title, title

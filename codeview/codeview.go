@@ -39,6 +39,12 @@ type CodeView struct {
 	folds    FoldSettings
 	tabWidth int
 
+	// split is the layout the reviewer chose: side by side, or unified.
+	// splitRows says whether the rows on show are split; a file shows
+	// unified while it cannot be split (see wantSplit).
+	split     bool
+	splitRows bool
+
 	review    *review.Review
 	fileIndex int
 	file      *review.File
@@ -147,6 +153,8 @@ type CodeView struct {
 type Settings struct {
 	Folds    FoldSettings
 	TabWidth int
+	// Split starts the view in the side-by-side layout.
+	Split bool
 }
 
 // DefaultSettings are the view's built-in settings.
@@ -161,6 +169,7 @@ func New(reviewed *review.Review, face *text.GoTextFace, scale float64, settings
 		scale:     scale,
 		folds:     settings.Folds,
 		tabWidth:  max(1, settings.TabWidth),
+		split:     settings.Split,
 		review:    reviewed,
 		fileIndex: -1,
 		current:   -1,
@@ -295,6 +304,18 @@ func (view *CodeView) Refresh() {
 	}
 }
 
+// SetSplit chooses the side-by-side layout, or unified, keeping the line at
+// the top of the view in place.
+func (view *CodeView) SetSplit(split bool) {
+	view.split = split
+	if view.file != nil {
+		view.relayout()
+	}
+}
+
+// Split reports whether the reviewer chose the side-by-side layout.
+func (view *CodeView) Split() bool { return view.split }
+
 // wrapColumns is how wide notes are wrapped: the code area, less a margin.
 func (view *CodeView) wrapColumns() int {
 	geometry := view.layout()
@@ -303,8 +324,12 @@ func (view *CodeView) wrapColumns() int {
 
 func (view *CodeView) rebuildRows() {
 	view.selection, view.selecting = Selection{}, false
+	view.splitRows = view.wantSplit()
 	view.noteColumns = view.wrapColumns()
 	view.rows = AddNotes(view.file, BuildRows(view.file, view.folds), view.noteColumns)
+	if view.splitRows {
+		view.rows = SplitRows(view.rows, view.file.Diff.Lines)
+	}
 	view.changeRow = make([]int, len(view.file.Changes))
 	for index, change := range view.file.Changes {
 		view.changeRow[index] = view.rowOfLine(change.First)
@@ -324,7 +349,26 @@ type layout struct {
 	newNumberX float64 // right edge of the new line number
 	markerX    float64
 	codeX      float64
+	// codeEnd is the right edge of the code codeX starts: the divider when
+	// split, else the body's edge.
+	codeEnd float64
+
+	// split places two panes: the old file from leftPaneX, with its number
+	// at oldNumberX, marker at markerX and code at codeX; the new file from
+	// dividerX, with its number at newNumberX, marker at rightMarkerX and code
+	// at rightCodeX.
+	split        bool
+	leftPaneX    float64
+	dividerX     float64
+	rightMarkerX float64
+	rightCodeX   float64
+	// paneColumns is how many columns of code a pane would hold, split or not.
+	paneColumns int
 }
+
+// minimumPaneColumns is the narrowest pane worth splitting for; below it the
+// view shows unified.
+const minimumPaneColumns = 60
 
 func (view *CodeView) layout() layout {
 	rect := view.widget.Rect
@@ -356,7 +400,52 @@ func (view *CodeView) layout() layout {
 	result.markerX = x
 	x += 2 * view.characterWidth
 	result.codeX = x
+	result.codeEnd = float64(result.body.Max.X)
+
+	paneX := result.checkboxX + view.lineHeight + gap
+	paneWidth := (float64(result.body.Max.X) - paneX) / 2
+	result.paneColumns = int((paneWidth - numberWidth - gap - 2*view.characterWidth) / view.characterWidth)
+	if !view.splitRows {
+		return result
+	}
+	result.split = true
+	result.leftPaneX = paneX - gap/2
+	result.oldNumberX = paneX + numberWidth
+	result.markerX = result.oldNumberX + gap
+	result.codeX = result.markerX + 2*view.characterWidth
+	result.dividerX = math.Round(paneX + paneWidth)
+	result.codeEnd = result.dividerX
+	result.newNumberX = result.dividerX + gap + numberWidth
+	result.rightMarkerX = result.newNumberX + gap
+	result.rightCodeX = result.rightMarkerX + 2*view.characterWidth
 	return result
+}
+
+// wantSplit reports whether the file on show should be split: the reviewer
+// chose split, the file has two sides (not added, deleted, or a source file
+// outside the diff), and the panes are wide enough.
+func (view *CodeView) wantSplit() bool {
+	if !view.split || view.file == nil || view.InSource() {
+		return false
+	}
+	if status := view.file.Diff.Status; status == diff.AddedFile || status == diff.DeletedFile {
+		return false
+	}
+	return view.layout().paneColumns >= minimumPaneColumns
+}
+
+// relayout rebuilds the rows after the layout changed, keeping the line at
+// the top of the view in place.
+func (view *CodeView) relayout() {
+	top := -1
+	if index := int(view.scroll); index >= 0 && index < len(view.rows) {
+		top = view.rows[index].AnyLine()
+	}
+	view.rebuildRows()
+	if top >= 0 {
+		view.scroll = view.clampScroll(float64(view.rowOfLine(top)))
+		view.scrollTarget = view.scroll
+	}
 }
 
 func (view *CodeView) visibleRows() float64 {
@@ -383,7 +472,8 @@ func (view *CodeView) clampScroll(value float64) float64 {
 // rowOfLine is the row showing line, or the fold hiding it.
 func (view *CodeView) rowOfLine(line int) int {
 	for index, row := range view.rows {
-		if row.Line == line || (row.Kind == RowFold && line >= row.Line && line <= row.FoldEnd) {
+		if row.Line == line || (view.splitRows && row.Kind == RowLine && row.Right == line) ||
+			(row.Kind == RowFold && line >= row.Line && line <= row.FoldEnd) {
 			return index
 		}
 	}
@@ -505,7 +595,9 @@ func (view *CodeView) Update(updateObject *widget.UpdateObject) {
 	if view.file == nil {
 		return
 	}
-	if view.file.NoteCount() > 0 && view.wrapColumns() != view.noteColumns {
+	if view.wantSplit() != view.splitRows {
+		view.relayout() // the view was resized past the split width
+	} else if view.file.NoteCount() > 0 && view.wrapColumns() != view.noteColumns {
 		view.rebuildRows() // the view was resized: rewrap the notes
 	}
 	view.handleNoteKey()
@@ -606,6 +698,8 @@ func (view *CodeView) handleKeys() {
 		}
 	case inpututil.IsKeyJustPressed(ebiten.KeyE):
 		view.toggleAllFolds()
+	case inpututil.IsKeyJustPressed(ebiten.KeyS):
+		view.SetSplit(!view.split)
 	case inpututil.IsKeyJustPressed(ebiten.KeyM):
 		if view.OnExport != nil {
 			view.OnExport()
@@ -656,7 +750,7 @@ func (view *CodeView) SetSearch(query string) {
 	}
 	line := 0
 	if top := int(view.scroll); top < len(view.rows) {
-		line = view.rows[top].Line
+		line = view.rows[top].AnyLine()
 	}
 	view.currentMatch = NextMatch(view.matches, line, 0, 1)
 	view.revealMatch()
@@ -698,7 +792,7 @@ func (view *CodeView) FindAgain(direction int) {
 	}
 	line := 0
 	if top := int(view.scroll); top < len(view.rows) {
-		line = view.rows[top].Line
+		line = view.rows[top].AnyLine()
 	}
 	view.currentMatch = NextMatch(view.matches, line, 0, direction)
 	view.revealMatch()
@@ -853,7 +947,8 @@ func (view *CodeView) handleMouse() {
 
 	// With Ctrl held, the identifier under the mouse is marked when a click
 	// would navigate, and the cursor becomes a hand.
-	if controlPressed() && !view.selecting && cursor.In(geometry.body) && float64(cursor.X) >= geometry.codeX {
+	// Not yet in the split layout, whose rows show two lines.
+	if controlPressed() && !view.selecting && !geometry.split && cursor.In(geometry.body) && float64(cursor.X) >= geometry.codeX {
 		column := view.scrollColumn + int(math.Floor((float64(cursor.X)-geometry.codeX)/view.characterWidth))
 		view.hoverAt(view.rowAt(cursor.Y), column, ebiten.IsKeyPressed(ebiten.KeyShift))
 	} else if view.hover.active || view.hover.queryValid {
@@ -879,7 +974,7 @@ func (view *CodeView) handleMouse() {
 		view.selection = Selection{}
 		view.jump.active = false
 		switch {
-		case controlPressed() && cursor.In(geometry.body) && float64(cursor.X) >= geometry.codeX:
+		case controlPressed() && !geometry.split && cursor.In(geometry.body) && float64(cursor.X) >= geometry.codeX:
 			// Ctrl+click navigates; it neither selects nor clicks the row.
 			column := view.scrollColumn + int(math.Floor((float64(cursor.X)-geometry.codeX)/view.characterWidth))
 			request, ok := view.requestAt(view.rowAt(cursor.Y), column, ebiten.IsKeyPressed(ebiten.KeyShift))
@@ -895,7 +990,7 @@ func (view *CodeView) handleMouse() {
 			view.dragging = true
 		case cursor.In(geometry.body):
 			view.click(cursor, geometry)
-			if float64(cursor.X) >= geometry.codeX && len(view.rows) > 0 {
+			if !geometry.split && float64(cursor.X) >= geometry.codeX && len(view.rows) > 0 {
 				position := view.positionAt(cursor, geometry)
 				view.selection = Selection{Anchor: position, Head: position}
 				view.selecting = true
@@ -981,9 +1076,6 @@ func (view *CodeView) Render(screen *ebiten.Image) {
 
 func (view *CodeView) drawBody(screen *ebiten.Image, geometry layout) {
 	body := screen.SubImage(geometry.body).(*ebiten.Image)
-	codeRect := geometry.body
-	codeRect.Min.X = int(geometry.codeX)
-	code := screen.SubImage(codeRect).(*ebiten.Image)
 	theme := view.theme
 
 	if len(view.rows) == 0 {
@@ -1004,107 +1096,186 @@ func (view *CodeView) drawBody(screen *ebiten.Image, geometry layout) {
 		row := view.rows[index]
 		top := math.Round(float64(geometry.body.Min.Y) + (float64(index)-view.scroll)*view.lineHeight)
 
-		if row.Kind == RowFold {
+		switch {
+		case row.Kind == RowFold:
 			fillFloat(body, left, top, width, view.lineHeight, theme.FoldBackground)
 			hidden := row.FoldEnd - row.Line + 1
 			label := fmt.Sprintf("···  %d unchanged lines  ···", hidden)
 			view.drawText(body, label, geometry.codeX, top, theme.Dim, text.AlignStart)
-			continue
-		}
-
-		if row.Kind == RowNote {
+		case row.Kind == RowNote:
 			fillFloat(body, left, top, width, view.lineHeight, theme.NoteBackground)
 			if row.Change == view.current {
 				fillFloat(body, left, top, 4*view.scale, view.lineHeight, theme.Accent)
 			}
 			if row.NoteFirst {
-				view.drawText(body, "note", geometry.newNumberX, top, theme.Note, text.AlignEnd)
+				labelX := geometry.newNumberX
+				if geometry.split {
+					labelX = geometry.oldNumberX
+				}
+				view.drawText(body, "note", labelX, top, theme.Note, text.AlignEnd)
 			}
 			view.drawText(body, row.Note, geometry.codeX, top, theme.Text, text.AlignStart)
-			continue
+		case geometry.split:
+			view.drawSplitRow(screen, body, geometry, index, row, top)
+		default:
+			view.drawUnifiedRow(screen, body, geometry, index, row, top)
 		}
+	}
+}
 
+// lineBackground is the background of a changed line, or nil for an
+// unchanged one.
+func (view *CodeView) lineBackground(kind diff.LineKind, checked bool) color.Color {
+	switch {
+	case kind == diff.Added && checked:
+		return view.theme.AddedChecked
+	case kind == diff.Added:
+		return view.theme.AddedBackground
+	case kind == diff.Removed && checked:
+		return view.theme.RemovedChecked
+	case kind == diff.Removed:
+		return view.theme.RemovedBackground
+	}
+	return nil
+}
+
+func (view *CodeView) drawMarker(body *ebiten.Image, kind diff.LineKind, x float64, top float64) {
+	switch kind {
+	case diff.Added:
+		view.drawText(body, "+", x, top, view.theme.AddedMarker, text.AlignStart)
+	case diff.Removed:
+		view.drawText(body, "-", x, top, view.theme.RemovedMarker, text.AlignStart)
+	}
+}
+
+// drawGutter draws the focus bar, and on a change's first row its checkbox
+// and the dot that marks it fresh.
+func (view *CodeView) drawGutter(body *ebiten.Image, geometry layout, index int, row Row, top float64, checked bool) {
+	if row.Change < 0 {
+		return
+	}
+	if row.Change == view.current {
+		fillFloat(body, float64(geometry.body.Min.X), top, 4*view.scale, view.lineHeight, view.theme.Accent)
+	}
+	if view.changeRow[row.Change] == index {
+		view.drawCheckbox(body, geometry.checkboxX, top, checked)
+		if view.file.Fresh[row.Change] {
+			radius := float32(math.Max(2, 3*view.scale))
+			vector.FillCircle(body, float32(geometry.freshX), float32(top+view.lineHeight/2), radius, view.theme.Fresh, true)
+		}
+	}
+}
+
+func (view *CodeView) drawUnifiedRow(screen *ebiten.Image, body *ebiten.Image, geometry layout, index int, row Row, top float64) {
+	line := view.file.Diff.Lines[row.Line]
+	checked := row.Change >= 0 && view.file.Checked[row.Change]
+	if background := view.lineBackground(line.Kind, checked); background != nil {
+		fillFloat(body, float64(geometry.body.Min.X), top, float64(geometry.body.Dx()), view.lineHeight, background)
+	}
+	view.drawGutter(body, geometry, index, row, top, checked)
+	if line.Old > 0 {
+		view.drawText(body, strconv.Itoa(line.Old), geometry.oldNumberX, top, view.theme.LineNumber, text.AlignEnd)
+	}
+	if line.New > 0 {
+		view.drawText(body, strconv.Itoa(line.New), geometry.newNumberX, top, view.theme.LineNumber, text.AlignEnd)
+	}
+	view.drawMarker(body, line.Kind, geometry.markerX, top)
+	view.drawCode(screen, geometry, geometry.codeX, float64(geometry.body.Max.X), index, row.Line, top, checked)
+}
+
+// drawSplitRow draws the old line in the left pane and the new line in the
+// right, each with its own number, marker and code; an empty cell is shaded.
+func (view *CodeView) drawSplitRow(screen *ebiten.Image, body *ebiten.Image, geometry layout, index int, row Row, top float64) {
+	theme := view.theme
+	checked := row.Change >= 0 && view.file.Checked[row.Change]
+	paneLeft := float64(geometry.body.Min.X)
+	paneRight := float64(geometry.body.Max.X)
+
+	if row.Line >= 0 {
+		if background := view.lineBackground(view.file.Diff.Lines[row.Line].Kind, checked); background != nil {
+			fillFloat(body, paneLeft, top, geometry.dividerX-paneLeft, view.lineHeight, background)
+		}
+	} else {
+		fillFloat(body, geometry.leftPaneX, top, geometry.dividerX-geometry.leftPaneX, view.lineHeight, theme.FoldBackground)
+	}
+	if row.Right >= 0 {
+		if background := view.lineBackground(view.file.Diff.Lines[row.Right].Kind, checked); background != nil {
+			fillFloat(body, geometry.dividerX, top, paneRight-geometry.dividerX, view.lineHeight, background)
+		}
+	} else {
+		fillFloat(body, geometry.dividerX, top, paneRight-geometry.dividerX, view.lineHeight, theme.FoldBackground)
+	}
+	fillFloat(body, geometry.dividerX, top, math.Max(1, math.Round(view.scale)), view.lineHeight, theme.HeaderBackground)
+	view.drawGutter(body, geometry, index, row, top, checked)
+
+	if row.Line >= 0 {
 		line := view.file.Diff.Lines[row.Line]
-		checked := row.Change >= 0 && view.file.Checked[row.Change]
-		switch {
-		case line.Kind == diff.Added && checked:
-			fillFloat(body, left, top, width, view.lineHeight, theme.AddedChecked)
-		case line.Kind == diff.Added:
-			fillFloat(body, left, top, width, view.lineHeight, theme.AddedBackground)
-		case line.Kind == diff.Removed && checked:
-			fillFloat(body, left, top, width, view.lineHeight, theme.RemovedChecked)
-		case line.Kind == diff.Removed:
-			fillFloat(body, left, top, width, view.lineHeight, theme.RemovedBackground)
-		}
-		if row.Change >= 0 && row.Change == view.current {
-			fillFloat(body, left, top, 4*view.scale, view.lineHeight, theme.Accent)
-		}
-		if row.Change >= 0 && view.file.Changes[row.Change].First == row.Line {
-			view.drawCheckbox(body, geometry.checkboxX, top, checked)
-			if view.file.Fresh[row.Change] {
-				radius := float32(math.Max(2, 3*view.scale))
-				vector.FillCircle(body, float32(geometry.freshX), float32(top+view.lineHeight/2), radius, theme.Fresh, true)
-			}
-		}
+		view.drawText(body, strconv.Itoa(line.Old), geometry.oldNumberX, top, theme.LineNumber, text.AlignEnd)
+		view.drawMarker(body, line.Kind, geometry.markerX, top)
+		view.drawCode(screen, geometry, geometry.codeX, geometry.dividerX, index, row.Line, top, checked)
+	}
+	if row.Right >= 0 {
+		line := view.file.Diff.Lines[row.Right]
+		view.drawText(body, strconv.Itoa(line.New), geometry.newNumberX, top, theme.LineNumber, text.AlignEnd)
+		view.drawMarker(body, line.Kind, geometry.rightMarkerX, top)
+		view.drawCode(screen, geometry, geometry.rightCodeX, paneRight, index, row.Right, top, checked)
+	}
+}
 
-		if line.Old > 0 {
-			view.drawText(body, strconv.Itoa(line.Old), geometry.oldNumberX, top, theme.LineNumber, text.AlignEnd)
-		}
-		if line.New > 0 {
-			view.drawText(body, strconv.Itoa(line.New), geometry.newNumberX, top, theme.LineNumber, text.AlignEnd)
-		}
-		switch line.Kind {
-		case diff.Added:
-			view.drawText(body, "+", geometry.markerX, top, theme.AddedMarker, text.AlignStart)
-		case diff.Removed:
-			view.drawText(body, "-", geometry.markerX, top, theme.RemovedMarker, text.AlignStart)
-		}
+// drawCode draws a line's code between codeX and endX, clipped there, with
+// its marks: the jump, the hover, search matches and the selection.
+func (view *CodeView) drawCode(screen *ebiten.Image, geometry layout, codeX float64, endX float64, index int, lineIndex int, top float64, checked bool) {
+	theme := view.theme
+	clip := image.Rect(int(codeX), geometry.body.Min.Y, int(endX), geometry.body.Max.Y)
+	code := screen.SubImage(clip).(*ebiten.Image)
+	line := view.file.Diff.Lines[lineIndex]
+	mark := func(start int, end int, colour color.Color) float64 {
+		first := ColumnAtOffset(line.Text, start, view.tabWidth)
+		last := ColumnAtOffset(line.Text, end, view.tabWidth)
+		x := codeX + float64(first-view.scrollColumn)*view.characterWidth
+		fillFloat(code, x, top, float64(last-first)*view.characterWidth, view.lineHeight, colour)
+		return x
+	}
 
-		if view.jump.active && view.jump.line == row.Line {
-			first := ColumnAtOffset(line.Text, view.jump.start, view.tabWidth)
-			last := ColumnAtOffset(line.Text, view.jump.end, view.tabWidth)
-			x := geometry.codeX + float64(first-view.scrollColumn)*view.characterWidth
-			fillFloat(code, x, top, float64(last-first)*view.characterWidth, view.lineHeight, theme.Jump)
+	if view.jump.active && view.jump.line == lineIndex {
+		mark(view.jump.start, view.jump.end, theme.Jump)
+	}
+	if view.hover.active && view.hover.line == lineIndex {
+		x := mark(view.hover.start, view.hover.end, theme.Hover)
+		first := ColumnAtOffset(line.Text, view.hover.start, view.tabWidth)
+		last := ColumnAtOffset(line.Text, view.hover.end, view.tabWidth)
+		thickness := math.Max(1, math.Round(view.scale))
+		fillFloat(code, x, top+view.lineHeight-thickness-math.Round(view.scale), float64(last-first)*view.characterWidth, thickness, theme.Accent)
+	}
+	for _, matchIndex := range view.matchesByLine[lineIndex] {
+		match := view.matches[matchIndex]
+		colour := theme.Match
+		if matchIndex == view.currentMatch {
+			colour = theme.MatchCurrent
 		}
-		if view.hover.active && view.hover.line == row.Line {
-			first := ColumnAtOffset(line.Text, view.hover.start, view.tabWidth)
-			last := ColumnAtOffset(line.Text, view.hover.end, view.tabWidth)
-			x := geometry.codeX + float64(first-view.scrollColumn)*view.characterWidth
-			thickness := math.Max(1, math.Round(view.scale))
-			fillFloat(code, x, top, float64(last-first)*view.characterWidth, view.lineHeight, theme.Hover)
-			fillFloat(code, x, top+view.lineHeight-thickness-math.Round(view.scale), float64(last-first)*view.characterWidth, thickness, theme.Accent)
-		}
-		for _, matchIndex := range view.matchesByLine[row.Line] {
-			match := view.matches[matchIndex]
-			first := ColumnAtOffset(line.Text, match.Start, view.tabWidth)
-			last := ColumnAtOffset(line.Text, match.End, view.tabWidth)
-			colour := theme.Match
-			if matchIndex == view.currentMatch {
-				colour = theme.MatchCurrent
-			}
-			x := geometry.codeX + float64(first-view.scrollColumn)*view.characterWidth
-			fillFloat(code, x, top, float64(last-first)*view.characterWidth, view.lineHeight, colour)
-		}
-		if first, last, ok := view.selection.ColumnsOnRow(index, view.widths[row.Line]); ok {
-			x := geometry.codeX + float64(first-view.scrollColumn)*view.characterWidth
+		mark(match.Start, match.End, colour)
+	}
+	if !geometry.split {
+		if first, last, ok := view.selection.ColumnsOnRow(index, view.widths[lineIndex]); ok {
+			x := codeX + float64(first-view.scrollColumn)*view.characterWidth
 			fillFloat(code, x, top, float64(last-first)*view.characterWidth, view.lineHeight, theme.Selection)
 		}
+	}
 
-		lastColumn := view.scrollColumn + int(float64(codeRect.Dx())/view.characterWidth) + 1
-		for _, segment := range view.segments[row.Line] {
-			if segment.Column > lastColumn {
-				break
-			}
-			if segment.Column+len(segment.Text) < view.scrollColumn {
-				continue
-			}
-			x := geometry.codeX + float64(segment.Column-view.scrollColumn)*view.characterWidth
-			colour := theme.Syntax[segment.Kind]
-			if checked {
-				colour = theme.Dimmed(colour)
-			}
-			view.drawText(code, segment.Text, x, top, colour, text.AlignStart)
+	lastColumn := view.scrollColumn + int((endX-codeX)/view.characterWidth) + 1
+	for _, segment := range view.segments[lineIndex] {
+		if segment.Column > lastColumn {
+			break
 		}
+		if segment.Column+len(segment.Text) < view.scrollColumn {
+			continue
+		}
+		x := codeX + float64(segment.Column-view.scrollColumn)*view.characterWidth
+		colour := theme.Syntax[segment.Kind]
+		if checked {
+			colour = theme.Dimmed(colour)
+		}
+		view.drawText(code, segment.Text, x, top, colour, text.AlignStart)
 	}
 }
 
@@ -1202,6 +1373,9 @@ func (view *CodeView) drawHeader(screen *ebiten.Image, geometry layout) {
 	if fresh := view.file.FreshOpen(); fresh > 0 {
 		progress = fmt.Sprintf("%d new   ", fresh) + progress
 	}
+	if layout := view.layoutLabel(); layout != "" {
+		progress = layout + "   " + progress
+	}
 	colour := view.theme.Dim
 	if view.file.Done() {
 		colour = view.theme.AddedMarker
@@ -1231,6 +1405,20 @@ func (view *CodeView) drawHeader(screen *ebiten.Image, geometry layout) {
 	}
 }
 
+// layoutLabel names the layout for the header when the reviewer chose split:
+// "split", or why this file shows unified when that is not plain to see.
+func (view *CodeView) layoutLabel() string {
+	switch {
+	case !view.split || view.InSource():
+		return ""
+	case view.splitRows:
+		return "split"
+	case view.file.Diff.Status == diff.AddedFile || view.file.Diff.Status == diff.DeletedFile:
+		return ""
+	}
+	return "too narrow to split"
+}
+
 func (view *CodeView) drawFooter(screen *ebiten.Image, geometry layout) {
 	footer := geometry.footer
 	fill(screen, footer, view.theme.HeaderBackground)
@@ -1241,7 +1429,7 @@ func (view *CodeView) drawFooter(screen *ebiten.Image, geometry layout) {
 	case view.noticeTicks > 0:
 		view.drawText(screen, view.notice, float64(footer.Min.X)+12*view.scale, top, view.theme.Fresh, text.AlignStart)
 	default:
-		help := "n/N change   u unreviewed   x review+next   space toggle   c note   a ask AI   m export   / find   < > commit   ctrl+click definition   alt+← back   e folds   [ ] file   esc quit"
+		help := "n/N change   u unreviewed   x review+next   space toggle   c note   a ask AI   m export   / find   < > commit   ctrl+click definition   alt+← back   e folds   s split   [ ] file   esc quit"
 		view.drawText(screen, help, float64(footer.Min.X)+12*view.scale, top, view.theme.Dim, text.AlignStart)
 	}
 	if view.status != "" {

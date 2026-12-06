@@ -11,8 +11,8 @@ export as Markdown, to hand back to the author (human or AI). It works on any
 git repository.
 
 ## Non-goals
-- Side-by-side layout. Unified, whole-file view only, for now.
 - Syntax colours for languages other than Go.
+- Side-by-side layout is its own spec: `docs/side-by-side/spec.md`.
 - Posting review comments to GitHub. Export goes to Markdown; the reviewer
   pastes it where it belongs.
 - Editing code. The tool is read-only.

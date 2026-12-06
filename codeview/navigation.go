@@ -237,7 +237,7 @@ func (view *CodeView) revealAt(line int, start int) {
 	text := view.file.Diff.Lines[line].Text
 	column := ColumnAtOffset(text, start, view.tabWidth)
 	geometry := view.layout()
-	columns := int((float64(geometry.body.Max.X) - geometry.codeX) / view.characterWidth)
+	columns := int((geometry.codeEnd - geometry.codeX) / view.characterWidth)
 	if column < view.scrollColumn || column > view.scrollColumn+columns-5 {
 		view.scrollColumn = max(0, column-10)
 	}

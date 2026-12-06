@@ -51,6 +51,7 @@ configuration's.
 | `x` / `Enter` | mark the change reviewed and go to the next unreviewed one |
 | `Space` | toggle the change in focus |
 | `e` | open every fold / close them all |
+| `s` | switch between the unified and the side-by-side layout |
 | `[` / `]` | previous / next file |
 | `r` | reload: run the diff again, keeping checks and your place |
 | `c` | write or edit the note on the change (Enter or a click elsewhere saves, Escape cancels, empty removes) |
@@ -212,6 +213,7 @@ context:
 display:
   tabWidth: 4
   fontSize: 14        # before HiDPI scaling; -fontsize overrides
+  layout: unified     # unified, or split: old and new side by side (s switches)
 ai:
   agent: ""           # claude, codex or gemini; empty: the first found on PATH
   command: []         # any other agent: program and arguments, reading the
