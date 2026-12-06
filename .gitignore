@@ -1,5 +1,7 @@
 # The built binary.
 /goreview
+/goreview.exe
+/dist/
 
 # Local workspace pointing at sibling checkouts (e.g. ../ebitenui).
 go.work
