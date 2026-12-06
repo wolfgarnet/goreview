@@ -1,0 +1,149 @@
+package main
+
+import (
+	"bytes"
+	"os/exec"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/ebitenui/ebitenui/widget"
+	"github.com/hajimehoshi/ebiten/v2/text/v2"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"golang.org/x/image/font/gofont/gomono"
+
+	"github.com/wolfgarnet/codereview/ask"
+	"github.com/wolfgarnet/codereview/codeview"
+	"github.com/wolfgarnet/codereview/diff"
+	"github.com/wolfgarnet/codereview/review"
+	"github.com/wolfgarnet/codereview/session"
+)
+
+// memoryNotes keeps notes in memory for the review.
+type memoryNotes map[string]string
+
+func (notes memoryNotes) Note(id string) string { return notes[id] }
+
+func (notes memoryNotes) SetNote(id string, note string) error {
+	notes[id] = note
+	return nil
+}
+
+// askApp is just enough of the app to hold a conversation: a review of one
+// changed file, the code view, and the Ask panel with agent.
+func askApp(t *testing.T, agent ask.Agent) *app {
+	t.Helper()
+	if _, err := exec.LookPath("sh"); err != nil {
+		t.Skip("no sh")
+	}
+	source, err := text.NewGoTextFaceSource(bytes.NewReader(gomono.TTF))
+	require.NoError(t, err)
+	face := text.Face(&text.GoTextFace{Source: source, Size: 12})
+	file := &diff.File{NewPath: "a.go", OldPath: "a.go", Lines: []diff.Line{
+		{Kind: diff.Context, Old: 1, New: 1, Text: "package a"},
+		{Kind: diff.Added, New: 2, Text: "var x = 1"},
+	}}
+	reviewed := review.New([]*diff.File{file})
+	reviewed.UseNotes(memoryNotes{})
+	result := &app{scale: 1, title: "HEAD"}
+	result.view = codeview.New(reviewed, face.(*text.GoTextFace), 1, codeview.DefaultSettings)
+	result.view.ShowFile(0)
+	result.right = widget.NewContainer()
+	result.loader = &session.Loader{Directory: t.TempDir()}
+	result.newAskPanel(&face, agent, nil)
+	return result
+}
+
+// answer submits a question and waits for the agent to finish.
+func answer(t *testing.T, application *app, question string) {
+	t.Helper()
+	application.submitQuestion(question)
+	deadline := time.Now().Add(10 * time.Second)
+	for application.asker.running {
+		require.True(t, time.Now().Before(deadline), "the agent did not finish")
+		application.pollAsk()
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+// echoAgent answers with the prompt it was given, keeping no conversation.
+var echoAgent = ask.Agent{Name: "echo", Arguments: func(string) []string { return []string{"sh", "-c", "cat"} }}
+
+func TestAskSendsTheWholeConversationToAnAgentWithoutMemory(t *testing.T) {
+	application := askApp(t, echoAgent)
+	file := application.view.Review().Files[0]
+	application.startAsk(file, 0, "")
+
+	answer(t, application, "Why one?")
+	require.Len(t, application.asker.turns, 1)
+	first := application.asker.turns[0].Answer
+	assert.Contains(t, first, "+var x = 1", "the first prompt carries the change")
+	assert.Contains(t, first, "Question:\nWhy one?")
+
+	answer(t, application, "And two?")
+	require.Len(t, application.asker.turns, 2)
+	second := application.asker.turns[1].Answer
+	assert.Contains(t, second, "Question: Why one?\nAnswer: ", "the follow-up resends the conversation")
+	assert.Contains(t, second, "New question:\nAnd two?")
+	assert.Contains(t, application.asker.area.GetText(), "› And two?")
+}
+
+// sessionParser reads "SESSION id" lines as the agent's session.
+type sessionParser struct{}
+
+func (sessionParser) Line(line string) []ask.Event {
+	if id, ok := strings.CutPrefix(line, "SESSION "); ok {
+		return []ask.Event{{Session: id}}
+	}
+	return []ask.Event{{Text: line + "\n"}}
+}
+
+func TestAskFollowsUpInTheAgentsSession(t *testing.T) {
+	var sessions []string
+	agent := ask.Agent{
+		Name: "remembering",
+		Arguments: func(session string) []string {
+			sessions = append(sessions, session)
+			return []string{"sh", "-c", "echo SESSION s1; cat"}
+		},
+		NewParser: func() ask.Parser { return sessionParser{} },
+	}
+	application := askApp(t, agent)
+	application.startAsk(application.view.Review().Files[0], 0, "")
+
+	answer(t, application, "Why one?")
+	answer(t, application, "And two?")
+
+	assert.Equal(t, []string{"", "s1"}, sessions, "the follow-up continues the session")
+	assert.Equal(t, "And two?", application.asker.turns[1].Answer, "and sends the question alone")
+}
+
+func TestAskSavesTheAnswerAfterTheNote(t *testing.T) {
+	agent := ask.Agent{Name: "short", Arguments: func(string) []string { return []string{"sh", "-c", "cat >/dev/null; echo It is fine."} }}
+	application := askApp(t, agent)
+	reviewed := application.view.Review()
+	file := reviewed.Files[0]
+	require.NoError(t, reviewed.SetNote(file, 0, "Check this."))
+	application.startAsk(file, 0, "")
+	answer(t, application, "Is it?")
+
+	application.saveAnswerAsNote()
+
+	assert.Equal(t, "Check this.\n\nIt is fine.", file.Notes[0])
+}
+
+func TestAskAboutAnotherChangeStartsAfresh(t *testing.T) {
+	application := askApp(t, echoAgent)
+	file := application.view.Review().Files[0]
+	application.startAsk(file, 0, "")
+	answer(t, application, "Why?")
+	require.Len(t, application.asker.turns, 1)
+
+	application.startAsk(file, 0, "")
+	assert.Len(t, application.asker.turns, 1, "the same change again continues the conversation")
+
+	application.resetAsk()
+	assert.Empty(t, application.asker.turns)
+	assert.Empty(t, application.asker.area.GetText())
+}

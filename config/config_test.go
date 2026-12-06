@@ -78,6 +78,8 @@ func TestLoadRefuses(t *testing.T) {
 		{name: "tiny font", files: map[string]string{"repo.yaml": "display:\n  fontSize: 2\n"}},
 		{name: "unknown file type", files: map[string]string{"repo.yaml": "fileTypes:\n  \"*.x\": python\n"}},
 		{name: "bad pattern", files: map[string]string{"repo.yaml": "fileTypes:\n  \"[\": json\n"}},
+		{name: "unknown agent", files: map[string]string{"repo.yaml": "ai:\n  agent: chatgpt\n"}},
+		{name: "empty agent command", files: map[string]string{"repo.yaml": "ai:\n  command: [\"\"]\n"}},
 	}
 
 	for _, testCase := range testCases {
@@ -132,4 +134,15 @@ func TestFilesFindsTheRepositoryRoot(t *testing.T) {
 	root, err := filepath.EvalSymlinks(repository)
 	require.NoError(t, err)
 	assert.Equal(t, filepath.Join(root, ".codereview"), files[len(files)-1])
+}
+
+func TestLoadAI(t *testing.T) {
+	directory := write(t, map[string]string{
+		"user.yaml": "ai:\n  agent: codex\n  command: [llm, -m, big]\n",
+		"repo.yaml": "ai:\n  command: [ollama, run, small]\n",
+	})
+	config, _, err := Load([]string{filepath.Join(directory, "user"), filepath.Join(directory, "repo")})
+	require.NoError(t, err)
+	assert.Equal(t, "codex", config.AI.Agent)
+	assert.Equal(t, []string{"ollama", "run", "small"}, config.AI.Command, "the repository's command replaces the user's whole")
 }

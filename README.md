@@ -27,6 +27,7 @@ size before HiDPI scaling, over the configuration's.
 | `r` | reload: run the diff again, keeping checks and your place |
 | `c` | write or edit the note on the change (Enter or a click elsewhere saves, Escape cancels, empty removes) |
 | `m` | export every note as Markdown: copied, and written to `.git/codereview/notes.md` |
+| `a` | ask an AI agent about the change in focus (see below) |
 | `<` / `>` | review the previous / next commit of the range (see below) |
 | `/` or `Ctrl+F` | search this file: matches highlight as you type; Enter / Shift+Enter step through them |
 | `F3` / `Shift+F3` | next / previous match — also after the search is closed, bringing the last query back |
@@ -85,6 +86,37 @@ Checks and notes are kept by content, so a change that is the same in one
 commit and in the whole range is checked in both; one that a later commit
 reworked is checked separately, being different code. Reloading keeps the
 commit picked while it is still in the range.
+
+## Ask AI
+
+Press `a` on a change to ask an AI agent about it. Your question goes with the
+change's diff, its location, the code around it, its note and your selection,
+and the agent runs read-only in the repository, so it can read other files
+but changes nothing. The answer streams into a panel under the code, the title
+saying what the agent is doing. Ask again in the same panel to follow up — the
+conversation continues — and use **Save answer as note** or **Copy answer**.
+Escape stops an answer under way, and closes the panel when none is.
+
+The agent is the first of `claude`, `codex` and `gemini` found on your PATH,
+or the one `ai.agent` names, run as:
+
+- **claude**: `claude -p` in plan mode, with only the Read, Grep and Glob
+  tools; follow-ups use `--resume`.
+- **codex**: `codex exec` in its `read-only` sandbox; follow-ups use
+  `codex exec resume`. Built from Codex's documentation, not yet tried.
+- **gemini**: `gemini -p` with `--approval-mode plan` (a recent Gemini CLI);
+  follow-ups use `--resume`. Built from Gemini CLI's documentation, not yet
+  tried.
+
+Any other agent works through `ai.command`, given the prompt on standard
+input, its output taken as the answer; a follow-up sends the whole
+conversation again. For example:
+
+```yaml
+ai:
+  command: [llm, -m, gpt-4o]        # simonw/llm
+  # command: [ollama, run, qwen2.5-coder]
+```
 
 ## Go to definition
 
@@ -146,6 +178,10 @@ context:
 display:
   tabWidth: 4
   fontSize: 14        # before HiDPI scaling; -fontsize overrides
+ai:
+  agent: ""           # claude, codex or gemini; empty: the first found on PATH
+  command: []         # any other agent: program and arguments, reading the
+                      # prompt on standard input; wins over agent
 fileTypes:            # override how units are found: go, json, indentation, lines
   "*.data": json      # a pattern without a slash matches the file name,
   "vendor/*": lines   # with a slash the path from the repository root

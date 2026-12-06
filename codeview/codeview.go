@@ -120,6 +120,12 @@ type CodeView struct {
 	hover   hoverMark
 	// pointer is set while the mouse cursor is the hand, to set it once.
 	pointer bool
+	// OnAsk fires when the reviewer asks the AI about the change in focus
+	// (a), with the selected text if any.
+	OnAsk func(file *review.File, change int, selection string)
+	// askPressed is set when a goes down while the view has the keys; the
+	// question opens when it comes up, as the note editor does.
+	askPressed bool
 	// OnStepCommit fires on < and > to review the previous or next commit
 	// of the range.
 	OnStepCommit func(direction int)
@@ -503,6 +509,7 @@ func (view *CodeView) Update(updateObject *widget.UpdateObject) {
 		view.rebuildRows() // the view was resized: rewrap the notes
 	}
 	view.handleNoteKey()
+	view.handleAskKey()
 	if !view.Suspended {
 		view.handleKeys()
 	}
@@ -799,6 +806,35 @@ func (view *CodeView) handleNoteKey() {
 	if open && view.current >= 0 && view.OnEditNote != nil {
 		view.OnEditNote(view.file, view.current)
 	}
+}
+
+// handleAskKey opens the AI question when a is released, for the reason
+// handleNoteKey gives.
+func (view *CodeView) handleAskKey() {
+	if inpututil.IsKeyJustPressed(ebiten.KeyA) {
+		view.askPressed = !view.Suspended && !controlPressed()
+	}
+	if !inpututil.IsKeyJustReleased(ebiten.KeyA) {
+		return
+	}
+	open := view.askPressed && !view.Suspended
+	view.askPressed = false
+	if !open || view.OnAsk == nil {
+		return
+	}
+	if view.current < 0 {
+		view.Notify("Put a change in focus (n) to ask about it")
+		return
+	}
+	view.OnAsk(view.file, view.current, view.SelectedText())
+}
+
+// SelectedText is the selected code, "" when nothing is selected.
+func (view *CodeView) SelectedText() string {
+	if view.file == nil {
+		return ""
+	}
+	return SelectedText(view.rows, view.file.Diff.Lines, view.selection, view.tabWidth)
 }
 
 func (view *CodeView) handleMouse() {
@@ -1205,7 +1241,7 @@ func (view *CodeView) drawFooter(screen *ebiten.Image, geometry layout) {
 	case view.noticeTicks > 0:
 		view.drawText(screen, view.notice, float64(footer.Min.X)+12*view.scale, top, view.theme.Fresh, text.AlignStart)
 	default:
-		help := "n/N change   u unreviewed   x review+next   space toggle   c note   m export   / find   < > commit   ctrl+click definition   alt+← back   e folds   [ ] file   esc quit"
+		help := "n/N change   u unreviewed   x review+next   space toggle   c note   a ask AI   m export   / find   < > commit   ctrl+click definition   alt+← back   e folds   [ ] file   esc quit"
 		view.drawText(screen, help, float64(footer.Min.X)+12*view.scale, top, view.theme.Dim, text.AlignStart)
 	}
 	if view.status != "" {

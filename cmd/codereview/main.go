@@ -26,6 +26,7 @@ import (
 	"image/color"
 	"log"
 	"os"
+	"os/exec"
 	"path"
 	"path/filepath"
 	"strings"
@@ -38,6 +39,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 	"golang.org/x/image/font/gofont/gomono"
 
+	"github.com/wolfgarnet/codereview/ask"
 	"github.com/wolfgarnet/codereview/clip"
 	"github.com/wolfgarnet/codereview/codeview"
 	"github.com/wolfgarnet/codereview/config"
@@ -121,6 +123,9 @@ func main() {
 	}
 	app.setRange(commitRange)
 	app.view.OnStepCommit = app.stepCommit
+	agent, agentErr := ask.Choose(settings.AI.Agent, settings.AI.Command, exec.LookPath)
+	app.newAskPanel(&listFace, agent, agentErr)
+	app.view.OnAsk = app.startAsk
 	app.clipboard = clip.Open()
 	app.view.OnCopy = app.copyToClipboard
 	app.newNavigator(*directory, &listFace)
@@ -150,6 +155,8 @@ type app struct {
 	search *searchBar
 	// navigator owns Go navigation: the index, back stack, references panel.
 	navigator *navigator
+	// asker is the AI conversation panel.
+	asker *askPanel
 	// left holds the commit picker, when the range has one, and the files.
 	left   *widget.Container
 	picker *commitPicker
@@ -194,7 +201,7 @@ func newApp(reviewed *review.Review, codeFace *text.GoTextFace, listFace *text.F
 	result.right = widget.NewContainer(
 		widget.ContainerOpts.Layout(widget.NewGridLayout(
 			widget.GridLayoutOpts.Columns(1),
-			widget.GridLayoutOpts.Stretch([]bool{true}, []bool{true, false, false, false}),
+			widget.GridLayoutOpts.Stretch([]bool{true}, []bool{true, false, false, false, false, false}),
 		)),
 	)
 	result.right.AddChild(result.view)
@@ -223,7 +230,8 @@ func newApp(reviewed *review.Review, codeFace *text.GoTextFace, listFace *text.F
 }
 
 // handleEscape gives Escape to the first thing it closes: the note editor
-// (dropping the edit), then the Find row, then the references panel, then
+// (dropping the edit), then the Find row, then an AI answer under way
+// (stopped), then the AI panel, then the references panel, then
 // search highlights brought back by F3, then the selection, then the tool
 // itself, reported as true. It lives here, before the UI updates, so one
 // press closes one thing: were the view to handle it too, cancelling the editor would let
@@ -238,6 +246,10 @@ func (app *app) handleEscape() bool {
 		app.finishNote("", false)
 	case app.search.open:
 		app.closeSearch()
+	case app.asker.running:
+		app.stopAsk()
+	case app.asker.open:
+		app.closeAsk()
 	case app.navigator.panelOpen:
 		app.closeReferences()
 	case app.view.SearchActive():
@@ -301,6 +313,10 @@ func (app *app) reload() {
 // showReview puts a freshly loaded review on show, keeping the reviewer's
 // place by file path where it can.
 func (app *app) showReview(reviewed *review.Review) {
+	if app.asker.open {
+		app.closeAsk()
+	}
+	app.resetAsk() // the change it was about may be gone
 	app.setEntries(reviewed)
 	app.forgetPlaces()
 	app.view.SetReview(reviewed)
@@ -324,6 +340,22 @@ func (app *app) newFileList(face *text.Face) *widget.List {
 	)
 }
 
+// sliderParams styles a scrollbar the tool's way.
+func (app *app) sliderParams() *widget.SliderParams {
+	track := image.NewNineSliceColor(codeview.DarkTheme.HeaderBackground)
+	minimumHandle := int(12 * app.scale)
+	return &widget.SliderParams{
+		TrackImage: &widget.SliderTrackImage{Idle: track, Hover: track},
+		HandleImage: &widget.ButtonImage{
+			Idle:    image.NewNineSliceColor(color.NRGBA{0x48, 0x50, 0x5a, 0xff}),
+			Hover:   image.NewNineSliceColor(color.NRGBA{0x60, 0x68, 0x72, 0xff}),
+			Pressed: image.NewNineSliceColor(color.NRGBA{0x70, 0x78, 0x82, 0xff}),
+		},
+		MinHandleSize: &minimumHandle,
+		TrackPadding:  widget.NewInsetsSimple(int(2 * app.scale)),
+	}
+}
+
 // newList makes a list in the tool's style. A nonzero minimumWidth fixes
 // its narrowest; selected fires when the reviewer picks an entry, and with
 // reselect set, again when they pick the selected one.
@@ -331,12 +363,6 @@ func (app *app) newList(face *text.Face, minimumWidth int, label func(entry any)
 	theme := codeview.DarkTheme
 	scale := app.scale
 	panel := image.NewNineSliceColor(theme.HeaderBackground)
-	handle := &widget.ButtonImage{
-		Idle:    image.NewNineSliceColor(color.NRGBA{0x48, 0x50, 0x5a, 0xff}),
-		Hover:   image.NewNineSliceColor(color.NRGBA{0x60, 0x68, 0x72, 0xff}),
-		Pressed: image.NewNineSliceColor(color.NRGBA{0x70, 0x78, 0x82, 0xff}),
-	}
-	minimumHandle := int(12 * scale)
 
 	options := []widget.ListOpt{
 		widget.ListOpts.ContainerOpts(widget.ContainerOpts.WidgetOpts(
@@ -345,12 +371,7 @@ func (app *app) newList(face *text.Face, minimumWidth int, label func(entry any)
 		widget.ListOpts.ScrollContainerImage(&widget.ScrollContainerImage{
 			Idle: panel, Disabled: panel, Mask: panel,
 		}),
-		widget.ListOpts.SliderParams(&widget.SliderParams{
-			TrackImage:    &widget.SliderTrackImage{Idle: panel, Hover: panel},
-			HandleImage:   handle,
-			MinHandleSize: &minimumHandle,
-			TrackPadding:  widget.NewInsetsSimple(int(2 * scale)),
-		}),
+		widget.ListOpts.SliderParams(app.sliderParams()),
 		widget.ListOpts.HideHorizontalSlider(),
 		widget.ListOpts.DisableDefaultKeys(true),
 		widget.ListOpts.EntryFontFace(face),
@@ -411,8 +432,10 @@ func (app *app) Update() error {
 	app.pollIndex()
 	app.updateEditor()
 	app.updateSearch()
-	// The view's keys pause while typing goes to the note editor or the search.
-	app.view.Suspended = app.editor.isOpen() || app.searchHasKeys()
+	app.updateAsk()
+	// The view's keys pause while typing goes to the note editor, the search
+	// or the question.
+	app.view.Suspended = app.editor.isOpen() || app.searchHasKeys() || app.askHasKeys()
 	app.ui.Update()
 	return nil
 }

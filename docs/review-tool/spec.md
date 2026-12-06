@@ -69,7 +69,7 @@ git repository, not only pixelmaster.
   references; the user chose one phase.)
 - [x] **Phase 8 — Commit by commit**: pick one commit of the range and review
   only its changes; `<` / `>` step commits.
-- [ ] **Phase 9 — Ask AI**: ask a question about the change in focus; an
+- [x] **Phase 9 — Ask AI**: ask a question about the change in focus; an
   agent CLI (configured, else the first of claude / codex / gemini found on
   PATH) answers read-only, streamed into a panel, savable as the note.
 - [ ] **Phase 10 — GitHub pull requests**: `codereview pr <number>` fetches a
@@ -423,6 +423,47 @@ git repository, not only pixelmaster.
   so. `<` / `>` are handled before the view's no-file check, so an empty
   commit cannot trap the reviewer.
 
+### Ask AI (phase 9)
+- Decided at the start: built-in profiles for all three agents, Codex and
+  Gemini from their documentation (developers.openai.com/codex/
+  noninteractive, geminicli.com/docs/cli/headless), untried — only claude
+  is installed here; follow-ups in this phase; `a` opens.
+- `ask` package: `Agent` = name + argument builder (session → command
+  line) + optional stream parser; `Choose` picks `ai.command` (custom),
+  else `ai.agent`, else the first profile on PATH. Profiles:
+  - claude: `-p --output-format stream-json --verbose
+    --include-partial-messages --permission-mode plan --allowedTools
+    Read,Grep,Glob`, `--resume <session>`; text deltas stream, tool calls
+    are activity, the result's text is used when nothing streamed.
+  - codex: `exec --sandbox read-only --json [resume <thread>] -`;
+    agent_message items as they complete. Whether `resume` reads stdin is
+    undocumented.
+  - gemini: `--approval-mode plan --output-format stream-json -p <short>`
+    with the question on stdin (appended to -p), `--resume <session>`.
+    Plan mode is missing in older versions, and nothing documents it as
+    enforced under -p.
+  - custom: plain stdout; no session, so a follow-up resends the
+    conversation (`TranscriptPrompt`).
+- Prompt: read-only instructions, what is under review, the change as the
+  export writes it (location, diff, note), the kept code unit around it as
+  it is now, numbered (capped at 200 lines), the selection, the question.
+  A session follow-up sends the question alone.
+- `Run` streams events on a channel; stopping kills the agent's whole
+  process group (Unix): a killed `sh` left `sleep` holding the output
+  pipe, and reading never ended — the test caught it; Claude's own tool
+  processes would do the same. Sends give up once stopped, so a closed
+  panel leaks no goroutine.
+- Panel: transcript (wrapping `TextArea`, kept scrolled to the end) under
+  the code, 320 px, title "agent about path:lines · activity… Ns", buttons
+  Save answer as note (appended after an existing note) and Copy answer;
+  question row below it. One conversation, about one change: asking about
+  the same change continues it, another starts afresh; a reload or commit
+  pick ends it. Escape: stop a running answer, then close (the
+  conversation is kept for reopening).
+- Not done: the note editor is single-line, so a saved multi-line answer
+  shows in the note rows but is awkward to edit there (the existing open
+  question). Markdown in answers is shown as plain text.
+
 ## Open questions
 - Show or export notes whose change is no longer in the diff (it was
   reworked)? Today they stay in the store, invisible.
@@ -473,3 +514,6 @@ git repository, not only pixelmaster.
 - v11 (2026-12-06) — phase 8: commit picker (list above the files rather
   than a dropdown), `<` / `>`, per-commit diffs incl. root, choice kept by
   hash across reloads.
+- v12 (2026-12-06) — phase 9: Ask AI with claude/codex/gemini profiles and
+  custom commands, streamed answers, follow-ups by session or transcript,
+  save as note; process-group kill found by the stop test.

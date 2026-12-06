@@ -1,0 +1,383 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	stdimage "image"
+	"image/color"
+	"strings"
+	"time"
+
+	"github.com/ebitenui/ebitenui/image"
+	"github.com/ebitenui/ebitenui/widget"
+	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2/inpututil"
+	"github.com/hajimehoshi/ebiten/v2/text/v2"
+
+	"github.com/wolfgarnet/codereview/ask"
+	"github.com/wolfgarnet/codereview/codeview"
+	"github.com/wolfgarnet/codereview/export"
+	"github.com/wolfgarnet/codereview/review"
+)
+
+// askPanel is the AI conversation about one change: a panel under the code
+// showing the questions and streamed answers, and a question row below it.
+type askPanel struct {
+	agent    ask.Agent
+	agentErr error
+
+	panel *fixedHeight
+	title *widget.Text
+	area  *widget.TextArea
+	row   *widget.Container
+	input *widget.TextInput
+	open  bool
+	// focusPending focuses the question input on the next update.
+	focusPending bool
+
+	// The conversation: the change it is about and what was sent with the
+	// first question, the agent's session for following up, and the turns.
+	file    *review.File
+	change  int
+	context ask.Context
+	session string
+	turns   []ask.Turn
+
+	// The question being answered, when running.
+	running  bool
+	question string
+	answer   strings.Builder
+	final    string // the whole answer, from agents that report it at the end
+	events   <-chan ask.Event
+	cancel   context.CancelFunc
+	started  time.Time
+	activity string
+	failed   string
+}
+
+func (app *app) newAskPanel(face *text.Face, agent ask.Agent, agentErr error) {
+	theme := codeview.DarkTheme
+	scale := app.scale
+	panel := &askPanel{agent: agent, agentErr: agentErr}
+	app.asker = panel
+
+	panel.title = widget.NewText(
+		widget.TextOpts.Text("", face, theme.Dim),
+		widget.TextOpts.Padding(&widget.Insets{Left: int(10 * scale), Top: int(4 * scale), Bottom: int(4 * scale)}),
+	)
+	background := image.NewNineSliceColor(theme.Background)
+	panel.area = widget.NewTextArea(
+		widget.TextAreaOpts.ContainerOpts(widget.ContainerOpts.WidgetOpts(widget.WidgetOpts.MinSize(0, int(60*scale)))),
+		widget.TextAreaOpts.ScrollContainerImage(&widget.ScrollContainerImage{Idle: background, Disabled: background, Mask: background}),
+		widget.TextAreaOpts.SliderParams(app.sliderParams()),
+		widget.TextAreaOpts.ShowVerticalScrollbar(),
+		widget.TextAreaOpts.VerticalScrollMode(widget.ScrollEnd),
+		widget.TextAreaOpts.FontFace(face),
+		widget.TextAreaOpts.FontColor(theme.Text),
+		widget.TextAreaOpts.TextPadding(widget.Insets{Left: int(10 * scale), Right: int(10 * scale), Top: int(6 * scale), Bottom: int(6 * scale)}),
+		widget.TextAreaOpts.ProcessBBCode(false),
+	)
+	buttons := widget.NewContainer(widget.ContainerOpts.Layout(widget.NewRowLayout(
+		widget.RowLayoutOpts.Spacing(int(8*scale)),
+		widget.RowLayoutOpts.Padding(&widget.Insets{Left: int(10 * scale), Top: int(4 * scale), Bottom: int(4 * scale)}),
+	)))
+	buttons.AddChild(
+		app.newButton(face, "Save answer as note", app.saveAnswerAsNote),
+		app.newButton(face, "Copy answer", app.copyAnswer),
+	)
+	container := widget.NewContainer(
+		widget.ContainerOpts.BackgroundImage(image.NewNineSliceColor(theme.HeaderBackground)),
+		widget.ContainerOpts.Layout(widget.NewGridLayout(
+			widget.GridLayoutOpts.Columns(1),
+			widget.GridLayoutOpts.Stretch([]bool{true}, []bool{false, true, false}),
+		)),
+	)
+	container.AddChild(panel.title, panel.area, buttons)
+	panel.panel = &fixedHeight{Container: container, height: int(320 * scale)}
+
+	panel.row = widget.NewContainer(
+		widget.ContainerOpts.BackgroundImage(image.NewNineSliceColor(theme.HeaderBackground)),
+		widget.ContainerOpts.Layout(widget.NewGridLayout(
+			widget.GridLayoutOpts.Columns(2),
+			widget.GridLayoutOpts.Stretch([]bool{false, true}, []bool{true}),
+			widget.GridLayoutOpts.Spacing(int(10*scale), 0),
+			widget.GridLayoutOpts.Padding(widget.NewInsetsSimple(int(8*scale))),
+		)),
+	)
+	label := widget.NewText(
+		widget.TextOpts.Text("Ask "+agent.Name, face, theme.Dim),
+		widget.TextOpts.Position(widget.TextPositionStart, widget.TextPositionCenter),
+	)
+	panel.input = widget.NewTextInput(
+		widget.TextInputOpts.Face(face),
+		widget.TextInputOpts.Color(&widget.TextInputColor{
+			Idle: theme.Text, Disabled: theme.Dim, Caret: theme.Text, DisabledCaret: theme.Dim,
+		}),
+		widget.TextInputOpts.Image(&widget.TextInputImage{Idle: background, Disabled: background}),
+		widget.TextInputOpts.Padding(widget.NewInsetsSimple(int(6*scale))),
+		widget.TextInputOpts.Placeholder("Your question about this change — Enter asks, Escape stops or closes"),
+		widget.TextInputOpts.SubmitOnEnter(true),
+		widget.TextInputOpts.IgnoreEmptySubmit(true),
+		widget.TextInputOpts.SubmitHandler(func(args *widget.TextInputChangedEventArgs) {
+			app.submitQuestion(args.InputText)
+		}),
+	)
+	panel.row.AddChild(label, panel.input)
+}
+
+// startAsk opens the conversation about a change: the same one again when it
+// is already about that change, so a follow-up continues it; else a fresh
+// one, stopping any answer under way.
+func (app *app) startAsk(file *review.File, change int, selection string) {
+	panel := app.asker
+	if panel.agentErr != nil {
+		app.view.Notify(panel.agentErr.Error())
+		return
+	}
+	if panel.file != file || panel.change != change || len(panel.turns) == 0 && !panel.running {
+		app.resetAsk()
+		panel.file, panel.change = file, change
+		panel.context = ask.ChangeContext(file, change, app.title, selection)
+		panel.area.SetText("")
+	}
+	if !panel.open {
+		app.right.AddChild(panel.panel, panel.row)
+		panel.open = true
+	}
+	panel.focusPending = true
+	app.refreshAskTitle()
+}
+
+// submitQuestion sends a question: the first with the change's context, a
+// follow-up by the agent's session, or with the whole conversation again for
+// an agent that keeps none.
+func (app *app) submitQuestion(question string) {
+	panel := app.asker
+	question = strings.TrimSpace(question)
+	if question == "" || panel.file == nil {
+		return
+	}
+	if panel.running {
+		app.view.Notify("Still answering — Escape stops it")
+		return
+	}
+	var prompt string
+	switch {
+	case len(panel.turns) == 0:
+		prompt = ask.FirstPrompt(panel.context, question)
+	case panel.session != "":
+		prompt = ask.FollowUpPrompt(question)
+	default:
+		prompt = ask.TranscriptPrompt(panel.context, panel.turns, question)
+	}
+	panel.input.SetText("")
+	if len(panel.turns) > 0 {
+		panel.area.AppendText("\n\n")
+	}
+	panel.area.AppendText("› " + question + "\n\n")
+
+	ctx, cancel := context.WithCancel(context.Background())
+	panel.cancel, panel.running = cancel, true
+	panel.question, panel.final, panel.activity, panel.failed = question, "", "thinking", ""
+	panel.answer.Reset()
+	panel.started = time.Now()
+	panel.events = ask.Run(ctx, panel.agent, app.agentDirectory(), panel.session, prompt)
+}
+
+// agentDirectory is where the agent runs: the repository's top folder.
+func (app *app) agentDirectory() string {
+	if app.navigator != nil && app.navigator.root != "" {
+		return app.navigator.root
+	}
+	return app.loader.Directory
+}
+
+// pollAsk takes the agent's events, on the UI's goroutine, every tick.
+func (app *app) pollAsk() {
+	panel := app.asker
+	if !panel.running {
+		return
+	}
+	for {
+		select {
+		case event, more := <-panel.events:
+			if !more {
+				app.finishAnswer()
+				return
+			}
+			app.takeEvent(event)
+		default:
+			app.refreshAskTitle()
+			return
+		}
+	}
+}
+
+func (app *app) takeEvent(event ask.Event) {
+	panel := app.asker
+	if event.Session != "" {
+		panel.session = event.Session
+	}
+	if event.Activity != "" {
+		panel.activity = event.Activity
+	}
+	if event.Text != "" {
+		panel.answer.WriteString(event.Text)
+		panel.area.AppendText(event.Text)
+		panel.activity = "writing"
+	}
+	if event.Answer != "" {
+		panel.final = event.Answer
+	}
+	if event.Error != "" {
+		panel.failed = event.Error
+		panel.area.AppendText("\n[" + panel.agent.Name + " failed: " + event.Error + "]")
+	}
+}
+
+// finishAnswer ends a turn when the agent is done.
+func (app *app) finishAnswer() {
+	panel := app.asker
+	answer := panel.answer.String()
+	if answer == "" && panel.final != "" {
+		answer = panel.final
+		panel.area.AppendText(answer)
+	}
+	if answer != "" {
+		panel.turns = append(panel.turns, ask.Turn{Question: panel.question, Answer: strings.TrimSpace(answer)})
+	}
+	panel.running, panel.cancel, panel.events = false, nil, nil
+	app.refreshAskTitle()
+}
+
+// stopAsk stops an answer under way, keeping what arrived.
+func (app *app) stopAsk() {
+	panel := app.asker
+	if !panel.running {
+		return
+	}
+	panel.cancel()
+	panel.area.AppendText("\n[stopped]")
+	app.finishAnswer()
+}
+
+// closeAsk closes the panel, stopping the agent; the conversation is kept,
+// so asking about the same change again continues it.
+func (app *app) closeAsk() {
+	panel := app.asker
+	app.stopAsk()
+	panel.input.Focus(false)
+	app.right.RemoveChild(panel.panel)
+	app.right.RemoveChild(panel.row)
+	panel.open = false
+}
+
+// resetAsk ends the conversation, as when the review is replaced and the
+// change it was about may be gone.
+func (app *app) resetAsk() {
+	panel := app.asker
+	if panel == nil {
+		return
+	}
+	app.stopAsk()
+	panel.file, panel.change, panel.session, panel.turns = nil, 0, "", nil
+	panel.context = ask.Context{}
+	panel.area.SetText("")
+}
+
+func (app *app) refreshAskTitle() {
+	panel := app.asker
+	if panel.file == nil {
+		return
+	}
+	about := export.Location(panel.file.Diff, panel.file.Changes[panel.change])
+	status := fmt.Sprintf("%d %s", len(panel.turns), map[bool]string{true: "answer", false: "answers"}[len(panel.turns) == 1])
+	if panel.running {
+		status = fmt.Sprintf("%s… %ds", panel.activity, int(time.Since(panel.started).Seconds()))
+	}
+	panel.title.Label = fmt.Sprintf("%s about %s · %s", panel.agent.Name, about, status)
+}
+
+// lastAnswer is the latest answer, or what has arrived of one under way.
+func (app *app) lastAnswer() string {
+	panel := app.asker
+	if panel.running {
+		return strings.TrimSpace(panel.answer.String())
+	}
+	if len(panel.turns) == 0 {
+		return ""
+	}
+	return panel.turns[len(panel.turns)-1].Answer
+}
+
+// saveAnswerAsNote puts the latest answer in the change's note, after what
+// the note already says.
+func (app *app) saveAnswerAsNote() {
+	panel := app.asker
+	answer := app.lastAnswer()
+	if answer == "" || panel.file == nil {
+		app.view.Notify("No answer to save yet")
+		return
+	}
+	note := answer
+	if existing := panel.file.Notes[panel.change]; existing != "" {
+		note = existing + "\n\n" + answer
+	}
+	if err := app.view.Review().SetNote(panel.file, panel.change, note); err != nil {
+		app.view.SetProblem("Not saved: " + err.Error())
+		return
+	}
+	app.view.Refresh()
+	app.view.Notify("Saved the answer in the change's note")
+}
+
+func (app *app) copyAnswer() {
+	answer := app.lastAnswer()
+	if answer == "" {
+		app.view.Notify("No answer to copy yet")
+		return
+	}
+	app.copyToClipboard(answer, "the answer")
+}
+
+// updateAsk runs before the UI each tick: it focuses a freshly opened
+// question, and takes the focus away on a click outside the question row,
+// so the view gets its keys back with the conversation still on show.
+func (app *app) updateAsk() {
+	panel := app.asker
+	app.pollAsk()
+	if !panel.open {
+		return
+	}
+	if panel.focusPending {
+		panel.input.Focus(true)
+		panel.focusPending = false
+	}
+	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
+		cursor := stdimage.Pt(ebiten.CursorPosition())
+		if !cursor.In(panel.row.GetWidget().Rect) {
+			panel.input.Focus(false)
+		}
+	}
+}
+
+// askHasKeys reports whether typing goes to the question input.
+func (app *app) askHasKeys() bool {
+	panel := app.asker
+	return panel.open && (panel.focusPending || panel.input.IsFocused())
+}
+
+// newButton makes a small button in the tool's style.
+func (app *app) newButton(face *text.Face, label string, clicked func()) *widget.Button {
+	theme := codeview.DarkTheme
+	return widget.NewButton(
+		widget.ButtonOpts.Image(&widget.ButtonImage{
+			Idle:    image.NewNineSliceColor(color.NRGBA{0x30, 0x36, 0x3d, 0xff}),
+			Hover:   image.NewNineSliceColor(color.NRGBA{0x3d, 0x44, 0x4d, 0xff}),
+			Pressed: image.NewNineSliceColor(color.NRGBA{0x48, 0x50, 0x5a, 0xff}),
+		}),
+		widget.ButtonOpts.Text(label, face, &widget.ButtonTextColor{Idle: theme.Text, Hover: theme.Text, Pressed: theme.Text, Disabled: theme.Dim}),
+		widget.ButtonOpts.TextPadding(&widget.Insets{Left: int(10 * app.scale), Right: int(10 * app.scale), Top: int(3 * app.scale), Bottom: int(3 * app.scale)}),
+		widget.ButtonOpts.ClickedHandler(func(*widget.ButtonClickedEventArgs) { clicked() }),
+	)
+}

@@ -55,6 +55,16 @@ type Config struct {
 		FontSize float64 `yaml:"fontSize"`
 	} `yaml:"display"`
 
+	AI struct {
+		// Agent names the built-in agent to ask: claude, codex or gemini.
+		// Empty picks the first of them found on PATH.
+		Agent string `yaml:"agent"`
+		// Command runs any other agent: the program and its arguments. It
+		// gets the prompt on standard input and prints the answer; it wins
+		// over Agent.
+		Command []string `yaml:"command"`
+	} `yaml:"ai"`
+
 	// FileTypes maps a file-name pattern to how its code units are found:
 	// go, json, indentation or lines. A pattern with a slash matches the
 	// path from the repository root, otherwise just the file name.
@@ -195,6 +205,12 @@ func (config Config) validate() error {
 		if setting.value < 0 {
 			return fmt.Errorf("%s is %d; it cannot be negative", setting.key, setting.value)
 		}
+	}
+	if config.AI.Agent != "" && !slices.Contains([]string{"claude", "codex", "gemini"}, config.AI.Agent) {
+		return fmt.Errorf("ai.agent is %q; use claude, codex or gemini, or set ai.command", config.AI.Agent)
+	}
+	if len(config.AI.Command) > 0 && config.AI.Command[0] == "" {
+		return errors.New("ai.command starts with an empty program name")
 	}
 	if config.Display.FontSize < 6 {
 		return fmt.Errorf("display.fontSize is %g; it must be at least 6", config.Display.FontSize)

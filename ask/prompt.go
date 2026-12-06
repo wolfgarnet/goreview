@@ -1,0 +1,121 @@
+package ask
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/wolfgarnet/codereview/diff"
+	"github.com/wolfgarnet/codereview/export"
+	"github.com/wolfgarnet/codereview/review"
+)
+
+// maxCodeLines caps the code around a change sent with a question; the
+// agent can read the rest of the file itself.
+const maxCodeLines = 200
+
+// Context is what a question is asked about.
+type Context struct {
+	// Reviewing names what is under review: a range or a commit.
+	Reviewing string
+	// Change is the change with its location, its diff and its note, as
+	// the notes export writes it.
+	Change string
+	// Code is the code unit around the change, as it is now, numbered.
+	Code string
+	// Selection is the text the reviewer selected, if any.
+	Selection string
+}
+
+// Turn is one question and its answer.
+type Turn struct {
+	Question string
+	Answer   string
+}
+
+const instructions = `You are helping someone review a code change in the repository in the
+current directory. Read any files you need, but do not change anything: no
+edits, no commands that modify files or state. Answer the question directly
+and concisely, in plain text; quote code only where it helps.`
+
+// ChangeContext gathers the context of change index in file: the change as
+// the export shows it, and the code unit the view keeps around it.
+func ChangeContext(file *review.File, index int, reviewing string, selection string) Context {
+	return Context{
+		Reviewing: reviewing,
+		Change:    export.Change(file, index),
+		Code:      unitCode(file, file.Changes[index]),
+		Selection: selection,
+	}
+}
+
+// unitCode is the code around a change as it is now, each line numbered:
+// the ranges the view keeps that touch the change, else ten lines either
+// side, capped at maxCodeLines. Removed lines are left out; the diff shows
+// them.
+func unitCode(file *review.File, change review.Change) string {
+	first, last := change.First-10, change.Last+10
+	touched := false
+	for _, kept := range file.Keep {
+		if kept.Last < change.First || kept.First > change.Last {
+			continue
+		}
+		if !touched {
+			first, last, touched = kept.First, kept.Last, true
+		}
+		first, last = min(first, kept.First), max(last, kept.Last)
+	}
+	first, last = max(first, 0), min(last, len(file.Diff.Lines)-1)
+	if last-first+1 > maxCodeLines {
+		middle := (change.First + change.Last) / 2
+		first = max(0, middle-maxCodeLines/2)
+		last = min(len(file.Diff.Lines)-1, first+maxCodeLines-1)
+	}
+	var builder strings.Builder
+	for _, line := range file.Diff.Lines[first : last+1] {
+		if line.Kind == diff.Removed {
+			continue
+		}
+		fmt.Fprintf(&builder, "%5d  %s\n", line.New, line.Text)
+	}
+	return builder.String()
+}
+
+// FirstPrompt is the prompt for the first question about a change.
+func FirstPrompt(context Context, question string) string {
+	var builder strings.Builder
+	builder.WriteString(instructions + "\n")
+	writeContext(&builder, context)
+	fmt.Fprintf(&builder, "\nQuestion:\n%s\n", question)
+	return builder.String()
+}
+
+// FollowUpPrompt is the prompt for a question in a conversation the agent
+// keeps itself: the question alone.
+func FollowUpPrompt(question string) string { return question + "\n" }
+
+// TranscriptPrompt is the prompt for a follow-up to an agent that keeps no
+// conversation: everything again, the turns so far, and the new question.
+func TranscriptPrompt(context Context, turns []Turn, question string) string {
+	var builder strings.Builder
+	builder.WriteString(instructions + "\n")
+	writeContext(&builder, context)
+	builder.WriteString("\nThe conversation so far:\n")
+	for _, turn := range turns {
+		fmt.Fprintf(&builder, "\nQuestion: %s\nAnswer: %s\n", turn.Question, turn.Answer)
+	}
+	fmt.Fprintf(&builder, "\nNew question:\n%s\n", question)
+	return builder.String()
+}
+
+func writeContext(builder *strings.Builder, context Context) {
+	if context.Reviewing != "" {
+		fmt.Fprintf(builder, "\nUnder review: %s\n", context.Reviewing)
+	}
+	fmt.Fprintf(builder, "\nThe change:\n%s", context.Change)
+	if context.Code != "" {
+		fmt.Fprintf(builder, "\nThe code around it, as it is now (line numbers on the left):\n%s", context.Code)
+	}
+	if context.Selection != "" {
+		fmt.Fprintf(builder, "\nThe reviewer selected this text:\n%s\n", context.Selection)
+	}
+}
