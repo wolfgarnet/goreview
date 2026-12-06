@@ -115,6 +115,12 @@ func main() {
 	app.view.OnReload = func() { app.reload(loader) }
 	app.clipboard = clip.Open()
 	app.view.OnCopy = app.copyToClipboard
+	app.newNavigator(*directory, &listFace)
+	app.view.OnNavigate = app.navigate
+	app.view.OnBack = app.goBack
+	app.view.OnForward = app.goForward
+	app.view.OnHover = app.hover
+	app.startIndexing(reviewed)
 
 	ebiten.SetWindowTitle("codereview " + title)
 	ebiten.SetWindowSize(1600, 1000)
@@ -134,6 +140,8 @@ type app struct {
 	right  *widget.Container
 	editor *noteEditor
 	search *searchBar
+	// navigator owns Go navigation: the index, back stack, references panel.
+	navigator *navigator
 	// title names what is reviewed; exportPath is where notes are written.
 	title      string
 	exportPath string
@@ -172,7 +180,7 @@ func newApp(reviewed *review.Review, codeFace *text.GoTextFace, listFace *text.F
 	result.right = widget.NewContainer(
 		widget.ContainerOpts.Layout(widget.NewGridLayout(
 			widget.GridLayoutOpts.Columns(1),
-			widget.GridLayoutOpts.Stretch([]bool{true}, []bool{true, false, false}),
+			widget.GridLayoutOpts.Stretch([]bool{true}, []bool{true, false, false, false}),
 		)),
 	)
 	result.right.AddChild(result.view)
@@ -194,9 +202,10 @@ func newApp(reviewed *review.Review, codeFace *text.GoTextFace, listFace *text.F
 }
 
 // handleEscape gives Escape to the first thing it closes: the note editor
-// (dropping the edit), then the Find row, then search highlights brought
-// back by F3, then the selection, then the tool itself, reported as true. It lives here, before the UI updates, so one press closes one
-// thing: were the view to handle it too, cancelling the editor would let
+// (dropping the edit), then the Find row, then the references panel, then
+// search highlights brought back by F3, then the selection, then the tool
+// itself, reported as true. It lives here, before the UI updates, so one
+// press closes one thing: were the view to handle it too, cancelling the editor would let
 // the same press reach the view and quit. Quitting loses nothing, since
 // checks and notes are saved as they are made.
 func (app *app) handleEscape() bool {
@@ -208,6 +217,8 @@ func (app *app) handleEscape() bool {
 		app.finishNote("", false)
 	case app.search.open:
 		app.closeSearch()
+	case app.navigator.panelOpen:
+		app.closeReferences()
 	case app.view.SearchActive():
 		app.view.SetSearch("") // highlights brought back by F3
 	case app.view.HasSelection():
@@ -246,11 +257,32 @@ func (app *app) reload(loader *session.Loader) {
 	}
 	app.view.SetProblem("")
 	app.setEntries(reviewed)
+	app.forgetPlaces()
 	app.view.SetReview(reviewed)
 	app.view.Notify(summary.String())
+	app.startIndexing(reviewed)
 }
 
 func (app *app) newFileList(face *text.Face) *widget.List {
+	return app.newList(face, int(380*app.scale),
+		func(entry any) string { return fileLabel(entry.(*review.File)) },
+		func(entry any) {
+			if app.following {
+				return
+			}
+			for index, file := range app.view.Review().Files {
+				if file == entry {
+					app.view.ShowFile(index)
+				}
+			}
+		},
+	)
+}
+
+// newList makes a list in the tool's style. A nonzero minimumWidth fixes
+// its narrowest; selected fires when the reviewer picks an entry, and with
+// reselect set, again when they pick the selected one.
+func (app *app) newList(face *text.Face, minimumWidth int, label func(entry any) string, selected func(entry any), extra ...widget.ListOpt) *widget.List {
 	theme := codeview.DarkTheme
 	scale := app.scale
 	panel := image.NewNineSliceColor(theme.HeaderBackground)
@@ -261,9 +293,9 @@ func (app *app) newFileList(face *text.Face) *widget.List {
 	}
 	minimumHandle := int(12 * scale)
 
-	return widget.NewList(
+	options := []widget.ListOpt{
 		widget.ListOpts.ContainerOpts(widget.ContainerOpts.WidgetOpts(
-			widget.WidgetOpts.MinSize(int(380*scale), 0),
+			widget.WidgetOpts.MinSize(minimumWidth, 0),
 		)),
 		widget.ListOpts.ScrollContainerImage(&widget.ScrollContainerImage{
 			Idle: panel, Disabled: panel, Mask: panel,
@@ -289,24 +321,16 @@ func (app *app) newFileList(face *text.Face) *widget.List {
 			DisabledSelected:           theme.Dim,
 			DisabledSelectedBackground: theme.HeaderBackground,
 		}),
-		widget.ListOpts.EntryLabelFunc(func(entry any) string {
-			return fileLabel(entry.(*review.File))
-		}),
+		widget.ListOpts.EntryLabelFunc(label),
 		widget.ListOpts.EntryTextPadding(&widget.Insets{
 			Left: int(10 * scale), Right: int(10 * scale), Top: int(4 * scale), Bottom: int(4 * scale),
 		}),
 		widget.ListOpts.EntryTextPosition(widget.TextPositionStart, widget.TextPositionCenter),
 		widget.ListOpts.EntrySelectedHandler(func(args *widget.ListEntrySelectedEventArgs) {
-			if app.following {
-				return
-			}
-			for index, file := range app.view.Review().Files {
-				if file == args.Entry {
-					app.view.ShowFile(index)
-				}
-			}
+			selected(args.Entry)
 		}),
-	)
+	}
+	return widget.NewList(append(options, extra...)...)
 }
 
 // fileLabel is a file's line in the list: a done mark or its progress, a
@@ -339,6 +363,7 @@ func (app *app) Update() error {
 	if app.handleEscape() {
 		return ebiten.Termination
 	}
+	app.pollIndex()
 	app.updateEditor()
 	app.updateSearch()
 	// The view's keys pause while typing goes to the note editor or the search.

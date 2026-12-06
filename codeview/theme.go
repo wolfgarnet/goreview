@@ -29,6 +29,8 @@ type Theme struct {
 	Selection         color.Color
 	Match             color.Color
 	MatchCurrent      color.Color
+	Jump              color.Color
+	Hover             color.Color
 	ScrollTrack       color.Color
 	ScrollThumb       color.Color
 	Syntax            map[syntax.Kind]color.Color
@@ -71,6 +73,8 @@ var DarkTheme = Theme{
 	Selection:         color.NRGBA{0x38, 0x8b, 0xfd, 0x66},
 	Match:             color.NRGBA{0xbb, 0x80, 0x09, 0x66},
 	MatchCurrent:      color.NRGBA{0xff, 0xb0, 0x20, 0xaa},
+	Jump:              color.NRGBA{0x3f, 0xb9, 0x50, 0x80},
+	Hover:             color.NRGBA{0x38, 0x8b, 0xfd, 0x33},
 	ScrollTrack:       hex(0x10151c),
 	ScrollThumb:       color.NRGBA{0x8b, 0x94, 0x9e, 0x40},
 	Syntax: map[syntax.Kind]color.Color{

@@ -63,9 +63,10 @@ git repository, not only pixelmaster.
   clipboard; also copy the notes export, and paste into the note editor.
 - [x] **Phase 6 — Search in file**: `/` to search, step through matches. Key
   clash with `n`/`N` (change navigation) to be settled in the phase.
-- [ ] **Phase 7 — Code navigation**: go to definition and find callers, into
-  files the diff does not touch, shown read-only in the same view with a back
-  stack. Go only, via `go/packages`.
+- [x] **Phase 7 — Code navigation**: go to definition and find references,
+  into files the diff does not touch, shown read-only in the same view with a
+  back stack. Go only, via `go/packages`. (Proposed as 7a definition / 7b
+  references; the user chose one phase.)
 - [ ] **Phase 8 — Commit by commit**: pick one commit of the range and review
   only its changes.
 - [ ] **Phase 9 — GitHub pull requests**: `codereview pr <number>` fetches a
@@ -329,6 +330,65 @@ git repository, not only pixelmaster.
   when everything is reviewed); the bottom bar keeps key help and messages.
 - Not done: search across all files, regular expressions, whole-word.
 
+### Code navigation (phase 7)
+- Engine: `golang.org/x/tools/go/packages` in process (`navigate`
+  package), not gopls: exact compiler answers, nothing to install or run.
+  `Load` type-checks `./...` of the module, tests included, with an
+  overlay of every changed Go file's new side, so a commit-range review
+  navigates the reviewed code. Files outside the diff come from disk — the
+  known gap when the working tree differs from the range's end.
+- Cost, measured on pixelmaster (146 packages, 2304 files): load ~15–19 s
+  and ~180 MB, so it runs on a goroutine from start-up and after every
+  reload (`indexing Go code…` at the footer's right). A reload keeps the
+  old index until the new one is ready; a superseded load is cancelled.
+- References match objects across packages by `objectpath` key, since an
+  importing package sees another's objects through export data as
+  different `types.Object`s; locals compare by identity. The key is costly:
+  computing it for every identifier took 29 s per query on pixelmaster. A
+  name check first brings it to 35 ms with the same 470 results for
+  `errs.Wrap`. A file in a package and its test variant is deduplicated by
+  location.
+- Files are keyed by the name their syntax was parsed from
+  (`Fset.File(syntax.Pos()).Name()`): `CompiledGoFiles` is empty unless
+  the load mode asks for it, which silently made every lookup miss.
+- Interaction: Ctrl+click → definition, Ctrl+Shift+click → references,
+  Alt+← / Backspace / mouse back button → back. Ctrl+click neither selects
+  nor toggles the row's checkbox. Removed lines answer "in no file now".
+- A definition in a changed file opens that review file at the line (fold
+  opened, identifier marked green until the next click); one elsewhere
+  opens as a read-only source file (`review.Source`: all context lines,
+  one keep range so nothing folds, highlighted), header "not in the diff …
+  read only". Its file list selection is left alone. The review keys that
+  move (`n`, `u`, `x`, `[`, `]`) first return to the review place left.
+  Search works in source files too.
+- Holding Ctrl over code (added in review) underlines the identifier
+  under the mouse and shows a hand cursor when a click would navigate:
+  with a definition in source, or with Shift, anything naming something
+  (references work for built-ins). `Index.Identifier` answers; the view
+  asks through `OnHover` only when the mouse reaches a new place — moving
+  within the marked name, or over the same spot, asks nothing.
+- Where back leads (added in review): the header shows `alt+←` while the
+  stack is not empty (a "back to path:line" label was tried and dropped
+  as too much), and a place remembers the
+  identifier clicked to leave it (the hover mark, else the last jump mark
+  when leaving from the references list), marked green again on return. A
+  Ctrl+click also marks what was clicked, so a references list shows what
+  it lists.
+- Forward (added in review): Alt+→ or the mouse's forward button returns
+  to where back came from; a new jump drops the forward path, as in a
+  browser. Both stacks live in `codeview.History` (tested), the header
+  showing `alt+→` too while there is somewhere to go forward to.
+- Back stack of `codeview.Place` (file or source file, scroll, change);
+  cleared on reload, when old places no longer mean the same code.
+- References panel: a list under the code, fixed at 240 px (a `List`
+  otherwise asks for every entry's height), capped at 2000 entries,
+  re-pickable entries (`AllowReselect`) so going back and picking the same
+  one works. Jumping keeps the panel open; Escape closes it (order: note
+  editor → Find row → references → highlights → selection → quit).
+- Not done: navigating from a file outside the module (standard library,
+  module cache — they are not indexed), type definitions of a variable,
+  implementations of an interface, non-Go languages.
+
 ## Open questions
 - Show or export notes whose change is no longer in the diff (it was
   reworked)? Today they stay in the store, invisible.
@@ -367,3 +427,9 @@ git repository, not only pixelmaster.
   across files); `/` matched by typed character for non-US layouts; search
   key question closed. F3 / Shift+F3 with a remembered query; overall
   progress moved to the top bar.
+- v9 (2026-12-06) — phase 7: Go navigation in one phase (definition,
+  references, read-only source files, back stack) on `go/packages` with a
+  background index; references sped from 29 s to 35 ms by a name check;
+  file keys from the parsed file name. Ctrl-hover underlines clickable
+  identifiers; the header shows `alt+←` / `alt+→` when there is somewhere to go,
+  and returning marks the clicked identifier; Alt+→ goes forward again.

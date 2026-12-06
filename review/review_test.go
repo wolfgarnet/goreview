@@ -254,3 +254,29 @@ func TestNotesFollowTheChange(t *testing.T) {
 	require.NoError(t, after.SetNote(after.Files[0], 0, ""))
 	assert.Equal(t, memoryNotes{before.Files[0].Changes[1].ID: "and dos?"}, notes, "an empty note is removed")
 }
+
+func TestSource(t *testing.T) {
+	testCases := []struct {
+		name    string
+		content string
+		want    []string
+	}{
+		{name: "a final newline adds no line", content: "a\nb\n", want: []string{"a", "b"}},
+		{name: "no final newline", content: "a\nb", want: []string{"a", "b"}},
+		{name: "carriage returns dropped", content: "a\r\nb\r\n", want: []string{"a", "b"}},
+	}
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			file := Source("p.go", testCase.content)
+			var texts []string
+			for index, line := range file.Diff.Lines {
+				texts = append(texts, line.Text)
+				assert.Equal(t, diff.Context, line.Kind)
+				assert.Equal(t, index+1, line.New)
+			}
+			assert.Equal(t, testCase.want, texts)
+			assert.Empty(t, file.Changes)
+			assert.Equal(t, "p.go", file.Diff.Path())
+		})
+	}
+}

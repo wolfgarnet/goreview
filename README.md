@@ -29,10 +29,14 @@ size before HiDPI scaling, over the configuration's.
 | `m` | export every note as Markdown: copied, and written to `.git/codereview/notes.md` |
 | `/` or `Ctrl+F` | search this file: matches highlight as you type; Enter / Shift+Enter step through them |
 | `F3` / `Shift+F3` | next / previous match — also after the search is closed, bringing the last query back |
+| `Ctrl`+click | go to the definition (Go code); holding Ctrl underlines what can be clicked |
+| `Ctrl+Shift`+click | list every reference; click one to go there |
+| `Alt+←`, `Backspace`, mouse back | go back from a definition or reference — the header shows `alt+←` while there is somewhere to go back to, and the identifier you clicked is marked on return |
+| `Alt+→`, mouse forward | go forward again to where you went back from (a new jump clears it, as in a browser) |
 | drag in the code | select text |
 | `Ctrl+C` | copy the selection, or with none the change in focus (its new lines) |
 | `Ctrl+Shift+C` | copy the change in focus as Markdown — location, diff and its note, as in the export |
-| `Escape` | close the first open thing: the note editor (dropping the edit), the search row, search highlights, the selection, then the tool — checks and notes are already saved |
+| `Escape` | close the first open thing: the note editor (dropping the edit), the search row, the references list, search highlights, the selection, then the tool — checks and notes are already saved |
 | `j` `k`, arrows, PgUp/PgDn, Home/End, wheel | scroll |
 | `h` `l`, Shift+wheel | scroll sideways |
 
@@ -67,6 +71,21 @@ Checks are saved as you make them, in the reviewed repository's
 change is remembered by its content: the file path, its lines, and up to three
 unchanged lines either side. After a new commit, changes that are still the
 same stay checked even if they moved; changes that differ come back unchecked.
+
+## Go to definition
+
+In a Go module, Ctrl+click an identifier to jump to where it is defined, and
+Ctrl+Shift+click to list every use of it, the definition included, across the
+module and its tests. A definition in a changed file opens in the review; one
+elsewhere opens read-only ("not in the diff" in the header) — the review keys
+`n`, `u`, `x`, `[`, `]` take you back to the review where you left it.
+
+The module is type-checked in the background when the tool starts and after
+each reload (`indexing Go code…` in the footer; seconds on a large module).
+Changed files are read as the review shows them; files outside the diff are
+read from disk, so when reviewing a commit range with other edits in the
+working tree, those can be a little off. Removed lines are in no file, so
+they cannot be navigated from.
 
 ## Context around a change
 

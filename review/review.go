@@ -5,6 +5,7 @@ package review
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"strings"
 
 	"github.com/wolfgarnet/codereview/diff"
 	"github.com/wolfgarnet/codereview/syntax"
@@ -329,4 +330,20 @@ func highlight(file *diff.File) [][]syntax.Span {
 		}
 	}
 	return spans
+}
+
+// Source is a file outside the diff, shown read-only when navigation leads
+// to it: every line unchanged, nothing folded, no changes to check. path is
+// how it is named, relative to the repository or absolute.
+func Source(path string, content string) *File {
+	content = strings.TrimSuffix(content, "\n")
+	texts := strings.Split(content, "\n")
+	lines := make([]diff.Line, len(texts))
+	for index, line := range texts {
+		lines[index] = diff.Line{Kind: diff.Context, Old: index + 1, New: index + 1, Text: strings.TrimSuffix(line, "\r")}
+	}
+	file := &diff.File{OldPath: path, NewPath: path, Lines: lines}
+	source := &File{Diff: file, Expanded: map[int]bool{}, Keep: []Range{{First: 0, Last: len(lines) - 1}}}
+	source.Spans = highlight(file)
+	return source
 }

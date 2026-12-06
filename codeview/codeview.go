@@ -104,6 +104,32 @@ type CodeView struct {
 	matches       []Match
 	matchesByLine map[int][]int
 	currentMatch  int
+
+	// OnNavigate fires on Ctrl+click on code (Ctrl+Shift+click for
+	// references); the host looks the identifier up and shows the result
+	// with ShowReviewLine, ShowSourceLine or a list of its own.
+	OnNavigate func(request Request)
+	// OnBack fires when the reviewer asks to go back from a navigation, and
+	// OnForward to return to where back came from.
+	OnBack    func()
+	OnForward func()
+	// OnHover asks the host whether the identifier at a place can be
+	// navigated, while Ctrl is held over code: its byte span and whether a
+	// click would do something (References set when Shift is held too).
+	OnHover func(request Request) (start int, length int, clickable bool)
+	hover   hoverMark
+	// pointer is set while the mouse cursor is the hand, to set it once.
+	pointer bool
+	// canBack and canForward say whether there is somewhere to go back
+	// and forward to, for the header.
+	canBack    bool
+	canForward bool
+	// reviewPlace is the review file left for a source file, returned to by
+	// the review keys; jump marks where navigation landed.
+	reviewPlace Place
+	jump        jumpMark
+	// status is shown at the right of the footer, such as indexing progress.
+	status string
 }
 
 // Settings shape the view.
@@ -156,7 +182,14 @@ func (view *CodeView) ShowFile(index int) {
 		return
 	}
 	view.fileIndex = index
-	view.file = view.review.Files[index]
+	view.showFile(view.review.Files[index])
+}
+
+// showFile lays out a file, from the review or a source file, at its top.
+func (view *CodeView) showFile(file *review.File) {
+	view.file = file
+	view.jump = jumpMark{}
+	view.clearHover()
 	view.segments = make([][]Segment, len(view.file.Diff.Lines))
 	view.widths = make([]int, len(view.file.Diff.Lines))
 	view.maxWidth = 0
@@ -234,7 +267,10 @@ func (view *CodeView) Notify(message string) {
 	view.noticeTicks = 4 * ebiten.TPS()
 }
 
-// FileIndex is the file on show.
+// SetStatus sets the text at the right of the footer; "" clears it.
+func (view *CodeView) SetStatus(status string) { view.status = status }
+
+// FileIndex is the file on show, or -1 for a file outside the diff.
 func (view *CodeView) FileIndex() int { return view.fileIndex }
 
 // Refresh lays the file out again, keeping the scroll position, after
@@ -354,6 +390,7 @@ func (view *CodeView) focusChange(index int, instant bool) {
 // step moves to the next (direction 1) or previous (-1) change, crossing into
 // the next file that has changes. With unchecked set it skips checked ones.
 func (view *CodeView) step(direction int, unchecked bool) {
+	view.returnToReview()
 	fileIndex, change := view.fileIndex, view.current
 	for visited := 0; visited <= len(view.review.Files); {
 		file := view.review.Files[fileIndex]
@@ -384,6 +421,7 @@ func (view *CodeView) goTo(fileIndex int, change int) {
 }
 
 func (view *CodeView) stepFile(direction int) {
+	view.returnToReview()
 	count := len(view.review.Files)
 	if count == 0 {
 		return
@@ -473,6 +511,21 @@ func (view *CodeView) handleKeys() {
 			view.FindAgain(-1)
 		} else {
 			view.FindAgain(1)
+		}
+		return
+	}
+	// Alt+Left or Backspace goes back, Alt+Right forward; checked before the
+	// arrow keys scroll.
+	alt := ebiten.IsKeyPressed(ebiten.KeyAlt)
+	if inpututil.IsKeyJustPressed(ebiten.KeyBackspace) || (alt && inpututil.IsKeyJustPressed(ebiten.KeyArrowLeft)) {
+		if view.OnBack != nil {
+			view.OnBack()
+		}
+		return
+	}
+	if alt && inpututil.IsKeyJustPressed(ebiten.KeyArrowRight) {
+		if view.OnForward != nil {
+			view.OnForward()
 		}
 		return
 	}
@@ -646,22 +699,7 @@ func (view *CodeView) revealMatch() {
 		return
 	}
 	match := view.matches[view.currentMatch]
-	row := view.rowOfLine(match.Line)
-	if view.rows[row].Kind == RowFold {
-		view.file.Expanded[view.rows[row].Line] = true
-		view.rebuildRows()
-		row = view.rowOfLine(match.Line)
-	}
-	visible := view.visibleRows()
-	if float64(row) < view.scrollTarget+2 || float64(row) > view.scrollTarget+visible-3 {
-		view.scrollTarget = view.clampScroll(float64(row) - math.Floor(visible/3))
-	}
-	text := view.file.Diff.Lines[match.Line].Text
-	column := ColumnAtOffset(text, match.Start, view.tabWidth)
-	columns := int((float64(view.layout().body.Max.X) - view.layout().codeX) / view.characterWidth)
-	if column < view.scrollColumn || column > view.scrollColumn+columns-5 {
-		view.scrollColumn = max(0, column-10)
-	}
+	view.revealAt(match.Line, match.Start)
 }
 
 // HasSelection reports whether text is selected.
@@ -757,9 +795,46 @@ func (view *CodeView) handleMouse() {
 		view.scrollColumn -= int(math.Round(wheelX * 4))
 	}
 
+	// With Ctrl held, the identifier under the mouse is marked when a click
+	// would navigate, and the cursor becomes a hand.
+	if controlPressed() && !view.selecting && cursor.In(geometry.body) && float64(cursor.X) >= geometry.codeX {
+		column := view.scrollColumn + int(math.Floor((float64(cursor.X)-geometry.codeX)/view.characterWidth))
+		view.hoverAt(view.rowAt(cursor.Y), column, ebiten.IsKeyPressed(ebiten.KeyShift))
+	} else if view.hover.active || view.hover.queryValid {
+		view.clearHover()
+	}
+	if view.hover.active != view.pointer {
+		view.pointer = view.hover.active
+		if view.pointer {
+			ebiten.SetCursorShape(ebiten.CursorShapePointer)
+		} else {
+			ebiten.SetCursorShape(ebiten.CursorShapeDefault)
+		}
+	}
+
+	// The mouse's back button goes back, as in a browser.
+	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButton3) && cursor.In(view.widget.Rect) && view.OnBack != nil {
+		view.OnBack()
+	}
+	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButton4) && cursor.In(view.widget.Rect) && view.OnForward != nil {
+		view.OnForward()
+	}
 	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
 		view.selection = Selection{}
+		view.jump.active = false
 		switch {
+		case controlPressed() && cursor.In(geometry.body) && float64(cursor.X) >= geometry.codeX:
+			// Ctrl+click navigates; it neither selects nor clicks the row.
+			column := view.scrollColumn + int(math.Floor((float64(cursor.X)-geometry.codeX)/view.characterWidth))
+			request, ok := view.requestAt(view.rowAt(cursor.Y), column, ebiten.IsKeyPressed(ebiten.KeyShift))
+			if view.hover.active {
+				// Mark what was clicked: for references it says what the
+				// list is of, and going back from any of them marks it again.
+				view.jump = view.hover.jumpMark
+			}
+			if ok && view.OnNavigate != nil {
+				view.OnNavigate(request)
+			}
 		case cursor.In(geometry.scrollbar):
 			view.dragging = true
 		case cursor.In(geometry.body):
@@ -929,6 +1004,20 @@ func (view *CodeView) drawBody(screen *ebiten.Image, geometry layout) {
 			view.drawText(body, "-", geometry.markerX, top, theme.RemovedMarker, text.AlignStart)
 		}
 
+		if view.jump.active && view.jump.line == row.Line {
+			first := ColumnAtOffset(line.Text, view.jump.start, view.tabWidth)
+			last := ColumnAtOffset(line.Text, view.jump.end, view.tabWidth)
+			x := geometry.codeX + float64(first-view.scrollColumn)*view.characterWidth
+			fillFloat(code, x, top, float64(last-first)*view.characterWidth, view.lineHeight, theme.Jump)
+		}
+		if view.hover.active && view.hover.line == row.Line {
+			first := ColumnAtOffset(line.Text, view.hover.start, view.tabWidth)
+			last := ColumnAtOffset(line.Text, view.hover.end, view.tabWidth)
+			x := geometry.codeX + float64(first-view.scrollColumn)*view.characterWidth
+			thickness := math.Max(1, math.Round(view.scale))
+			fillFloat(code, x, top, float64(last-first)*view.characterWidth, view.lineHeight, theme.Hover)
+			fillFloat(code, x, top+view.lineHeight-thickness-math.Round(view.scale), float64(last-first)*view.characterWidth, thickness, theme.Accent)
+		}
 		for _, matchIndex := range view.matchesByLine[row.Line] {
 			match := view.matches[matchIndex]
 			first := ColumnAtOffset(line.Text, match.Start, view.tabWidth)
@@ -1020,7 +1109,13 @@ func (view *CodeView) drawHeader(screen *ebiten.Image, geometry layout) {
 	top := float64(header.Min.Y) + (float64(header.Dy())-view.lineHeight)/2
 	x := float64(header.Min.X) + 12*view.scale
 
-	view.drawText(screen, file.Status.Letter(), x, top, view.theme.Accent, text.AlignStart)
+	if view.InSource() {
+		const tag = "not in the diff"
+		view.drawText(screen, tag, x, top, view.theme.Fresh, text.AlignStart)
+		x += text.Advance(tag, view.face) - 2*view.characterWidth
+	} else {
+		view.drawText(screen, file.Status.Letter(), x, top, view.theme.Accent, text.AlignStart)
+	}
 	name := file.Path()
 	if file.Status == diff.Renamed {
 		name = file.OldPath + "  ->  " + file.NewPath
@@ -1028,6 +1123,9 @@ func (view *CodeView) drawHeader(screen *ebiten.Image, geometry layout) {
 	view.drawText(screen, name, x+3*view.characterWidth, top, view.theme.Text, text.AlignStart)
 
 	progress := fmt.Sprintf("%d / %d in file", view.file.Reviewed(), len(view.file.Changes))
+	if view.InSource() {
+		progress = "read only"
+	}
 	if view.search != "" {
 		switch {
 		case len(view.matches) == 0:
@@ -1060,6 +1158,17 @@ func (view *CodeView) drawHeader(screen *ebiten.Image, geometry layout) {
 	view.drawText(screen, overall, right, top, overallColour, text.AlignEnd)
 	right -= text.Advance(overall, view.face) + 3*view.characterWidth
 	view.drawText(screen, progress, right, top, colour, text.AlignEnd)
+	var history []string
+	if view.canBack {
+		history = append(history, "alt+←")
+	}
+	if view.canForward {
+		history = append(history, "alt+→")
+	}
+	if len(history) > 0 {
+		right -= text.Advance(progress, view.face) + 3*view.characterWidth
+		view.drawText(screen, strings.Join(history, "   "), right, top, view.theme.Fresh, text.AlignEnd)
+	}
 }
 
 func (view *CodeView) drawFooter(screen *ebiten.Image, geometry layout) {
@@ -1072,8 +1181,11 @@ func (view *CodeView) drawFooter(screen *ebiten.Image, geometry layout) {
 	case view.noticeTicks > 0:
 		view.drawText(screen, view.notice, float64(footer.Min.X)+12*view.scale, top, view.theme.Fresh, text.AlignStart)
 	default:
-		help := "n/N change   u unreviewed   x review+next   space toggle   c note   m export   / find   F3 next match   e folds   [ ] file   r reload   esc quit"
+		help := "n/N change   u unreviewed   x review+next   space toggle   c note   m export   / find   ctrl+click definition   alt+← back   e folds   [ ] file   esc quit"
 		view.drawText(screen, help, float64(footer.Min.X)+12*view.scale, top, view.theme.Dim, text.AlignStart)
+	}
+	if view.status != "" {
+		view.drawText(screen, view.status, float64(footer.Max.X)-12*view.scale, top, view.theme.Dim, text.AlignEnd)
 	}
 }
 
