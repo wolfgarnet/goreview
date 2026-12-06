@@ -1,0 +1,211 @@
+// Package config reads the optional configuration files: one per user, one
+// per reviewed repository. Both are YAML, both may be missing, and a setting
+// in the repository's file wins over the user's, which wins over the
+// built-in default.
+package config
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"gopkg.in/yaml.v3"
+
+	"github.com/wolfgarnet/codereview/scope"
+)
+
+// Config is every setting. Field comments say what each does; the YAML keys
+// are the ones written in a file.
+type Config struct {
+	Fold struct {
+		// Minimum is the shortest run of unchanged lines worth folding.
+		Minimum int `yaml:"minimum"`
+	} `yaml:"fold"`
+
+	Context struct {
+		// Lines stay either side of a change outside any code unit, or in a
+		// unit too long to show whole.
+		Lines int `yaml:"lines"`
+		// Always stay either side of every change, even inside a unit.
+		Always int `yaml:"always"`
+		Go     struct {
+			// MaxLines caps a Go declaration shown whole.
+			MaxLines int `yaml:"maxLines"`
+		} `yaml:"go"`
+		JSON struct {
+			// MaxLines caps the JSON object or array shown around a change.
+			MaxLines int `yaml:"maxLines"`
+		} `yaml:"json"`
+		Indentation struct {
+			// MaxLines caps an indentation block shown whole.
+			MaxLines int `yaml:"maxLines"`
+		} `yaml:"indentation"`
+	} `yaml:"context"`
+
+	Display struct {
+		TabWidth int     `yaml:"tabWidth"`
+		FontSize float64 `yaml:"fontSize"`
+	} `yaml:"display"`
+
+	// FileTypes maps a file-name pattern to how its code units are found:
+	// go, json, indentation or lines. A pattern with a slash matches the
+	// path from the repository root, otherwise just the file name.
+	FileTypes map[string]string `yaml:"fileTypes"`
+}
+
+// Default is the configuration with no files.
+func Default() Config {
+	var config Config
+	config.Fold.Minimum = 4
+	config.Context.Lines = scope.DefaultSettings.Lines
+	config.Context.Always = scope.DefaultSettings.Always
+	config.Context.Go.MaxLines = scope.DefaultSettings.GoMaxLines
+	config.Context.JSON.MaxLines = scope.DefaultSettings.JSONMaxLines
+	config.Context.Indentation.MaxLines = scope.DefaultSettings.IndentationMaxLines
+	config.Display.TabWidth = scope.DefaultSettings.TabWidth
+	config.Display.FontSize = 14
+	config.FileTypes = map[string]string{}
+	return config
+}
+
+// Scope is the context settings the configuration describes.
+func (config Config) Scope() scope.Settings {
+	settings := scope.Settings{
+		Lines:               config.Context.Lines,
+		Always:              config.Context.Always,
+		GoMaxLines:          config.Context.Go.MaxLines,
+		JSONMaxLines:        config.Context.JSON.MaxLines,
+		IndentationMaxLines: config.Context.Indentation.MaxLines,
+		TabWidth:            config.Display.TabWidth,
+		FileTypes:           map[string]scope.Kind{},
+	}
+	for pattern, kind := range config.FileTypes {
+		settings.FileTypes[pattern] = scope.Kind(kind)
+	}
+	return settings
+}
+
+// Files lists the configuration files that apply to the repository at
+// directory, lowest precedence first. Either may not exist.
+func Files(directory string) ([]string, error) {
+	var files []string
+	if userDirectory, err := os.UserConfigDir(); err == nil {
+		files = append(files, filepath.Join(userDirectory, "codereview", "config"))
+	}
+	output, err := exec.Command("git", "-C", directory, "rev-parse", "--show-toplevel").Output()
+	if err != nil {
+		return nil, fmt.Errorf("finding the repository root: %w", err)
+	}
+	files = append(files, filepath.Join(strings.TrimSpace(string(output)), ".codereview"))
+	return files, nil
+}
+
+// Load reads the files in order over the defaults. Each name is given
+// without its extension; name.yaml and name.yml are both looked for, and
+// having both is an error, since only one could win.
+func Load(names []string) (Config, []string, error) {
+	config := Default()
+	var read []string
+	for _, name := range names {
+		file, err := pick(name)
+		if err != nil {
+			return Config{}, nil, err
+		}
+		if file == "" {
+			continue
+		}
+		data, err := os.ReadFile(file)
+		if err != nil {
+			return Config{}, nil, fmt.Errorf("reading %s: %w", file, err)
+		}
+		if err := decode(data, &config); err != nil {
+			return Config{}, nil, fmt.Errorf("%s: %w", file, err)
+		}
+		read = append(read, file)
+	}
+	if err := config.validate(); err != nil {
+		return Config{}, nil, fmt.Errorf("configuration (%s): %w", strings.Join(read, ", "), err)
+	}
+	return config, read, nil
+}
+
+// pick is the existing file for a name, or "" when there is none.
+func pick(name string) (string, error) {
+	var found []string
+	for _, extension := range []string{".yaml", ".yml"} {
+		if _, err := os.Stat(name + extension); err == nil {
+			found = append(found, name+extension)
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			return "", fmt.Errorf("reading %s: %w", name+extension, err)
+		}
+	}
+	switch len(found) {
+	case 0:
+		return "", nil
+	case 1:
+		return found[0], nil
+	}
+	return "", fmt.Errorf("both %s and %s exist; keep one", found[0], found[1])
+}
+
+// decode lays a file over config: keys it sets replace what is there, keys
+// it leaves out keep their value. A key the configuration does not have is an
+// error, so a misspelt setting is never silently ignored.
+func decode(data []byte, config *Config) error {
+	decoder := yaml.NewDecoder(bytes.NewReader(data))
+	decoder.KnownFields(true)
+	if err := decoder.Decode(config); err != nil && !errors.Is(err, io.EOF) {
+		return err
+	}
+	return nil
+}
+
+func (config Config) validate() error {
+	positive := []struct {
+		key   string
+		value int
+	}{
+		{"context.go.maxLines", config.Context.Go.MaxLines},
+		{"context.json.maxLines", config.Context.JSON.MaxLines},
+		{"context.indentation.maxLines", config.Context.Indentation.MaxLines},
+		{"display.tabWidth", config.Display.TabWidth},
+	}
+	for _, setting := range positive {
+		if setting.value < 1 {
+			return fmt.Errorf("%s is %d; it must be at least 1", setting.key, setting.value)
+		}
+	}
+	notNegative := []struct {
+		key   string
+		value int
+	}{
+		{"fold.minimum", config.Fold.Minimum},
+		{"context.lines", config.Context.Lines},
+		{"context.always", config.Context.Always},
+	}
+	for _, setting := range notNegative {
+		if setting.value < 0 {
+			return fmt.Errorf("%s is %d; it cannot be negative", setting.key, setting.value)
+		}
+	}
+	if config.Display.FontSize < 6 {
+		return fmt.Errorf("display.fontSize is %g; it must be at least 6", config.Display.FontSize)
+	}
+	for pattern, kind := range config.FileTypes {
+		if _, err := path.Match(pattern, ""); err != nil {
+			return fmt.Errorf("fileTypes: %q is not a valid pattern", pattern)
+		}
+		if !slices.Contains(scope.Kinds, scope.Kind(kind)) {
+			return fmt.Errorf("fileTypes: %q maps to %q; use one of go, json, indentation, lines", pattern, kind)
+		}
+	}
+	return nil
+}

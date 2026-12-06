@@ -1,0 +1,135 @@
+package config
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/wolfgarnet/codereview/scope"
+)
+
+// write puts each file (name → contents) in a fresh directory and returns
+// the directory.
+func write(t *testing.T, files map[string]string) string {
+	t.Helper()
+	directory := t.TempDir()
+	for name, contents := range files {
+		require.NoError(t, os.WriteFile(filepath.Join(directory, name), []byte(contents), 0o644))
+	}
+	return directory
+}
+
+func TestLoadNoFilesIsTheDefault(t *testing.T) {
+	directory := t.TempDir()
+	config, read, err := Load([]string{filepath.Join(directory, "user"), filepath.Join(directory, "repo")})
+	require.NoError(t, err)
+	assert.Empty(t, read)
+	assert.Equal(t, Default(), config)
+}
+
+func TestLoadLayers(t *testing.T) {
+	directory := write(t, map[string]string{
+		"user.yaml": `
+context:
+  lines: 10
+  go:
+    maxLines: 80
+display:
+  fontSize: 16
+fileTypes:
+  "*.pxmap": json
+  "*.txt": lines
+`,
+		"repo.yml": `
+context:
+  go:
+    maxLines: 200
+fileTypes:
+  "*.txt": indentation
+`,
+	})
+	config, read, err := Load([]string{filepath.Join(directory, "user"), filepath.Join(directory, "repo")})
+	require.NoError(t, err)
+	assert.Equal(t, []string{filepath.Join(directory, "user.yaml"), filepath.Join(directory, "repo.yml")}, read)
+
+	assert.Equal(t, 10, config.Context.Lines, "user setting the repository leaves alone")
+	assert.Equal(t, 200, config.Context.Go.MaxLines, "repository wins")
+	assert.Equal(t, 16.0, config.Display.FontSize)
+	assert.Equal(t, 40, config.Context.JSON.MaxLines, "default where neither file says")
+	assert.Equal(t, map[string]string{"*.pxmap": "json", "*.txt": "indentation"}, config.FileTypes,
+		"file types merge by pattern, the repository winning")
+}
+
+func TestLoadRefuses(t *testing.T) {
+	testCases := []struct {
+		name  string
+		files map[string]string
+	}{
+		{name: "misspelt key", files: map[string]string{"repo.yaml": "context:\n  goo:\n    maxLines: 3\n"}},
+		{name: "not yaml", files: map[string]string{"repo.yaml": "context: [\n"}},
+		{name: "wrong type", files: map[string]string{"repo.yaml": "context:\n  lines: many\n"}},
+		{name: "both extensions", files: map[string]string{"repo.yaml": "", "repo.yml": ""}},
+		{name: "zero cap", files: map[string]string{"repo.yaml": "context:\n  json:\n    maxLines: 0\n"}},
+		{name: "negative lines", files: map[string]string{"repo.yaml": "context:\n  lines: -1\n"}},
+		{name: "tiny font", files: map[string]string{"repo.yaml": "display:\n  fontSize: 2\n"}},
+		{name: "unknown file type", files: map[string]string{"repo.yaml": "fileTypes:\n  \"*.x\": python\n"}},
+		{name: "bad pattern", files: map[string]string{"repo.yaml": "fileTypes:\n  \"[\": json\n"}},
+	}
+
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			directory := write(t, testCase.files)
+			_, _, err := Load([]string{filepath.Join(directory, "repo")})
+			assert.Error(t, err)
+		})
+	}
+}
+
+func TestLoadAcceptsAnEmptyFile(t *testing.T) {
+	directory := write(t, map[string]string{"repo.yaml": "# nothing yet\n"})
+	config, read, err := Load([]string{filepath.Join(directory, "repo")})
+	require.NoError(t, err)
+	assert.Len(t, read, 1)
+	assert.Equal(t, Default(), config)
+}
+
+func TestScope(t *testing.T) {
+	config := Default()
+	config.Context.Go.MaxLines = 99
+	config.FileTypes["*.pxmap"] = "json"
+
+	settings := config.Scope()
+
+	assert.Equal(t, 99, settings.GoMaxLines)
+	assert.Equal(t, scope.DefaultSettings.JSONMaxLines, settings.JSONMaxLines)
+	assert.Equal(t, map[string]scope.Kind{"*.pxmap": scope.JSON}, settings.FileTypes)
+}
+
+func TestDefaultsMatchScope(t *testing.T) {
+	settings := Default().Scope()
+	settings.FileTypes = nil
+	assert.Equal(t, scope.DefaultSettings, settings, "one set of defaults, not two drifting apart")
+}
+
+func TestFilesFindsTheRepositoryRoot(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+	repository := t.TempDir()
+	output, err := exec.Command("git", "-C", repository, "init", "-q").CombinedOutput()
+	require.NoError(t, err, string(output))
+	nested := filepath.Join(repository, "a", "b")
+	require.NoError(t, os.MkdirAll(nested, 0o755))
+
+	files, err := Files(nested)
+	require.NoError(t, err)
+	require.NotEmpty(t, files)
+
+	root, err := filepath.EvalSymlinks(repository)
+	require.NoError(t, err)
+	assert.Equal(t, filepath.Join(root, ".codereview"), files[len(files)-1])
+}

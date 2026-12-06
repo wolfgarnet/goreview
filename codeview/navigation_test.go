@@ -21,7 +21,7 @@ func newTestView(t *testing.T, patterns ...string) *CodeView {
 	for _, pattern := range patterns {
 		files = append(files, fileFrom(pattern).Diff)
 	}
-	view := New(review.New(files), &text.GoTextFace{Source: source, Size: 14}, 1)
+	view := New(review.New(files), &text.GoTextFace{Source: source, Size: 14}, 1, DefaultSettings)
 	view.ShowFile(0)
 	return view
 }

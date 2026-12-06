@@ -63,15 +63,24 @@ type CodeView struct {
 	OnProgress func(file *review.File)
 }
 
+// Settings shape the view.
+type Settings struct {
+	Folds    FoldSettings
+	TabWidth int
+}
+
+// DefaultSettings are the view's built-in settings.
+var DefaultSettings = Settings{Folds: FoldSettings{Context: 6, Minimum: 4}, TabWidth: 4}
+
 // New makes a view over a review. scale multiplies every size, for HiDPI.
-func New(reviewed *review.Review, face *text.GoTextFace, scale float64, options ...widget.WidgetOpt) *CodeView {
+func New(reviewed *review.Review, face *text.GoTextFace, scale float64, settings Settings, options ...widget.WidgetOpt) *CodeView {
 	view := &CodeView{
 		widget:    widget.NewWidget(options...),
 		face:      face,
 		theme:     DarkTheme,
 		scale:     scale,
-		folds:     FoldSettings{Context: 6, Minimum: 4},
-		tabWidth:  4,
+		folds:     settings.Folds,
+		tabWidth:  max(1, settings.TabWidth),
 		review:    reviewed,
 		fileIndex: -1,
 		current:   -1,

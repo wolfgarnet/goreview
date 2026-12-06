@@ -12,7 +12,7 @@ go build -o codereview ./cmd/codereview
 ```
 
 Arguments after the flags go to `git diff` unchanged. `-fontsize` sets the code
-size before HiDPI scaling.
+size before HiDPI scaling, over the configuration's.
 
 | Key | Does |
 |---|---|
@@ -33,3 +33,53 @@ Checks are saved as you make them, in the reviewed repository's
 change is remembered by its content: the file path, its lines, and up to three
 unchanged lines either side. After a new commit, changes that are still the
 same stay checked even if they moved; changes that differ come back unchecked.
+
+## Context around a change
+
+Unchanged code folds away, except the code unit each change sits in:
+
+- **Go**: the whole top-level declaration — function, method, `type`,
+  `var`/`const` block or imports — with its doc comment. A deleted function
+  shows whole too.
+- **JSON** (any file whose content parses as JSON, whatever its extension):
+  the innermost object or array around the change, widened a level at a time
+  while the wider one stays short.
+- **Anything else**: the indentation block — up to the nearest line above
+  indented less, and down to where the indentation returns to it.
+
+A unit too long to show whole shows its first line (and for Go its last),
+with fixed lines around the change. A change outside any unit gets fixed lines.
+
+## Configuration
+
+Two optional YAML files, both read when present. Settings in the repository's
+file win over yours, which win over the defaults. `.yml` works too; having
+both `.yaml` and `.yml` of one is an error. Unknown keys are errors, so a typo
+never silently does nothing.
+
+- `~/.config/codereview/config.yaml` — yours, for every repository.
+- `.codereview.yaml` in the reviewed repository's root — the project's, and
+  can be committed.
+
+Every setting, with its default:
+
+```yaml
+fold:
+  minimum: 4          # shortest run of unchanged lines worth folding
+context:
+  lines: 6            # lines either side of a change outside any unit,
+                      # or in a unit too long to show whole
+  always: 2           # lines either side of every change, even inside a unit
+  go:
+    maxLines: 150     # longest Go declaration shown whole
+  json:
+    maxLines: 40      # longest JSON object or array shown around a change
+  indentation:
+    maxLines: 40      # longest indentation block shown whole
+display:
+  tabWidth: 4
+  fontSize: 14        # before HiDPI scaling; -fontsize overrides
+fileTypes:            # override how units are found: go, json, indentation, lines
+  "*.data": json      # a pattern without a slash matches the file name,
+  "vendor/*": lines   # with a slash the path from the repository root
+```

@@ -5,7 +5,6 @@ package review
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"strings"
 
 	"github.com/wolfgarnet/codereview/diff"
 	"github.com/wolfgarnet/codereview/syntax"
@@ -22,6 +21,12 @@ type Change struct {
 	ID string
 }
 
+// Range is an inclusive range of line indices.
+type Range struct {
+	First int
+	Last  int
+}
+
 // Checks remembers which changes have been reviewed, by Change.ID.
 type Checks interface {
 	Reviewed(id string) bool
@@ -36,6 +41,11 @@ type File struct {
 
 	// Spans colours each line of Diff.Lines; nil for files without colours.
 	Spans [][]syntax.Span
+
+	// Keep lists the unchanged lines that stay visible around the changes,
+	// as ranges of indices into Diff.Lines; everything else unchanged folds.
+	// Nil means the fold settings' fixed lines either side of each change.
+	Keep []Range
 
 	// Expanded holds the folds opened by the reviewer, keyed by the index of
 	// the fold's first line. It lives here so a file keeps its folds when the
@@ -60,7 +70,7 @@ func New(files []*diff.File) *Review {
 		}
 		reviewed.Checked = make([]bool, len(reviewed.Changes))
 		if syntax.Supported(file.Path()) {
-			reviewed.Spans = highlight(file.Lines)
+			reviewed.Spans = highlight(file)
 		}
 		result.Files = append(result.Files, reviewed)
 	}
@@ -195,35 +205,17 @@ func identify(file *diff.File, change Change) string {
 // highlight colours the old and the new file separately, each as a whole
 // source, then hands every diff line the spans of the side it comes from.
 // Context lines are identical on both sides and take the new side's.
-func highlight(lines []diff.Line) [][]syntax.Span {
-	var oldSource, newSource strings.Builder
-	oldIndex := make([]int, len(lines))
-	newIndex := make([]int, len(lines))
-	oldCount, newCount := 0, 0
-	for index, line := range lines {
-		oldIndex[index], newIndex[index] = -1, -1
-		if line.Kind != diff.Added {
-			oldSource.WriteString(line.Text)
-			oldSource.WriteByte('\n')
-			oldIndex[index] = oldCount
-			oldCount++
-		}
-		if line.Kind != diff.Removed {
-			newSource.WriteString(line.Text)
-			newSource.WriteByte('\n')
-			newIndex[index] = newCount
-			newCount++
-		}
-	}
-	oldSpans := syntax.Highlight(oldSource.String())
-	newSpans := syntax.Highlight(newSource.String())
+func highlight(file *diff.File) [][]syntax.Span {
+	oldSide, newSide := file.Sides()
+	oldSpans := syntax.Highlight(oldSide.Source)
+	newSpans := syntax.Highlight(newSide.Source)
 
-	spans := make([][]syntax.Span, len(lines))
-	for index := range lines {
-		if newIndex[index] >= 0 {
-			spans[index] = newSpans[newIndex[index]]
-		} else if oldIndex[index] >= 0 {
-			spans[index] = oldSpans[oldIndex[index]]
+	spans := make([][]syntax.Span, len(file.Lines))
+	for index := range file.Lines {
+		if line := newSide.Index[index]; line >= 0 {
+			spans[index] = newSpans[line]
+		} else if line := oldSide.Index[index]; line >= 0 {
+			spans[index] = oldSpans[line]
 		}
 	}
 	return spans

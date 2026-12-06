@@ -30,47 +30,57 @@ type Row struct {
 
 // FoldSettings decide how much unchanged code stays around a change.
 type FoldSettings struct {
-	// Context is how many unchanged lines stay visible next to a change.
+	// Context is how many unchanged lines stay visible next to a change in a
+	// file without Keep ranges.
 	Context int
 	// Minimum is the fewest lines worth folding; shorter runs stay open,
 	// since a fold row costs a row of its own.
 	Minimum int
 }
 
-// BuildRows lays the file out as rows: every changed line, Context unchanged
-// lines either side of each change, and a fold row for each longer run of
-// unchanged lines that the reviewer has not opened.
+// BuildRows lays the file out as rows: every changed line, the unchanged
+// lines the file keeps (its Keep ranges, or Context lines either side of
+// each change when it has none), and a fold row for each run of other
+// unchanged lines at least Minimum long that the reviewer has not opened.
 func BuildRows(file *review.File, settings FoldSettings) []Row {
 	lines := file.Diff.Lines
+	visible := make([]bool, len(lines))
+	for index, line := range lines {
+		visible[index] = line.Kind != diff.Context
+	}
+	keep := file.Keep
+	if keep == nil {
+		for _, change := range file.Changes {
+			keep = append(keep, review.Range{First: change.First - settings.Context, Last: change.Last + settings.Context})
+		}
+	}
+	for _, kept := range keep {
+		for index := max(0, kept.First); index <= min(len(lines)-1, kept.Last); index++ {
+			visible[index] = true
+		}
+	}
+
 	rows := make([]Row, 0, len(lines))
 	for index := 0; index < len(lines); {
-		if lines[index].Kind != diff.Context {
-			rows = append(rows, Row{Kind: RowLine, Line: index, Change: file.ChangeAt(index)})
+		if visible[index] {
+			change := -1
+			if lines[index].Kind != diff.Context {
+				change = file.ChangeAt(index)
+			}
+			rows = append(rows, Row{Kind: RowLine, Line: index, Change: change})
 			index++
 			continue
 		}
-
-		runStart := index
-		for index < len(lines) && lines[index].Kind == diff.Context {
+		hiddenStart := index
+		for index < len(lines) && !visible[index] {
 			index++
 		}
-		runEnd := index - 1 // inclusive
-
-		hiddenStart, hiddenEnd := runStart, runEnd
-		if runStart > 0 {
-			hiddenStart += settings.Context // a change sits above
+		hiddenEnd := index - 1
+		if hiddenEnd-hiddenStart+1 >= settings.Minimum && !file.Expanded[hiddenStart] {
+			rows = append(rows, Row{Kind: RowFold, Line: hiddenStart, FoldEnd: hiddenEnd, Change: -1})
+			continue
 		}
-		if runEnd < len(lines)-1 {
-			hiddenEnd -= settings.Context // a change sits below
-		}
-
-		folded := hiddenEnd-hiddenStart+1 >= settings.Minimum && !file.Expanded[hiddenStart]
-		for line := runStart; line <= runEnd; line++ {
-			if folded && line == hiddenStart {
-				rows = append(rows, Row{Kind: RowFold, Line: hiddenStart, FoldEnd: hiddenEnd, Change: -1})
-				line = hiddenEnd
-				continue
-			}
+		for line := hiddenStart; line <= hiddenEnd; line++ {
 			rows = append(rows, Row{Kind: RowLine, Line: line, Change: -1})
 		}
 	}

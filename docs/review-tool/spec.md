@@ -37,6 +37,7 @@ git repository, not only pixelmaster.
 - `codeview/` — the CodeView widget, row folding, theme.
 - `cmd/codereview/` — the app: window, file list, wiring.
 - `store/` — the check store (phase 1).
+- `scope/`, `config/` — context finders and the configuration (phase 2).
 - New in later phases: navigation index (phase 7), GitHub fetch (phase 9).
 
 ## Phases
@@ -46,7 +47,7 @@ git repository, not only pixelmaster.
 - [x] **Phase 1 — Remembered checks that survive new commits**: give each
   change a content identity and save checks per repository, so reopening the
   tool or reviewing a new revision unchecks only changes that differ.
-- [ ] **Phase 2 — Context by code unit, and a config file**: keep the
+- [x] **Phase 2 — Context by code unit, and a config file**: keep the
   enclosing code unit visible around each change instead of a fixed six
   lines — the whole Go declaration, the enclosing JSON object or array
   (widened while small), an indentation block for other files — with size
@@ -123,41 +124,64 @@ git repository, not only pixelmaster.
   file of a newer format version is refused the same way.
 - Nothing is ever pruned (decided v2): an id is about 70 bytes on disk.
 
-### Context by code unit (phase 2, planned)
-- A context provider per file type returns the line ranges that must stay
-  visible around each change; `BuildRows` folds everything else as today
-  (subject to the fold minimum). The fixed-lines rule becomes the last
-  fallback, not the rule.
-- **Go**: parse the old and the new source with `go/parser`; a change keeps
-  the whole top-level declaration it touches (function or method, `type`,
-  `var`/`const` block, imports), doc comment included. Old and new are both
-  parsed so a deleted function shows whole too. A declaration over the cap
-  (default 150 lines) shows its first line, its last line and fixed lines
-  around the change, the gaps folded. Source that does not parse falls back.
-- **JSON**: a bracket scan (string-aware) gives every `{}`/`[]` with its line
-  range. Start at the innermost container around the change and widen one
-  level at a time while the wider one stays under the cap (default 40
-  lines); always keep the container's opening line, so its key shows.
-  Detected by content, not extension, so `.pxlvl`/`.pxmap`/`.prefab` work.
-- **Other files**: the indentation block — up to the nearest line above
-  that is indented less, and down to where the indentation returns to it.
-  Fixed lines if that yields nothing useful.
-- Display only: a change's identity keeps its own three fixed lines, so
-  wider context never reopens a reviewed change.
-- Later, building on this: pin the enclosing unit's first line at the top of
-  the view while scrolling through it.
+### Context by code unit (phase 2)
+- `scope.Apply` sets `review.File.Keep`: line ranges (diff indices) that stay
+  visible. `codeview.BuildRows` marks changed lines and `Keep` visible and
+  folds every other run of at least `fold.minimum` lines. A nil `Keep` still
+  means fixed `Context` lines per change, which the row tests use.
+- Both sides are analysed: `diff.File.Sides` rebuilds the old and the new
+  file with line maps both ways (colouring uses it too). A change's added
+  lines are placed in the new file and its removed lines in the old, so a
+  deleted function is found in the old file and shown whole.
+- A finder per kind returns spans and whether they show their units whole.
+  Kept per change: the spans, plus `context.always` (2) lines either side
+  always, widened to `context.lines` (6) when no unit was found or one was
+  over its cap. `always` was not in the v3 plan: without it, a change on the
+  last line of a small JSON object showed nothing past the closing bracket.
+- **Go** (`go/parser`, comments on, object resolution off): top-level
+  declarations with doc comments. Over `context.go.maxLines` (150): first
+  and last line only. Partial ASTs from broken source still give their
+  readable declarations; `BadDecl`s are skipped. A file yielding no
+  declarations falls back to indentation. A change outside every declaration
+  (package clause, loose comments) gets fixed lines.
+- **JSON**: a string-aware bracket scan; unbalanced brackets fall back to
+  indentation. Innermost container holding the whole change, widened while
+  the parent fits `context.json.maxLines` (40). Innermost already over the
+  cap: its opening line only, plus fixed lines. Detected by `json.Valid` on
+  the content (old content for a deleted file), so `.pxlvl`/`.pxmap`/
+  `.prefab` need no configuration.
+- **Indentation**: the block's header is the nearest line above indented
+  less than the change's least-indented line; the block runs to where
+  indentation returns to the header's, taking a closing line (`}`, `]`,
+  `)`, `</`, `end`) at the header's indent with it, and dropping trailing
+  blank lines. A change at indent 0 has no block. Tabs count to `tabWidth`.
+- **Detection order**: `fileTypes` pattern (longest match wins, ties by
+  name, so map order never matters) → `.go` → valid JSON → indentation.
+  `lines` turns units off for a file.
+- Measured on pixelmaster (60 commits, 244 files): 35k visible lines against
+  31k with fixed lines — whole functions show, and small changes in short
+  functions often show fewer lines than before. Context costs ~100 ms on
+  top of loading, nearly all of it parsing Go.
+- Markdown gains little: prose sits at indent 0, so it gets fixed lines. A
+  heading-section finder is an obvious next kind (open question below).
 
-### Configuration file (phase 2, planned)
-- Optional; every setting has a built-in default, and a missing file is not
-  an error. A file that does not parse stops the tool at startup with its
-  path, like the check store.
-- Settings start with: fold context and minimum, the Go declaration cap, the
-  JSON container cap, tab width, font size, and file-name patterns mapped to
-  a provider (e.g. `"*.pxmap": "json"`) for when content detection is wrong.
+### Configuration file (phase 2)
+- `config.Files`: `<user config dir>/codereview/config` then
+  `<repository root>/.codereview`, each looked for as `.yaml` and `.yml`;
+  both present is an error. `config.Load` decodes each over the defaults with
+  `yaml.v3` in strict mode (`KnownFields`), so later files override only the
+  keys they set; `fileTypes` merges by pattern. Unknown keys, wrong types,
+  bad patterns, unknown kinds and out-of-range numbers stop the tool at
+  startup with the file names. An empty file is fine.
+- Settings: `fold.minimum`, `context.lines`, `context.always`,
+  `context.{go,json,indentation}.maxLines`, `display.tabWidth`,
+  `display.fontSize`, `fileTypes`. `-fontsize` overrides the file.
+- Defaults live once, in `scope.DefaultSettings` (plus fold minimum and font
+  size in `config.Default`); a test asserts the two agree.
 
 ## Open questions
-- Phase 2: where the configuration lives — per user, per repository, or
-  both layered — and its format.
+- A Markdown finder (the enclosing heading's section)? Prose files get only
+  fixed lines today.
 - Phase 6: which keys for search, given `n`/`N` already step through changes.
 
 ## Revision history
@@ -168,3 +192,8 @@ git repository, not only pixelmaster.
   Three phase-1 open questions closed.
 - v3 (2026-12-06) — new phase 2, context by code unit plus an optional
   configuration file; old phases 2–8 renumbered 3–9.
+- v4 (2026-12-06) — phase 2: `scope` package (Go declarations, JSON
+  containers, indentation blocks, size caps, both sides analysed), `Keep`
+  ranges drive folding; `context.always` added; layered YAML configuration
+  (user + repository, strict keys). Config open question closed; Markdown
+  finder raised.

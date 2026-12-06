@@ -1,0 +1,214 @@
+// Package scope decides which unchanged lines stay visible around each change:
+// the code unit the change sits in — a Go declaration, a JSON object or array,
+// an indentation block — rather than a fixed number of lines.
+//
+// It only shapes the display. A change's identity, which decides whether a
+// check survives a new revision, is computed separately and never widens with
+// the context shown here.
+package scope
+
+import (
+	"encoding/json"
+	"path"
+	"strings"
+
+	"github.com/wolfgarnet/codereview/diff"
+	"github.com/wolfgarnet/codereview/review"
+)
+
+// Kind names a way of finding code units.
+type Kind string
+
+const (
+	// Auto picks by file name and content: Go for .go files, JSON for
+	// content that parses as JSON, indentation for everything else.
+	Auto        Kind = ""
+	Go          Kind = "go"
+	JSON        Kind = "json"
+	Indentation Kind = "indentation"
+	// Lines finds no units: only fixed lines either side of a change.
+	Lines Kind = "lines"
+)
+
+// Kinds lists the kinds a configuration may name.
+var Kinds = []Kind{Go, JSON, Indentation, Lines}
+
+// Settings tune the context.
+type Settings struct {
+	// Lines is how many unchanged lines stay either side of a change when no
+	// unit encloses it, or its unit is over the cap and shows only in part.
+	Lines int
+	// Always is how many unchanged lines stay either side of every change,
+	// even inside a unit, so a change at the edge of a small unit still
+	// shows its neighbours.
+	Always int
+	// GoMaxLines caps a Go declaration shown whole; a longer one shows its
+	// first and last line and Lines around the change.
+	GoMaxLines int
+	// JSONMaxLines caps the JSON container shown: the innermost one around
+	// the change, widened a level at a time while the wider one fits.
+	JSONMaxLines int
+	// IndentationMaxLines caps an indentation block shown whole.
+	IndentationMaxLines int
+	// TabWidth is the width of a tab when measuring indentation.
+	TabWidth int
+	// FileTypes maps file-name patterns to a kind, overriding Auto. A pattern
+	// with a slash matches the whole path, otherwise just the base name.
+	FileTypes map[string]Kind
+}
+
+// DefaultSettings are the built-in defaults.
+var DefaultSettings = Settings{
+	Lines:               6,
+	Always:              2,
+	GoMaxLines:          150,
+	JSONMaxLines:        40,
+	IndentationMaxLines: 40,
+	TabWidth:            4,
+}
+
+// span is an inclusive line range in one side of a file.
+type span struct {
+	first int
+	last  int
+}
+
+func (unit span) size() int { return unit.last - unit.first + 1 }
+
+// finder finds the units around a range of lines in one side of a file. It
+// returns the spans to keep and whether they show the units whole; false
+// (including no spans at all) asks for fixed lines around the change too.
+type finder interface {
+	around(first int, last int) ([]span, bool)
+}
+
+// Apply sets file.Keep from the units around each of its changes.
+func Apply(file *review.File, settings Settings) {
+	file.Keep = []review.Range{}
+	if file.Diff.Binary || len(file.Changes) == 0 {
+		return
+	}
+	oldSide, newSide := file.Diff.Sides()
+	kind := Detect(file.Diff, newSide, oldSide, settings.FileTypes)
+	oldFinder := newFinder(kind, oldSide.Source, settings)
+	newFinder := newFinder(kind, newSide.Source, settings)
+
+	for _, change := range file.Changes {
+		complete := true
+		found := false
+		for _, side := range []struct {
+			side   diff.Side
+			finder finder
+		}{{oldSide, oldFinder}, {newSide, newFinder}} {
+			first, last, ok := linesOnSide(side.side, change)
+			if !ok {
+				continue
+			}
+			if side.finder == nil {
+				complete = false
+				continue
+			}
+			spans, whole := side.finder.around(first, last)
+			if len(spans) > 0 {
+				found = true
+			}
+			complete = complete && whole
+			for _, unit := range spans {
+				file.Keep = append(file.Keep, review.Range{
+					First: side.side.Lines[unit.first],
+					Last:  side.side.Lines[unit.last],
+				})
+			}
+		}
+		around := settings.Always
+		if !found || !complete {
+			around = max(around, settings.Lines)
+		}
+		file.Keep = append(file.Keep, review.Range{First: change.First - around, Last: change.Last + around})
+	}
+}
+
+// linesOnSide is the range of the change's lines that the side has.
+func linesOnSide(side diff.Side, change review.Change) (int, int, bool) {
+	first, last := -1, -1
+	for index := change.First; index <= change.Last; index++ {
+		if line := side.Index[index]; line >= 0 {
+			if first < 0 {
+				first = line
+			}
+			last = line
+		}
+	}
+	return first, last, first >= 0
+}
+
+// Detect picks the kind for a file: a matching FileTypes pattern first, then
+// Go by extension, then JSON by content, then indentation.
+func Detect(file *diff.File, newSide diff.Side, oldSide diff.Side, fileTypes map[string]Kind) Kind {
+	name := file.Path()
+	if kind, ok := matchFileType(name, fileTypes); ok {
+		return kind
+	}
+	if path.Ext(name) == ".go" {
+		return Go
+	}
+	source := newSide.Source
+	if file.Status == diff.DeletedFile {
+		source = oldSide.Source
+	}
+	if looksLikeJSON(source) {
+		return JSON
+	}
+	return Indentation
+}
+
+// matchFileType finds the pattern matching name. When several match, the
+// longest pattern wins, so a specific pattern beats a general one whatever
+// order a map hands them out in.
+func matchFileType(name string, fileTypes map[string]Kind) (Kind, bool) {
+	best := ""
+	var kind Kind
+	for pattern, patternKind := range fileTypes {
+		target := path.Base(name)
+		if strings.Contains(pattern, "/") {
+			target = name
+		}
+		matched, err := path.Match(pattern, target)
+		if err != nil || !matched {
+			continue
+		}
+		if len(pattern) > len(best) || (len(pattern) == len(best) && pattern < best) {
+			best, kind = pattern, patternKind
+		}
+	}
+	return kind, best != ""
+}
+
+func looksLikeJSON(source string) bool {
+	trimmed := strings.TrimSpace(source)
+	if trimmed == "" || (trimmed[0] != '{' && trimmed[0] != '[') {
+		return false
+	}
+	return json.Valid([]byte(trimmed))
+}
+
+func newFinder(kind Kind, source string, settings Settings) finder {
+	if source == "" {
+		return nil
+	}
+	switch kind {
+	case Go:
+		if units := newGoFinder(source, settings.GoMaxLines); units != nil {
+			return units
+		}
+		return newIndentationFinder(source, settings)
+	case JSON:
+		if units := newJSONFinder(source, settings.JSONMaxLines); units != nil {
+			return units
+		}
+		return newIndentationFinder(source, settings)
+	case Indentation:
+		return newIndentationFinder(source, settings)
+	}
+	return nil
+}

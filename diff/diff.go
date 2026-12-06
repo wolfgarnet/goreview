@@ -254,3 +254,39 @@ func unquote(text string) string {
 	}
 	return text
 }
+
+// Side is one version of a file, rebuilt from the diff: Source is its text and
+// Lines maps each of its lines (0-based) to the index of that line in the
+// diff's Lines. Index is the reverse: per diff line, its line in this side,
+// or -1 for a line the side does not have.
+type Side struct {
+	Source string
+	Lines  []int
+	Index  []int
+}
+
+// Sides rebuilds the old and the new file. Context lines belong to both,
+// removed lines to the old only, added lines to the new only.
+func (file *File) Sides() (Side, Side) {
+	var oldSource, newSource strings.Builder
+	oldSide := Side{Index: make([]int, len(file.Lines))}
+	newSide := Side{Index: make([]int, len(file.Lines))}
+	for index, line := range file.Lines {
+		oldSide.Index[index], newSide.Index[index] = -1, -1
+		if line.Kind != Added {
+			oldSide.Index[index] = len(oldSide.Lines)
+			oldSide.Lines = append(oldSide.Lines, index)
+			oldSource.WriteString(line.Text)
+			oldSource.WriteByte('\n')
+		}
+		if line.Kind != Removed {
+			newSide.Index[index] = len(newSide.Lines)
+			newSide.Lines = append(newSide.Lines, index)
+			newSource.WriteString(line.Text)
+			newSource.WriteByte('\n')
+		}
+	}
+	oldSide.Source = oldSource.String()
+	newSide.Source = newSource.String()
+	return oldSide, newSide
+}

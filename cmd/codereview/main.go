@@ -9,6 +9,9 @@
 // Checks are saved as they are made, in the repository's .git/codereview/,
 // keyed by each change's content: a change that is the same in a later
 // revision stays checked, and one that differs comes back unchecked.
+//
+// Settings come from ~/.config/codereview/config.yaml and the repository's
+// .codereview.yaml, the repository's winning; see the README.
 package main
 
 import (
@@ -29,25 +32,43 @@ import (
 	"golang.org/x/image/font/gofont/gomono"
 
 	"github.com/wolfgarnet/codereview/codeview"
+	"github.com/wolfgarnet/codereview/config"
 	"github.com/wolfgarnet/codereview/diff"
 	"github.com/wolfgarnet/codereview/review"
+	"github.com/wolfgarnet/codereview/scope"
 	"github.com/wolfgarnet/codereview/store"
 )
 
 func main() {
 	directory := flag.String("C", ".", "repository to review")
-	fontSize := flag.Float64("fontsize", 14, "code font size, before HiDPI scaling")
+	fontSize := flag.Float64("fontsize", 0, "code font size, before HiDPI scaling (default from the configuration, else 14)")
 	flag.Usage = func() {
 		fmt.Fprintln(os.Stderr, "usage: codereview [-C dir] [-fontsize n] [git diff arguments]")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
 
+	configFiles, err := config.Files(*directory)
+	if err != nil {
+		log.Fatal(err)
+	}
+	settings, _, err := config.Load(configFiles)
+	if err != nil {
+		log.Fatal(err)
+	}
+	if *fontSize > 0 {
+		settings.Display.FontSize = *fontSize
+	}
+
 	files, err := diff.Load(*directory, flag.Args())
 	if err != nil {
 		log.Fatal(err)
 	}
 	reviewed := review.New(files)
+	scopeSettings := settings.Scope()
+	for _, file := range reviewed.Files {
+		scope.Apply(file, scopeSettings)
+	}
 
 	checksPath, err := store.Locate(*directory)
 	if err != nil {
@@ -64,10 +85,14 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	codeFace := &text.GoTextFace{Source: source, Size: *fontSize * scale}
-	listFace := text.Face(&text.GoTextFace{Source: source, Size: (*fontSize - 1) * scale})
+	codeFace := &text.GoTextFace{Source: source, Size: settings.Display.FontSize * scale}
+	listFace := text.Face(&text.GoTextFace{Source: source, Size: (settings.Display.FontSize - 1) * scale})
 
-	app := newApp(reviewed, codeFace, &listFace, scale)
+	viewSettings := codeview.Settings{
+		Folds:    codeview.FoldSettings{Context: settings.Context.Lines, Minimum: settings.Fold.Minimum},
+		TabWidth: settings.Display.TabWidth,
+	}
+	app := newApp(reviewed, codeFace, &listFace, scale, viewSettings)
 
 	title := "codereview"
 	if len(flag.Args()) > 0 {
@@ -92,7 +117,7 @@ type app struct {
 	following bool
 }
 
-func newApp(reviewed *review.Review, codeFace *text.GoTextFace, listFace *text.Face, scale float64) *app {
+func newApp(reviewed *review.Review, codeFace *text.GoTextFace, listFace *text.Face, scale float64, viewSettings codeview.Settings) *app {
 	result := &app{scale: scale}
 
 	root := widget.NewContainer(
@@ -104,7 +129,7 @@ func newApp(reviewed *review.Review, codeFace *text.GoTextFace, listFace *text.F
 		)),
 	)
 
-	result.view = codeview.New(reviewed, codeFace, scale)
+	result.view = codeview.New(reviewed, codeFace, scale, viewSettings)
 	result.list = result.newFileList(reviewed, listFace)
 
 	for _, file := range reviewed.Files {
