@@ -7,8 +7,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/wolfgarnet/codereview/diff"
-	"github.com/wolfgarnet/codereview/review"
+	"github.com/wolfgarnet/goreview/diff"
+	"github.com/wolfgarnet/goreview/review"
 )
 
 // numberLines gives every line of the view's files the line numbers git

@@ -4,9 +4,9 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/wolfgarnet/codereview/diff"
-	"github.com/wolfgarnet/codereview/review"
-	"github.com/wolfgarnet/codereview/syntax"
+	"github.com/wolfgarnet/goreview/diff"
+	"github.com/wolfgarnet/goreview/review"
+	"github.com/wolfgarnet/goreview/syntax"
 )
 
 // RowKind says what a visible row shows.

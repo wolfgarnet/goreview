@@ -1,14 +1,14 @@
-# codereview
+# goreview
 
 Review a git diff file by file: each file shown whole, unchanged code folded
 around the changes, and every change checkable as reviewed. Built on
 [ebitenui](https://github.com/wolfgarnet/ebitenui) (a fork, pinned by commit in `go.mod`).
 
 ```bash
-go build -o codereview ./cmd/codereview
-./codereview -C ../some-repo                 # working tree vs HEAD, staged included
-./codereview -C ../some-repo master...HEAD   # a branch
-./codereview -C ../some-repo HEAD~3          # the last three commits
+go build -o goreview ./cmd/goreview
+./goreview -C ../some-repo                 # working tree vs HEAD, staged included
+./goreview -C ../some-repo master...HEAD   # a branch
+./goreview -C ../some-repo HEAD~3          # the last three commits
 ```
 
 Arguments after the flags go to `git diff` unchanged; none means `HEAD`.
@@ -26,7 +26,7 @@ size before HiDPI scaling, over the configuration's.
 | `[` / `]` | previous / next file |
 | `r` | reload: run the diff again, keeping checks and your place |
 | `c` | write or edit the note on the change (Enter or a click elsewhere saves, Escape cancels, empty removes) |
-| `m` | export every note as Markdown: copied, and written to `.git/codereview/notes.md` |
+| `m` | export every note as Markdown: copied, and written to `.git/goreview/notes.md` |
 | `a` | ask an AI agent about the change in focus (see below) |
 | `<` / `>` | review the previous / next commit of the range (see below) |
 | `/` or `Ctrl+F` | search this file: matches highlight as you type; Enter / Shift+Enter step through them |
@@ -61,7 +61,7 @@ Notes show under their change and can be clicked to edit. Like checks, they
 are saved at once and keyed by the change's content: a note stays on a change
 that moves, and stays behind when the change is reworked.
 
-`./codereview -C ../some-repo -export [range]` prints the notes as Markdown
+`./goreview -C ../some-repo -export [range]` prints the notes as Markdown
 without opening a window — each with its `path:lines`, the change as a diff,
 and the note — ready to paste to whoever wrote the code, or for a tool to read.
 
@@ -69,7 +69,7 @@ Click a change's box to toggle it, a fold to open it, and the scrollbar (one
 tick per change, grey once reviewed) to jump.
 
 Checks are saved as you make them, in the reviewed repository's
-`.git/codereview/checks.json` (shared by its worktrees, never committed). Each
+`.git/goreview/checks.json` (shared by its worktrees, never committed). Each
 change is remembered by its content: the file path, its lines, and up to three
 unchanged lines either side. After a new commit, changes that are still the
 same stay checked even if they moved; changes that differ come back unchecked.
@@ -156,8 +156,8 @@ file win over yours, which win over the defaults. `.yml` works too; having
 both `.yaml` and `.yml` of one is an error. Unknown keys are errors, so a typo
 never silently does nothing.
 
-- `~/.config/codereview/config.yaml` — yours, for every repository.
-- `.codereview.yaml` in the reviewed repository's root — the project's, and
+- `~/.config/goreview/config.yaml` — yours, for every repository.
+- `.goreview.yaml` in the reviewed repository's root — the project's, and
   can be committed.
 
 Every setting, with its default:

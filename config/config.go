@@ -19,7 +19,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/wolfgarnet/codereview/scope"
+	"github.com/wolfgarnet/goreview/scope"
 )
 
 // Config is every setting. Field comments say what each does; the YAML keys
@@ -108,13 +108,13 @@ func (config Config) Scope() scope.Settings {
 func Files(directory string) ([]string, error) {
 	var files []string
 	if userDirectory, err := os.UserConfigDir(); err == nil {
-		files = append(files, filepath.Join(userDirectory, "codereview", "config"))
+		files = append(files, filepath.Join(userDirectory, "goreview", "config"))
 	}
 	output, err := exec.Command("git", "-C", directory, "rev-parse", "--show-toplevel").Output()
 	if err != nil {
 		return nil, fmt.Errorf("finding the repository root: %w", err)
 	}
-	files = append(files, filepath.Join(strings.TrimSpace(string(output)), ".codereview"))
+	files = append(files, filepath.Join(strings.TrimSpace(string(output)), ".goreview"))
 	return files, nil
 }
 

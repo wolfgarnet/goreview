@@ -80,7 +80,7 @@ func TestLocateUsesTheCommonGitDirectory(t *testing.T) {
 
 	resolved, err := filepath.EvalSymlinks(repository)
 	require.NoError(t, err)
-	assert.Equal(t, filepath.Join(resolved, ".git", "codereview", "checks.json"), evalDirectory(t, fromRepository))
+	assert.Equal(t, filepath.Join(resolved, ".git", "goreview", "checks.json"), evalDirectory(t, fromRepository))
 	assert.Equal(t, evalDirectory(t, fromRepository), evalDirectory(t, fromWorktree), "worktrees share one set of checks")
 }
 
@@ -102,7 +102,7 @@ func evalDirectory(t *testing.T, path string) string {
 	gitDirectory := filepath.Dir(filepath.Dir(path))
 	resolved, err := filepath.EvalSymlinks(gitDirectory)
 	require.NoError(t, err)
-	return filepath.Join(resolved, "codereview", "checks.json")
+	return filepath.Join(resolved, "goreview", "checks.json")
 }
 
 func pointer(value string) *string { return &value }

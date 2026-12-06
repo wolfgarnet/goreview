@@ -5,7 +5,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/wolfgarnet/codereview/session"
+	"github.com/wolfgarnet/goreview/session"
 )
 
 func TestPickerKeys(t *testing.T) {

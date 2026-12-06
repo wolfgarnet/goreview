@@ -5,7 +5,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/wolfgarnet/codereview/diff"
+	"github.com/wolfgarnet/goreview/diff"
 )
 
 func TestOffsetAtColumn(t *testing.T) {

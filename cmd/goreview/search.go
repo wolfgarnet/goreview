@@ -9,7 +9,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 
-	"github.com/wolfgarnet/codereview/codeview"
+	"github.com/wolfgarnet/goreview/codeview"
 )
 
 // searchBar is the Find row under the code view. Typing searches as you go;

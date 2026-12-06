@@ -14,10 +14,10 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 
-	"github.com/wolfgarnet/codereview/ask"
-	"github.com/wolfgarnet/codereview/codeview"
-	"github.com/wolfgarnet/codereview/export"
-	"github.com/wolfgarnet/codereview/review"
+	"github.com/wolfgarnet/goreview/ask"
+	"github.com/wolfgarnet/goreview/codeview"
+	"github.com/wolfgarnet/goreview/export"
+	"github.com/wolfgarnet/goreview/review"
 )
 
 // askPanel is the AI conversation about one change: a panel under the code

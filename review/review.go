@@ -7,8 +7,8 @@ import (
 	"encoding/hex"
 	"strings"
 
-	"github.com/wolfgarnet/codereview/diff"
-	"github.com/wolfgarnet/codereview/syntax"
+	"github.com/wolfgarnet/goreview/diff"
+	"github.com/wolfgarnet/goreview/syntax"
 )
 
 // Change is a maximal run of added and removed lines: the unit that is

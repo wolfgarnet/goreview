@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/wolfgarnet/codereview/scope"
+	"github.com/wolfgarnet/goreview/scope"
 )
 
 // write puts each file (name → contents) in a fresh directory and returns
@@ -133,7 +133,7 @@ func TestFilesFindsTheRepositoryRoot(t *testing.T) {
 
 	root, err := filepath.EvalSymlinks(repository)
 	require.NoError(t, err)
-	assert.Equal(t, filepath.Join(root, ".codereview"), files[len(files)-1])
+	assert.Equal(t, filepath.Join(root, ".goreview"), files[len(files)-1])
 }
 
 func TestLoadAI(t *testing.T) {

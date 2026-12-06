@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/wolfgarnet/codereview/diff"
-	"github.com/wolfgarnet/codereview/export"
-	"github.com/wolfgarnet/codereview/review"
+	"github.com/wolfgarnet/goreview/diff"
+	"github.com/wolfgarnet/goreview/export"
+	"github.com/wolfgarnet/goreview/review"
 )
 
 // maxCodeLines caps the code around a change sent with a question; the

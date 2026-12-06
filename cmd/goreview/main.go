@@ -1,22 +1,22 @@
-// Command codereview shows a git diff file by file, whole, with each change
+// Command goreview shows a git diff file by file, whole, with each change
 // checkable as reviewed.
 //
-//	codereview [-C dir] [git diff arguments]
+//	goreview [-C dir] [git diff arguments]
 //
 // The arguments go to git diff unchanged: none compares the working tree to
 // HEAD (staged work included), "master...HEAD" shows a branch, "HEAD~3" the
 // last three commits. Press r to run the diff again.
 //
-// Checks are saved as they are made, in the repository's .git/codereview/,
+// Checks are saved as they are made, in the repository's .git/goreview/,
 // keyed by each change's content: a change that is the same in a later
 // revision stays checked, and one that differs comes back unchecked.
 //
 // c writes a note on a change and m exports every note as Markdown to the
-// repository's .git/codereview/notes.md; -export prints them instead of
+// repository's .git/goreview/notes.md; -export prints them instead of
 // opening a window.
 //
-// Settings come from ~/.config/codereview/config.yaml and the repository's
-// .codereview.yaml, the repository's winning; see the README.
+// Settings come from ~/.config/goreview/config.yaml and the repository's
+// .goreview.yaml, the repository's winning; see the README.
 package main
 
 import (
@@ -39,14 +39,14 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 	"golang.org/x/image/font/gofont/gomono"
 
-	"github.com/wolfgarnet/codereview/ask"
-	"github.com/wolfgarnet/codereview/clip"
-	"github.com/wolfgarnet/codereview/codeview"
-	"github.com/wolfgarnet/codereview/config"
-	"github.com/wolfgarnet/codereview/export"
-	"github.com/wolfgarnet/codereview/review"
-	"github.com/wolfgarnet/codereview/session"
-	"github.com/wolfgarnet/codereview/store"
+	"github.com/wolfgarnet/goreview/ask"
+	"github.com/wolfgarnet/goreview/clip"
+	"github.com/wolfgarnet/goreview/codeview"
+	"github.com/wolfgarnet/goreview/config"
+	"github.com/wolfgarnet/goreview/export"
+	"github.com/wolfgarnet/goreview/review"
+	"github.com/wolfgarnet/goreview/session"
+	"github.com/wolfgarnet/goreview/store"
 )
 
 func main() {
@@ -54,7 +54,7 @@ func main() {
 	fontSize := flag.Float64("fontsize", 0, "code font size, before HiDPI scaling (default from the configuration, else 14)")
 	exportOnly := flag.Bool("export", false, "print the notes as Markdown and exit, without opening a window")
 	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: codereview [-C dir] [-fontsize n] [-export] [git diff arguments]")
+		fmt.Fprintln(os.Stderr, "usage: goreview [-C dir] [-fontsize n] [-export] [git diff arguments]")
 		flag.PrintDefaults()
 	}
 	flag.Parse()

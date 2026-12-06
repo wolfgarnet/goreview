@@ -11,9 +11,9 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 
-	"github.com/wolfgarnet/codereview/codeview"
-	"github.com/wolfgarnet/codereview/export"
-	"github.com/wolfgarnet/codereview/review"
+	"github.com/wolfgarnet/goreview/codeview"
+	"github.com/wolfgarnet/goreview/export"
+	"github.com/wolfgarnet/goreview/review"
 )
 
 // noteEditor is the row under the code view where a note is written. It is

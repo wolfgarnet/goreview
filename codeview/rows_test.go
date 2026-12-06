@@ -8,9 +8,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/wolfgarnet/codereview/diff"
-	"github.com/wolfgarnet/codereview/review"
-	"github.com/wolfgarnet/codereview/syntax"
+	"github.com/wolfgarnet/goreview/diff"
+	"github.com/wolfgarnet/goreview/review"
+	"github.com/wolfgarnet/goreview/syntax"
 )
 
 // fileFrom builds a review file from a pattern: one character per line,

@@ -8,7 +8,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 
-	"github.com/wolfgarnet/codereview/session"
+	"github.com/wolfgarnet/goreview/session"
 )
 
 // maxPickerRows is how many picker entries show before it scrolls.
@@ -218,5 +218,5 @@ func (app *app) applyChoice() {
 		app.title, short = entry.title, entry.short
 	}
 	app.view.SetScope(short)
-	ebiten.SetWindowTitle("codereview " + strings.TrimSpace(app.title))
+	ebiten.SetWindowTitle("goreview " + strings.TrimSpace(app.title))
 }

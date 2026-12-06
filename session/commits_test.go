@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/wolfgarnet/codereview/scope"
+	"github.com/wolfgarnet/goreview/scope"
 )
 
 // branchRepository makes a repository whose master has a root commit and

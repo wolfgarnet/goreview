@@ -3,7 +3,7 @@ package codeview
 import (
 	"image/color"
 
-	"github.com/wolfgarnet/codereview/syntax"
+	"github.com/wolfgarnet/goreview/syntax"
 )
 
 // Theme is the view's colours.

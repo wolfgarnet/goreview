@@ -4,7 +4,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/wolfgarnet/codereview/diff"
+	"github.com/wolfgarnet/goreview/diff"
 )
 
 // Position is a caret place in the view: before display column Column of row

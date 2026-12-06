@@ -34,7 +34,7 @@ git repository.
 - `syntax/` — Go token colouring.
 - `review/` — the review model: files, changes, checks.
 - `codeview/` — the CodeView widget, row folding, theme.
-- `cmd/codereview/` — the app: window, file list, wiring.
+- `cmd/goreview/` — the app: window, file list, wiring.
 - `store/` — the check store (phase 1).
 - `scope/`, `config/` — context finders and the configuration (phase 2).
 - `session/` — loading and reloading (phase 3).
@@ -71,7 +71,7 @@ git repository.
 - [x] **Phase 9 — Ask AI**: ask a question about the change in focus; an
   agent CLI (configured, else the first of claude / codex / gemini found on
   PATH) answers read-only, streamed into a panel, savable as the note.
-- [ ] **Phase 10 — GitHub pull requests**: `codereview pr <number>` fetches a
+- [ ] **Phase 10 — GitHub pull requests**: `goreview pr <number>` fetches a
   pull request's diff through `gh`.
 
 ## Design notes
@@ -118,7 +118,7 @@ git repository.
   `review.Review.UseChecks` loads every change's check; `SetChecked` records
   it. The view sets the check even when recording fails, and shows "Not
   saved: …" in the footer until a later check saves cleanly.
-- Location (decided v2): `codereview/checks.json` in git's *common*
+- Location (decided v2): `goreview/checks.json` in git's *common*
   directory (`git rev-parse --git-common-dir`), so all worktrees of a clone
   share one set. Never committed; gone with the clone.
 - Format: `{"version": 1, "reviewed": {"<id>": "<RFC 3339 time>"}}`. The time
@@ -172,8 +172,8 @@ git repository.
   heading-section finder is an obvious next kind (open question below).
 
 ### Configuration file (phase 2)
-- `config.Files`: `<user config dir>/codereview/config` then
-  `<repository root>/.codereview`, each looked for as `.yaml` and `.yml`;
+- `config.Files`: `<user config dir>/goreview/config` then
+  `<repository root>/.goreview`, each looked for as `.yaml` and `.yml`;
   both present is an error. `config.Load` decodes each over the defaults with
   `yaml.v3` in strict mode (`KnownFields`), so later files override only the
   keys they set; `fileTypes` merges by pattern. Unknown keys, wrong types,
@@ -516,3 +516,6 @@ git repository.
 - v12 (2026-12-06) — phase 9: Ask AI with claude/codex/gemini profiles and
   custom commands, streamed answers, follow-ups by session or transcript,
   save as note; process-group kill found by the stop test.
+- v13 (2026-12-06) — renamed codereview → goreview (module, command,
+  `.git/goreview/` store, `~/.config/goreview/` and `.goreview.yaml`
+  config). No migration code: the one existing store was moved by hand.

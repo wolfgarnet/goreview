@@ -19,10 +19,10 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 	"github.com/hajimehoshi/ebiten/v2/vector"
 
-	"github.com/wolfgarnet/codereview/diff"
-	"github.com/wolfgarnet/codereview/export"
-	"github.com/wolfgarnet/codereview/review"
-	"github.com/wolfgarnet/codereview/syntax"
+	"github.com/wolfgarnet/goreview/diff"
+	"github.com/wolfgarnet/goreview/export"
+	"github.com/wolfgarnet/goreview/review"
+	"github.com/wolfgarnet/goreview/syntax"
 )
 
 // CodeView shows the files of a review one at a time.

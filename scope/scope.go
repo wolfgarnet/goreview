@@ -12,8 +12,8 @@ import (
 	"path"
 	"strings"
 
-	"github.com/wolfgarnet/codereview/diff"
-	"github.com/wolfgarnet/codereview/review"
+	"github.com/wolfgarnet/goreview/diff"
+	"github.com/wolfgarnet/goreview/review"
 )
 
 // Kind names a way of finding code units.

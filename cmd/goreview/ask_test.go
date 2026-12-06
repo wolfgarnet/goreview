@@ -13,11 +13,11 @@ import (
 	"github.com/stretchr/testify/require"
 	"golang.org/x/image/font/gofont/gomono"
 
-	"github.com/wolfgarnet/codereview/ask"
-	"github.com/wolfgarnet/codereview/codeview"
-	"github.com/wolfgarnet/codereview/diff"
-	"github.com/wolfgarnet/codereview/review"
-	"github.com/wolfgarnet/codereview/session"
+	"github.com/wolfgarnet/goreview/ask"
+	"github.com/wolfgarnet/goreview/codeview"
+	"github.com/wolfgarnet/goreview/diff"
+	"github.com/wolfgarnet/goreview/review"
+	"github.com/wolfgarnet/goreview/session"
 )
 
 // memoryNotes keeps notes in memory for the review.

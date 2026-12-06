@@ -13,10 +13,10 @@ import (
 	"github.com/ebitenui/ebitenui/widget"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 
-	"github.com/wolfgarnet/codereview/codeview"
-	"github.com/wolfgarnet/codereview/diff"
-	"github.com/wolfgarnet/codereview/navigate"
-	"github.com/wolfgarnet/codereview/review"
+	"github.com/wolfgarnet/goreview/codeview"
+	"github.com/wolfgarnet/goreview/diff"
+	"github.com/wolfgarnet/goreview/navigate"
+	"github.com/wolfgarnet/goreview/review"
 )
 
 // maxReferences caps the references list; more are counted, not listed.
