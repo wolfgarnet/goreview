@@ -421,6 +421,39 @@ func (view *CodeView) layout() layout {
 	return result
 }
 
+// codeAt says which pane's code a screen x is over: right for the new
+// file's pane when split, ok false over the gutters. Unified has one pane,
+// the left.
+func (geometry layout) codeAt(x int) (right bool, ok bool) {
+	position := float64(x)
+	switch {
+	case geometry.split && position >= geometry.rightCodeX:
+		return true, true
+	case position >= geometry.codeX && position < geometry.codeEnd:
+		return false, true
+	}
+	return false, false
+}
+
+// paneCodeX is where the code of a pane starts.
+func (geometry layout) paneCodeX(right bool) float64 {
+	if right {
+		return geometry.rightCodeX
+	}
+	return geometry.codeX
+}
+
+// markPane is the pane a mark made in a pane shows in: either, unified.
+func (view *CodeView) markPane(right bool) pane {
+	switch {
+	case !view.splitRows:
+		return bothPanes
+	case right:
+		return rightPane
+	}
+	return leftPane
+}
+
 // wantSplit reports whether the file on show should be split: the reviewer
 // chose split, the file has two sides (not added, deleted, or a source file
 // outside the diff), and the panes are wide enough.
@@ -873,12 +906,12 @@ func controlPressed() bool {
 	return ebiten.IsKeyPressed(ebiten.KeyControl) || ebiten.IsKeyPressed(ebiten.KeyMeta)
 }
 
-// positionAt is the caret position under a screen point, clamped to the
-// rows and to column 0, for selecting by dragging.
-func (view *CodeView) positionAt(point image.Point, geometry layout) Position {
+// positionAt is the caret position under a screen point in the code of a
+// pane, clamped to the rows and to column 0, for selecting by dragging.
+func (view *CodeView) positionAt(point image.Point, geometry layout, right bool) Position {
 	row := int(view.scroll + float64(point.Y-geometry.body.Min.Y)/view.lineHeight)
 	row = max(0, min(row, len(view.rows)-1))
-	column := view.scrollColumn + int(math.Round((float64(point.X)-geometry.codeX)/view.characterWidth))
+	column := view.scrollColumn + int(math.Round((float64(point.X)-geometry.paneCodeX(right))/view.characterWidth))
 	return Position{Row: row, Column: max(0, column)}
 }
 
@@ -945,12 +978,16 @@ func (view *CodeView) handleMouse() {
 		view.scrollColumn -= int(math.Round(wheelX * 4))
 	}
 
+	// right says which pane the cursor is over, onCode whether it is over
+	// code at all.
+	right, onCode := geometry.codeAt(cursor.X)
+	onCode = onCode && cursor.In(geometry.body)
+
 	// With Ctrl held, the identifier under the mouse is marked when a click
 	// would navigate, and the cursor becomes a hand.
-	// Not yet in the split layout, whose rows show two lines.
-	if controlPressed() && !view.selecting && !geometry.split && cursor.In(geometry.body) && float64(cursor.X) >= geometry.codeX {
-		column := view.scrollColumn + int(math.Floor((float64(cursor.X)-geometry.codeX)/view.characterWidth))
-		view.hoverAt(view.rowAt(cursor.Y), column, ebiten.IsKeyPressed(ebiten.KeyShift))
+	if controlPressed() && !view.selecting && onCode {
+		column := view.scrollColumn + int(math.Floor((float64(cursor.X)-geometry.paneCodeX(right))/view.characterWidth))
+		view.hoverAt(view.rowAt(cursor.Y), column, right, ebiten.IsKeyPressed(ebiten.KeyShift))
 	} else if view.hover.active || view.hover.queryValid {
 		view.clearHover()
 	}
@@ -974,10 +1011,10 @@ func (view *CodeView) handleMouse() {
 		view.selection = Selection{}
 		view.jump.active = false
 		switch {
-		case controlPressed() && !geometry.split && cursor.In(geometry.body) && float64(cursor.X) >= geometry.codeX:
+		case controlPressed() && onCode:
 			// Ctrl+click navigates; it neither selects nor clicks the row.
-			column := view.scrollColumn + int(math.Floor((float64(cursor.X)-geometry.codeX)/view.characterWidth))
-			request, ok := view.requestAt(view.rowAt(cursor.Y), column, ebiten.IsKeyPressed(ebiten.KeyShift))
+			column := view.scrollColumn + int(math.Floor((float64(cursor.X)-geometry.paneCodeX(right))/view.characterWidth))
+			request, ok := view.requestAt(view.rowAt(cursor.Y), column, right, ebiten.IsKeyPressed(ebiten.KeyShift))
 			if view.hover.active {
 				// Mark what was clicked: for references it says what the
 				// list is of, and going back from any of them marks it again.
@@ -990,9 +1027,10 @@ func (view *CodeView) handleMouse() {
 			view.dragging = true
 		case cursor.In(geometry.body):
 			view.click(cursor, geometry)
-			if !geometry.split && float64(cursor.X) >= geometry.codeX && len(view.rows) > 0 {
-				position := view.positionAt(cursor, geometry)
-				view.selection = Selection{Anchor: position, Head: position}
+			if onCode && len(view.rows) > 0 {
+				// A selection keeps to the pane it started in.
+				position := view.positionAt(cursor, geometry, right)
+				view.selection = Selection{Anchor: position, Head: position, Right: right}
 				view.selecting = true
 			}
 		}
@@ -1001,7 +1039,7 @@ func (view *CodeView) handleMouse() {
 		if !ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft) {
 			view.selecting = false
 		} else {
-			view.selection.Head = view.positionAt(cursor, geometry)
+			view.selection.Head = view.positionAt(cursor, geometry, view.selection.Right)
 			// Dragging past the top or bottom scrolls, faster the further out.
 			if cursor.Y < geometry.body.Min.Y {
 				view.scrollTarget -= math.Min(3, float64(geometry.body.Min.Y-cursor.Y)/view.lineHeight+0.3)
@@ -1180,7 +1218,7 @@ func (view *CodeView) drawUnifiedRow(screen *ebiten.Image, body *ebiten.Image, g
 		view.drawText(body, strconv.Itoa(line.New), geometry.newNumberX, top, view.theme.LineNumber, text.AlignEnd)
 	}
 	view.drawMarker(body, line.Kind, geometry.markerX, top)
-	view.drawCode(screen, geometry, geometry.codeX, float64(geometry.body.Max.X), index, row.Line, top, checked)
+	view.drawCode(screen, geometry, false, float64(geometry.body.Max.X), index, row.Line, top, checked)
 }
 
 // drawSplitRow draws the old line in the left pane and the new line in the
@@ -1212,20 +1250,22 @@ func (view *CodeView) drawSplitRow(screen *ebiten.Image, body *ebiten.Image, geo
 		line := view.file.Diff.Lines[row.Line]
 		view.drawText(body, strconv.Itoa(line.Old), geometry.oldNumberX, top, theme.LineNumber, text.AlignEnd)
 		view.drawMarker(body, line.Kind, geometry.markerX, top)
-		view.drawCode(screen, geometry, geometry.codeX, geometry.dividerX, index, row.Line, top, checked)
+		view.drawCode(screen, geometry, false, geometry.dividerX, index, row.Line, top, checked)
 	}
 	if row.Right >= 0 {
 		line := view.file.Diff.Lines[row.Right]
 		view.drawText(body, strconv.Itoa(line.New), geometry.newNumberX, top, theme.LineNumber, text.AlignEnd)
 		view.drawMarker(body, line.Kind, geometry.rightMarkerX, top)
-		view.drawCode(screen, geometry, geometry.rightCodeX, paneRight, index, row.Right, top, checked)
+		view.drawCode(screen, geometry, true, paneRight, index, row.Right, top, checked)
 	}
 }
 
-// drawCode draws a line's code between codeX and endX, clipped there, with
-// its marks: the jump, the hover, search matches and the selection.
-func (view *CodeView) drawCode(screen *ebiten.Image, geometry layout, codeX float64, endX float64, index int, lineIndex int, top float64, checked bool) {
+// drawCode draws a line's code in a pane, from its code's start to endX,
+// clipped there, with its marks: the jump, the hover, search matches and the
+// selection, each only in the pane it belongs to.
+func (view *CodeView) drawCode(screen *ebiten.Image, geometry layout, right bool, endX float64, index int, lineIndex int, top float64, checked bool) {
 	theme := view.theme
+	codeX := geometry.paneCodeX(right)
 	clip := image.Rect(int(codeX), geometry.body.Min.Y, int(endX), geometry.body.Max.Y)
 	code := screen.SubImage(clip).(*ebiten.Image)
 	line := view.file.Diff.Lines[lineIndex]
@@ -1237,10 +1277,10 @@ func (view *CodeView) drawCode(screen *ebiten.Image, geometry layout, codeX floa
 		return x
 	}
 
-	if view.jump.active && view.jump.line == lineIndex {
+	if view.jump.shows(lineIndex, right) {
 		mark(view.jump.start, view.jump.end, theme.Jump)
 	}
-	if view.hover.active && view.hover.line == lineIndex {
+	if view.hover.shows(lineIndex, right) {
 		x := mark(view.hover.start, view.hover.end, theme.Hover)
 		first := ColumnAtOffset(line.Text, view.hover.start, view.tabWidth)
 		last := ColumnAtOffset(line.Text, view.hover.end, view.tabWidth)
@@ -1255,7 +1295,7 @@ func (view *CodeView) drawCode(screen *ebiten.Image, geometry layout, codeX floa
 		}
 		mark(match.Start, match.End, colour)
 	}
-	if !geometry.split {
+	if view.selection.Right == right {
 		if first, last, ok := view.selection.ColumnsOnRow(index, view.widths[lineIndex]); ok {
 			x := codeX + float64(first-view.scrollColumn)*view.characterWidth
 			fillFloat(code, x, top, float64(last-first)*view.characterWidth, view.lineHeight, theme.Selection)

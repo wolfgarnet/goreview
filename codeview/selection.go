@@ -20,10 +20,12 @@ func (position Position) before(other Position) bool {
 }
 
 // Selection is the text between an anchor, where the drag began, and a head,
-// where it is now; either may come first.
+// where it is now; either may come first. When split, a selection keeps to
+// one pane: Right for the new file's, else the old file's.
 type Selection struct {
 	Anchor Position
 	Head   Position
+	Right  bool
 }
 
 // Ordered returns the selection's start and end.
@@ -60,8 +62,9 @@ func (selection Selection) ColumnsOnRow(row int, width int) (int, int, bool) {
 
 // SelectedText is the text of the selection as shown: the code of each line
 // row it touches, cut at the start and end columns, joined by newlines. Fold
-// and note rows add nothing, so what is copied is what was seen. Tabs come
-// out as tabs, not the spaces they are drawn as.
+// and note rows add nothing, nor do empty cells of split rows, so what is
+// copied is what was seen. Tabs come out as tabs, not the spaces they are
+// drawn as.
 func SelectedText(rows []Row, lines []diff.Line, selection Selection, tabWidth int) string {
 	if selection.Empty() {
 		return ""
@@ -72,7 +75,14 @@ func SelectedText(rows []Row, lines []diff.Line, selection Selection, tabWidth i
 		if rows[index].Kind != RowLine {
 			continue
 		}
-		text := lines[rows[index].Line].Text
+		lineIndex := rows[index].Line
+		if selection.Right {
+			lineIndex = rows[index].Right
+		}
+		if lineIndex < 0 {
+			continue
+		}
+		text := lines[lineIndex].Text
 		from, to := 0, len(text)
 		if index == start.Row {
 			from = OffsetAtColumn(text, start.Column, tabWidth)

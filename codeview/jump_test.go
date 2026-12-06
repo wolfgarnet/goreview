@@ -35,16 +35,16 @@ func TestRequestAt(t *testing.T) {
 	numberLines(view)
 	view.file.Diff.Lines[1].Text = "\tcall(x)"
 
-	request, ok := view.requestAt(view.rowOfLine(1), 5, true)
+	request, ok := view.requestAt(view.rowOfLine(1), 5, false, true)
 	require.True(t, ok)
 	assert.Equal(t, Request{Path: "x.txt", Line: 1, Column: 2, References: true}, request,
 		"the new line number, and the display column made a byte offset past the tab")
 
-	_, ok = view.requestAt(view.rowOfLine(0), 0, false)
+	_, ok = view.requestAt(view.rowOfLine(0), 0, false, false)
 	assert.False(t, ok, "a removed line is in no file on disk")
 	assert.NotEmpty(t, view.notice, "and the view says so")
 
-	_, ok = view.requestAt(-1, 0, false)
+	_, ok = view.requestAt(-1, 0, false, false)
 	assert.False(t, ok)
 }
 
@@ -120,22 +120,22 @@ func TestHoverAsksOncePerPlace(t *testing.T) {
 	}
 	row := view.rowOfLine(0)
 
-	view.hoverAt(row, 1, false)
+	view.hoverAt(row, 1, false, false)
 	assert.True(t, view.Hovering())
 	assert.Equal(t, jumpMark{line: 0, start: 0, end: 3, active: true}, view.hover.jumpMark)
-	view.hoverAt(row, 2, false)
+	view.hoverAt(row, 2, false, false)
 	assert.Equal(t, 1, asked, "moving within the marked name asks nothing")
 
-	view.hoverAt(row, 5, false)
+	view.hoverAt(row, 5, false, false)
 	assert.False(t, view.Hovering(), "bar has no definition")
-	view.hoverAt(row, 5, false)
+	view.hoverAt(row, 5, false, false)
 	assert.Equal(t, 2, asked, "the same place is not asked twice")
 
-	view.hoverAt(row, 5, true)
+	view.hoverAt(row, 5, false, true)
 	assert.True(t, view.Hovering(), "with Shift, references make bar clickable")
 	assert.Equal(t, 3, asked)
 
-	view.hoverAt(view.rowOfLine(1), 0, false)
+	view.hoverAt(view.rowOfLine(1), 0, false, false)
 	assert.False(t, view.Hovering(), "a removed line marks nothing")
 	assert.Equal(t, 3, asked, "and asks nothing")
 	assert.Empty(t, view.notice, "hovering never shows the removed-line message")

@@ -49,14 +49,14 @@ func TestSelectedText(t *testing.T) {
 		want      string
 	}{
 		{name: "empty", selection: Selection{}, want: ""},
-		{name: "within a line", selection: Selection{Position{0, 5}, Position{0, 6}}, want: "a"},
+		{name: "within a line", selection: Selection{Anchor: Position{0, 5}, Head: Position{0, 6}}, want: "a"},
 		{
 			name:      "across lines, tabs kept, note rows skipped",
-			selection: Selection{Position{0, 9}, Position{3, 8}},
+			selection: Selection{Anchor: Position{0, 9}, Head: Position{3, 8}},
 			want:      "{\n\treturn 1\n\tretu",
 		},
-		{name: "dragged backwards", selection: Selection{Position{1, 11}, Position{1, 4}}, want: "return "},
-		{name: "fold rows add nothing", selection: Selection{Position{3, 0}, Position{4, 3}}, want: "\treturn 2"},
+		{name: "dragged backwards", selection: Selection{Anchor: Position{1, 11}, Head: Position{1, 4}}, want: "return "},
+		{name: "fold rows add nothing", selection: Selection{Anchor: Position{3, 0}, Head: Position{4, 3}}, want: "\treturn 2"},
 	}
 	for _, testCase := range testCases {
 		t.Run(testCase.name, func(t *testing.T) {

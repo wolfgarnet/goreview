@@ -31,32 +31,71 @@ type Place struct {
 }
 
 // jumpMark is the identifier navigation landed on, highlighted until the
-// next click or file: bytes [start, end) of line.
+// next click or file: bytes [start, end) of line, in pane. An unchanged
+// line shows in both panes when split, so pane says which one to mark.
 type jumpMark struct {
 	line   int
 	start  int
 	end    int
 	active bool
+	pane   pane
 }
 
-// requestAt is the navigation request for a screen point in the code: the
-// identifier's place in the file as it is now. ok is false off the code,
-// and on a removed line, which is in no file on disk — the view says so.
-func (view *CodeView) requestAt(row int, column int, references bool) (Request, bool) {
-	request, ok := view.quietRequestAt(row, column, references)
-	if !ok && row >= 0 && row < len(view.rows) && view.rows[row].Kind == RowLine &&
-		view.file.Diff.Lines[view.rows[row].Line].Kind == diff.Removed {
+// pane is where a mark shows when the view is split.
+type pane int
+
+const (
+	bothPanes pane = iota
+	leftPane
+	rightPane
+)
+
+// shows reports whether the mark is on line in the left or right pane.
+// Unified, both panes mean the one there is.
+func (mark jumpMark) shows(line int, right bool) bool {
+	if !mark.active || mark.line != line {
+		return false
+	}
+	switch mark.pane {
+	case leftPane:
+		return !right
+	case rightPane:
+		return right
+	}
+	return true
+}
+
+// requestAt is the navigation request for a screen point in the code of a
+// pane (right for the new file's, when split): the identifier's place in the
+// file as it is now. ok is false off the code, and on a removed line, which
+// is in no file on disk — the view says so.
+func (view *CodeView) requestAt(row int, column int, right bool, references bool) (Request, bool) {
+	request, ok := view.quietRequestAt(row, column, right, references)
+	if lineIndex := view.lineAt(row, right); !ok && lineIndex >= 0 && view.file.Diff.Lines[lineIndex].Kind == diff.Removed {
 		view.Notify("Removed lines are in no file now, so they cannot be navigated from")
 	}
 	return request, ok
 }
 
-// quietRequestAt is requestAt without the message, for hovering.
-func (view *CodeView) quietRequestAt(row int, column int, references bool) (Request, bool) {
+// lineAt is the line a row shows in a pane, or -1 for none: off the rows, a
+// fold or note row, or an empty cell.
+func (view *CodeView) lineAt(row int, right bool) int {
 	if row < 0 || row >= len(view.rows) || view.rows[row].Kind != RowLine {
+		return -1
+	}
+	if right && view.splitRows {
+		return view.rows[row].Right
+	}
+	return view.rows[row].Line
+}
+
+// quietRequestAt is requestAt without the message, for hovering.
+func (view *CodeView) quietRequestAt(row int, column int, right bool, references bool) (Request, bool) {
+	lineIndex := view.lineAt(row, right)
+	if lineIndex < 0 {
 		return Request{}, false
 	}
-	line := view.file.Diff.Lines[view.rows[row].Line]
+	line := view.file.Diff.Lines[lineIndex]
 	if line.Kind == diff.Removed {
 		return Request{}, false
 	}
@@ -81,24 +120,26 @@ type hoverMark struct {
 // click there would navigate, asking the host through OnHover only when
 // the place is new: moving within the marked identifier, or along a stretch
 // that names nothing, asks nothing.
-func (view *CodeView) hoverAt(row int, column int, references bool) {
-	request, ok := view.quietRequestAt(row, column, references)
+func (view *CodeView) hoverAt(row int, column int, right bool, references bool) {
+	request, ok := view.quietRequestAt(row, column, right, references)
 	if !ok || view.OnHover == nil {
 		view.clearHover()
 		return
 	}
-	lineIndex := view.rows[row].Line
+	lineIndex := view.lineAt(row, right)
+	markPane := view.markPane(right)
 	hover := &view.hover
-	if hover.active && hover.line == lineIndex && hover.query.References == references &&
+	if hover.active && hover.line == lineIndex && hover.pane == markPane && hover.query.References == references &&
 		request.Column >= hover.start && request.Column < hover.end {
 		return
 	}
 	if hover.queryValid && hover.query == request {
+		hover.pane = markPane // the same place, seen from the other pane
 		return
 	}
 	hover.query, hover.queryValid = request, true
 	start, length, clickable := view.OnHover(request)
-	hover.jumpMark = jumpMark{line: lineIndex, start: start, end: start + length, active: clickable}
+	hover.jumpMark = jumpMark{line: lineIndex, start: start, end: start + length, active: clickable, pane: markPane}
 }
 
 func (view *CodeView) clearHover() { view.hover = hoverMark{} }
@@ -206,7 +247,8 @@ func (view *CodeView) revealNewLine(line int, column int, length int) {
 	if index < 0 {
 		return
 	}
-	view.jump = jumpMark{line: index, start: column, end: column + length, active: true}
+	// Navigation lands in the file as it is now: the right pane, when split.
+	view.jump = jumpMark{line: index, start: column, end: column + length, active: true, pane: view.markPane(true)}
 	view.revealAt(index, column)
 	view.scroll = view.scrollTarget
 }

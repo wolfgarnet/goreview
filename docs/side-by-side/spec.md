@@ -18,8 +18,7 @@ two layouts, and the configuration sets the default.
   draw two panes with their own line numbers, `s` to switch layouts, and a
   `display.layout` setting (`unified` or `split`). Folds, checkboxes, focus,
   notes, `n` / `u` / `x` and search highlights all work in the split layout.
-  Until phase 2, dragging and Ctrl-click do nothing in the split layout.
-- [ ] **Phase 2 — Mouse in the split layout**: selection and copy within
+- [x] **Phase 2 — Mouse in the split layout**: selection and copy within
   one side, Ctrl-click navigation and hover on either side, and clicks that
   map to the right line.
 - [ ] **Phase 3 — Word highlights**: within each paired
@@ -58,12 +57,23 @@ two layouts, and the configuration sets the default.
   line where it was. Each pane clips its own code. An empty cell is shaded
   with the fold colour, and a thin line marks the divider.
 - **Selection.** A selection belongs to one side, the side where the drag
-  started. Copy takes that side's text.
+  started (`Selection.Right`). Columns count from that pane's code even when
+  the mouse crosses the divider. Copy takes that side's text and skips its
+  empty cells. A drag that starts in a gutter selects nothing.
+- **Panes under the mouse.** `layout.codeAt` says which pane's code a
+  screen x is over, if any. `lineAt` gives the line a row shows in a pane.
+  Ctrl-click and hover work from either pane. From the left, a removed
+  line gives the "removed lines" notice, and an unchanged line navigates
+  by its new line number.
+- **Marks know their pane.** An unchanged line shows on both sides, so the
+  hover and jump marks carry a pane (`jumpMark.pane`): the hover shows in the
+  pane it was made in, and navigation lands in the right pane. Unified, the
+  pane is ignored. Search matches still show on both sides.
 
 ## Open questions
 - Should the minimum pane width be a setting, or stay fixed? Fixed for now.
-- An unchanged line shows on both sides, so a search match or jump mark on
-  it shows twice. Fine so far.
+- An unchanged line shows on both sides, so a search match on it shows
+  twice. Fine so far.
 
 ## Revision history
 - v1 (2026-12-06): draft. Three phases proposed; four open questions.
@@ -73,3 +83,5 @@ two layouts, and the configuration sets the default.
 - v3 (2026-12-06): phase 1: split rows, two panes, `s`, `display.layout`,
   fallback to unified below 60 columns per pane (planned 80); the mouse
   waits for phase 2.
+- v4 (2026-12-06): phase 2: selection keeps to one pane, Ctrl-click and
+  hover from either pane, marks carry their pane.
