@@ -145,16 +145,16 @@ func TestGoUnits(t *testing.T) {
 }
 
 func TestJSONUnits(t *testing.T) {
-	waves := []string{
+	orders := []string{
 		" {",                      // 0
-		"  \"name\": \"level\",",  // 1
-		"  \"waves\": [",          // 2
+		"  \"name\": \"shop\",",   // 1
+		"  \"orders\": [",         // 2
 		"   {",                    // 3
-		"    \"creep\": \"a\",",   // 4
+		"    \"item\": \"a\",",    // 4
 		"    \"count\": 1",        // 5
 		"   },",                   // 6
 		"   {",                    // 7
-		"    \"creep\": \"b\",",   // 8
+		"    \"item\": \"b\",",    // 8
 		"    \"count\": 2",        // 9
 		"   }",                    // 10
 		"  ],",                    // 11
@@ -162,9 +162,9 @@ func TestJSONUnits(t *testing.T) {
 		" }",                      // 13
 	}
 	replace := func(index int, lines ...string) []string {
-		result := append([]string{}, waves[:index]...)
+		result := append([]string{}, orders[:index]...)
 		result = append(result, lines...)
-		return append(result, waves[index+1:]...)
+		return append(result, orders[index+1:]...)
 	}
 
 	testCases := []struct {
@@ -177,31 +177,31 @@ func TestJSONUnits(t *testing.T) {
 			name:     "widens while the wider container fits",
 			lines:    replace(9, "-    \"count\": 2", "+    \"count\": 3"),
 			settings: tight,
-			want:     strings.Join([]string{"{", `"name": "level",`, `"waves": [`, "{", `"creep": "a",`, `"count": 1`, "},", "{", `"creep": "b",`, `"count": 2`, `"count": 3`, "}", "],", `"note": "{ not ["`, "}"}, "|"),
+			want:     strings.Join([]string{"{", `"name": "shop",`, `"orders": [`, "{", `"item": "a",`, `"count": 1`, "},", "{", `"item": "b",`, `"count": 2`, `"count": 3`, "}", "],", `"note": "{ not ["`, "}"}, "|"),
 		},
 		{
-			name:     "stops at the cap: one wave object",
+			name:     "stops at the cap: one order object",
 			lines:    replace(9, "-    \"count\": 2", "+    \"count\": 3"),
 			settings: with(func(settings *Settings) { settings.JSONMaxLines = 4 }),
-			want:     `{|"creep": "b",|"count": 2|"count": 3|}`,
+			want:     `{|"item": "b",|"count": 2|"count": 3|}`,
 		},
 		{
-			name:     "stops at the cap: the wave list",
+			name:     "stops at the cap: the order list",
 			lines:    replace(9, "-    \"count\": 2", "+    \"count\": 3"),
 			settings: with(func(settings *Settings) { settings.JSONMaxLines = 10 }),
-			want:     strings.Join([]string{`"waves": [`, "{", `"creep": "a",`, `"count": 1`, "},", "{", `"creep": "b",`, `"count": 2`, `"count": 3`, "}", "],"}, "|"),
+			want:     strings.Join([]string{`"orders": [`, "{", `"item": "a",`, `"count": 1`, "},", "{", `"item": "b",`, `"count": 2`, `"count": 3`, "}", "],"}, "|"),
 		},
 		{
 			name:     "innermost over the cap keeps its opening line and fixed lines",
 			lines:    replace(9, "-    \"count\": 2", "+    \"count\": 3"),
 			settings: with(func(settings *Settings) { settings.JSONMaxLines = 3 }),
-			want:     `{|"creep": "b",|"count": 2|"count": 3|}`,
+			want:     `{|"item": "b",|"count": 2|"count": 3|}`,
 		},
 	}
 
 	for _, testCase := range testCases {
 		t.Run(testCase.name, func(t *testing.T) {
-			assert.Equal(t, testCase.want, visible(t, fileOf("level.pxlvl", testCase.lines...), testCase.settings))
+			assert.Equal(t, testCase.want, visible(t, fileOf("shop.data", testCase.lines...), testCase.settings))
 		})
 	}
 }
@@ -271,15 +271,15 @@ func TestDetect(t *testing.T) {
 		want      Kind
 	}{
 		{name: "go by extension", path: "a/b.go", source: "package b", want: Go},
-		{name: "json by content", path: "level.pxlvl", source: `{"a": [1]}`, want: JSON},
+		{name: "json by content", path: "shop.data", source: `{"a": [1]}`, want: JSON},
 		{name: "invalid json is not json", path: "x.txt", source: `{"a": `, want: Indentation},
 		{name: "markdown link is not json", path: "x.md", source: "[link](url)", want: Indentation},
 		{name: "a file type overrides content", path: "data.json", source: `{"a": 1}`, fileTypes: map[string]Kind{"*.json": Lines}, want: Lines},
-		{name: "a pattern with a slash matches the path", path: "assets/maps/m.pxmap", source: "x", fileTypes: map[string]Kind{"assets/*/*.pxmap": JSON}, want: JSON},
-		{name: "a pattern without a slash matches the name only", path: "assets/m.go", source: "x", fileTypes: map[string]Kind{"assets*": Lines}, want: Go},
+		{name: "a pattern with a slash matches the path", path: "fixtures/maps/m.data", source: "x", fileTypes: map[string]Kind{"fixtures/*/*.data": JSON}, want: JSON},
+		{name: "a pattern without a slash matches the name only", path: "fixtures/m.go", source: "x", fileTypes: map[string]Kind{"fixtures*": Lines}, want: Go},
 		{
-			name: "the longest matching pattern wins", path: "m.pxmap", source: "x",
-			fileTypes: map[string]Kind{"*": Lines, "*.pxmap": JSON}, want: JSON,
+			name: "the longest matching pattern wins", path: "m.data", source: "x",
+			fileTypes: map[string]Kind{"*": Lines, "*.data": JSON}, want: JSON,
 		},
 	}
 

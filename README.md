@@ -1,20 +1,48 @@
 # goreview
 
-Review a git diff file by file: each file shown whole, unchanged code folded
-around the changes, and every change checkable as reviewed. Built on
-[ebitenui](https://github.com/wolfgarnet/ebitenui) (a fork, pinned by commit in `go.mod`).
+A desktop tool for reviewing code changes, made for reviewing AI-written code.
+It shows each changed file whole, folds the unchanged code around every
+change, and lets you check changes off one by one. Checks survive restarts and
+new commits, so after a fix only the changes that changed need another look.
+
+- Works on any git repository.
+- Notes on changes export as Markdown, to hand back to the author.
+- Go code gets go-to-definition and find-references.
+- Ask an AI agent (Claude, Codex, Gemini) about a change.
+
+## Install
+
+Needs Go 1.26 and git. On Linux, also the X11 and OpenGL headers:
 
 ```bash
+sudo apt install gcc libc6-dev libgl1-mesa-dev libxcursor-dev libxi-dev \
+  libxinerama-dev libxrandr-dev libxxf86vm-dev libx11-dev pkg-config
+```
+
+Build from a clone. `go install ...@latest` does not work, because `go.mod`
+pins a fork of [ebitenui](https://github.com/wolfgarnet/ebitenui) with a
+`replace` line.
+
+```bash
+git clone git@github.com:wolfgarnet/goreview.git
+cd goreview
 go build -o goreview ./cmd/goreview
-./goreview -C ../some-repo                 # working tree vs HEAD, staged included
-./goreview -C ../some-repo master...HEAD   # a branch
-./goreview -C ../some-repo HEAD~3          # the last three commits
+```
+
+## Use
+
+```bash
+goreview -C ../some-repo                 # working tree vs HEAD, staged included
+goreview -C ../some-repo master...HEAD   # a branch
+goreview -C ../some-repo HEAD~3          # the last three commits
 ```
 
 Arguments after the flags go to `git diff` unchanged; none means `HEAD`.
 Untracked files are in no diff: `git add -N <file>` shows a new file without
-staging it. `-fontsize` sets the code
-size before HiDPI scaling, over the configuration's.
+staging it. `-fontsize` sets the code size before HiDPI scaling, over the
+configuration's.
+
+## Keys
 
 | Key | Does |
 |---|---|
@@ -38,13 +66,36 @@ size before HiDPI scaling, over the configuration's.
 | drag in the code | select text |
 | `Ctrl+C` | copy the selection, or with none the change in focus (its new lines) |
 | `Ctrl+Shift+C` | copy the change in focus as Markdown — location, diff and its note, as in the export |
-| `Escape` | close the first open thing: the note editor (dropping the edit), the search row, the references list, search highlights, the selection, then the tool — checks and notes are already saved |
+| `Escape` | close the first open thing: the note editor (dropping the edit), the search row, an AI answer under way, the AI panel, the references list, search highlights, the selection, then the tool — checks and notes are already saved |
 | `j` `k`, arrows, PgUp/PgDn, Home/End, wheel | scroll |
 | `h` `l`, Shift+wheel | scroll sideways |
+
+Click a change's box to toggle it, a fold to open it, and the scrollbar (one
+tick per change, grey once reviewed) to jump.
+
+## Checks
+
+Checks are saved as you make them, in the reviewed repository's
+`.git/goreview/checks.json` (shared by its worktrees, never committed). Each
+change is remembered by its content: the file path, its lines, and up to three
+unchanged lines either side. After a new commit, changes that are still the
+same stay checked even if they moved; changes that differ come back unchecked.
 
 After a reload, changes that were not there before carry a yellow dot, a
 yellow scrollbar tick and a `*` in the file list until checked, and the footer
 says how many arrived and went.
+
+## Notes
+
+Notes show under their change and can be clicked to edit. Like checks, they
+are saved at once and keyed by the change's content: a note stays on a change
+that moves, and stays behind when the change is reworked.
+
+`goreview -C ../some-repo -export [range]` prints the notes as Markdown
+without opening a window — each with its `path:lines`, the change as a diff,
+and the note — ready to paste to whoever wrote the code, or for a tool to read.
+
+## Search and copy
 
 Search ignores case unless the query has a capital letter, looks in folded
 code too (opening the fold it jumps into), and follows you to the next file.
@@ -56,23 +107,6 @@ copy and paste; a pasted line break becomes a space. On Linux the clipboard
 goes through X11 (Wayland via XWayland). Text copied on X11 is served by the
 tool, so it is gone when the tool exits unless a clipboard manager keeps it.
 If the clipboard cannot be reached, copying says so in the footer.
-
-Notes show under their change and can be clicked to edit. Like checks, they
-are saved at once and keyed by the change's content: a note stays on a change
-that moves, and stays behind when the change is reworked.
-
-`./goreview -C ../some-repo -export [range]` prints the notes as Markdown
-without opening a window — each with its `path:lines`, the change as a diff,
-and the note — ready to paste to whoever wrote the code, or for a tool to read.
-
-Click a change's box to toggle it, a fold to open it, and the scrollbar (one
-tick per change, grey once reviewed) to jump.
-
-Checks are saved as you make them, in the reviewed repository's
-`.git/goreview/checks.json` (shared by its worktrees, never committed). Each
-change is remembered by its content: the file path, its lines, and up to three
-unchanged lines either side. After a new commit, changes that are still the
-same stay checked even if they moved; changes that differ come back unchecked.
 
 ## Commit by commit
 

@@ -154,8 +154,8 @@ git repository.
   indentation. Innermost container holding the whole change, widened while
   the parent fits `context.json.maxLines` (40). Innermost already over the
   cap: its opening line only, plus fixed lines. Detected by `json.Valid` on
-  the content (old content for a deleted file), so `.pxlvl`/`.pxmap`/
-  `.prefab` need no configuration.
+  the content (old content for a deleted file), so JSON files with other
+  extensions need no configuration.
 - **Indentation**: the block's header is the nearest line above indented
   less than the change's least-indented line; the block runs to where
   indentation returns to the header's, taking a closing line (`}`, `]`,
@@ -347,8 +347,8 @@ git repository.
   importing package sees another's objects through export data as
   different `types.Object`s; locals compare by identity. The key is costly:
   computing it for every identifier took 29 s per query there. A
-  name check first brings it to 35 ms with the same 470 results for
-  `errs.Wrap`. A file in a package and its test variant is deduplicated by
+  name check first brings it to 35 ms with the same 470 results for a
+  widely used error helper. A file in a package and its test variant is deduplicated by
   location.
 - Files are keyed by the name their syntax was parsed from
   (`Fset.File(syntax.Pos()).Name()`): `CompiledGoFiles` is empty unless

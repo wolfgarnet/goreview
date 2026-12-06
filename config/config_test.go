@@ -41,7 +41,7 @@ context:
 display:
   fontSize: 16
 fileTypes:
-  "*.pxmap": json
+  "*.data": json
   "*.txt": lines
 `,
 		"repo.yml": `
@@ -60,7 +60,7 @@ fileTypes:
 	assert.Equal(t, 200, config.Context.Go.MaxLines, "repository wins")
 	assert.Equal(t, 16.0, config.Display.FontSize)
 	assert.Equal(t, 40, config.Context.JSON.MaxLines, "default where neither file says")
-	assert.Equal(t, map[string]string{"*.pxmap": "json", "*.txt": "indentation"}, config.FileTypes,
+	assert.Equal(t, map[string]string{"*.data": "json", "*.txt": "indentation"}, config.FileTypes,
 		"file types merge by pattern, the repository winning")
 }
 
@@ -102,13 +102,13 @@ func TestLoadAcceptsAnEmptyFile(t *testing.T) {
 func TestScope(t *testing.T) {
 	config := Default()
 	config.Context.Go.MaxLines = 99
-	config.FileTypes["*.pxmap"] = "json"
+	config.FileTypes["*.data"] = "json"
 
 	settings := config.Scope()
 
 	assert.Equal(t, 99, settings.GoMaxLines)
 	assert.Equal(t, scope.DefaultSettings.JSONMaxLines, settings.JSONMaxLines)
-	assert.Equal(t, map[string]scope.Kind{"*.pxmap": scope.JSON}, settings.FileTypes)
+	assert.Equal(t, map[string]scope.Kind{"*.data": scope.JSON}, settings.FileTypes)
 }
 
 func TestDefaultsMatchScope(t *testing.T) {

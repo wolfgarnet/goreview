@@ -1,1 +1,12 @@
+# The built binary.
 /goreview
+
+# Local workspace pointing at sibling checkouts (e.g. ../ebitenui).
+go.work
+go.work.sum
+
+# Local tool and editor settings.
+.claude/settings.local.json
+.idea/
+.vscode/
+.DS_Store
