@@ -49,9 +49,10 @@ type CodeView struct {
 	fileIndex int
 	file      *review.File
 	rows      []Row
-	changeRow []int       // per change, the row showing its first line
-	segments  [][]Segment // per line of the file
-	maxWidth  int         // widest line, in columns
+	changeRow []int         // per change, the row showing its first line
+	segments  [][]Segment   // per line of the file
+	words     [][]ByteRange // per line of the file, the words that changed in it
+	maxWidth  int           // widest line, in columns
 
 	scroll       float64 // first visible row, fractional while animating
 	scrollTarget float64
@@ -223,6 +224,7 @@ func (view *CodeView) showFile(file *review.File) {
 		view.widths[lineIndex] = width
 		view.maxWidth = max(view.maxWidth, width)
 	}
+	view.words = WordChanges(view.file.Diff.Lines, view.file.Changes)
 	view.findMatches()
 	view.rebuildRows()
 	view.scroll, view.scrollTarget, view.scrollColumn = 0, 0, 0
@@ -250,7 +252,7 @@ func (view *CodeView) SetReview(reviewed *review.Review) {
 
 	view.review = reviewed
 	view.file, view.fileIndex = nil, -1
-	view.rows, view.segments = nil, nil
+	view.rows, view.segments, view.words = nil, nil, nil
 	if len(reviewed.Files) == 0 {
 		return
 	}
@@ -1277,6 +1279,17 @@ func (view *CodeView) drawCode(screen *ebiten.Image, geometry layout, right bool
 		return x
 	}
 
+	// Words that changed stand out from the line's own background, until
+	// the change is checked and the whole of it fades.
+	if !checked {
+		wordColour := theme.AddedWord
+		if line.Kind == diff.Removed {
+			wordColour = theme.RemovedWord
+		}
+		for _, word := range view.words[lineIndex] {
+			mark(word.Start, word.End, wordColour)
+		}
+	}
 	if view.jump.shows(lineIndex, right) {
 		mark(view.jump.start, view.jump.end, theme.Jump)
 	}

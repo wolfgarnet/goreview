@@ -21,8 +21,8 @@ two layouts, and the configuration sets the default.
 - [x] **Phase 2 — Mouse in the split layout**: selection and copy within
   one side, Ctrl-click navigation and hover on either side, and clicks that
   map to the right line.
-- [ ] **Phase 3 — Word highlights**: within each paired
-  removed / added line, highlight the words that changed.
+- [x] **Phase 3 — Word highlights**: within each paired
+  removed / added line, highlight the words that changed. In both layouts.
 
 ## Design notes
 - **Rows.** `Row` gets a second line index. In the split layout, a
@@ -69,6 +69,20 @@ two layouts, and the configuration sets the default.
   hover and jump marks carry a pane (`jumpMark.pane`): the hover shows in the
   pane it was made in, and navigation lands in the right pane. Unified, the
   pane is ignored. Search matches still show on both sides.
+- **Word highlights.** `WordChanges` pairs lines the way `SplitRows` does
+  (the k-th removed with the k-th added, per change), so the marked words
+  match what sits side by side. They show in the unified layout too, since
+  the pairs are the same there. Each line is cut into tokens: words, runs of
+  spaces, and single other characters. A longest common subsequence of the
+  tokens finds the rest, and adjacent changed tokens join into one range.
+  Whole words only: `counter` to `count` marks the whole word.
+- **When not to mark.** A pair where more than 75% of either line's
+  non-space text changed is just a different line, so nothing is marked.
+  60% was tried first, but it skipped a renamed name in a short line. A
+  line over 400 tokens isn't compared, and a file stops comparing after 20
+  million token comparisons, about 120 ms. A checked change shows no word
+  marks, since the whole change fades.
+- **Computed per file shown,** not at load, so loading costs nothing more.
 
 ## Open questions
 - Should the minimum pane width be a setting, or stay fixed? Fixed for now.
@@ -85,3 +99,5 @@ two layouts, and the configuration sets the default.
   waits for phase 2.
 - v4 (2026-12-06): phase 2: selection keeps to one pane, Ctrl-click and
   hover from either pane, marks carry their pane.
+- v5 (2026-12-06): phase 3: word highlights in both layouts, token LCS,
+  skipped past 75% changed, capped per line and per file.

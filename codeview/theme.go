@@ -18,9 +18,11 @@ type Theme struct {
 	AddedBackground   color.Color
 	AddedChecked      color.Color
 	AddedMarker       color.Color
+	AddedWord         color.Color // behind the words that changed in an added line
 	RemovedBackground color.Color
 	RemovedChecked    color.Color
 	RemovedMarker     color.Color
+	RemovedWord       color.Color // behind the words that changed in a removed line
 	ModifiedMarker    color.Color
 	TickChecked       color.Color
 	Fresh             color.Color
@@ -62,9 +64,11 @@ var DarkTheme = Theme{
 	AddedBackground:   hex(0x15301f),
 	AddedChecked:      hex(0x131c18),
 	AddedMarker:       hex(0x3fb950),
+	AddedWord:         hex(0x1f6b38),
 	RemovedBackground: hex(0x3a1a1f),
 	RemovedChecked:    hex(0x1e1619),
 	RemovedMarker:     hex(0xf85149),
+	RemovedWord:       hex(0x82303a),
 	ModifiedMarker:    hex(0xd29922),
 	TickChecked:       hex(0x30363d),
 	Fresh:             hex(0xe3b341),
