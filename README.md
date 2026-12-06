@@ -2,7 +2,7 @@
 
 Review a git diff file by file: each file shown whole, unchanged code folded
 around the changes, and every change checkable as reviewed. Built on
-[ebitenui](https://github.com/wolfgarnet/ebitenui) (fork, `pixelmaster` branch).
+[ebitenui](https://github.com/wolfgarnet/ebitenui) (a fork, pinned by commit in `go.mod`).
 
 ```bash
 go build -o codereview ./cmd/codereview

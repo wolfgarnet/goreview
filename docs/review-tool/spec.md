@@ -8,7 +8,7 @@ opened on demand. Every change can be checked off as reviewed, and those
 checks survive restarts and new commits: when the author pushes a fix, only
 the changes that actually changed need reviewing again. Notes on changes
 export as Markdown, to hand back to the author (human or AI). It works on any
-git repository, not only pixelmaster.
+git repository.
 
 ## Non-goals
 - Side-by-side layout. Unified, whole-file view only, for now.
@@ -18,16 +18,15 @@ git repository, not only pixelmaster.
 - Editing code. The tool is read-only.
 
 ## Assumptions & constraints
-- Built on ebiten and the `wolfgarnet/ebitenui` fork (`pixelmaster` branch),
-  pinned in `go.mod` by the same `replace` pixelmaster uses. No dependency on
-  pixelmaster itself.
+- Built on ebiten and the `wolfgarnet/ebitenui` fork, pinned by commit with a
+  `replace` in `go.mod`.
 - Text is drawn straight with ebiten `text/v2` in a custom widget
   (`codeview.CodeView`); ebitenui's `TextArea` lays out the whole text and
   cannot colour tokens, so it is not used for code.
 - Only visible rows are drawn, so file length costs nothing per frame.
 - Git is the source of diffs, run as a subprocess (`git diff -U1000000`, so
   each file is one hunk holding the whole file).
-- Measured on pixelmaster: 60 commits (247 files, 77k lines) load and colour
+- Measured on a large Go repository: 60 commits (247 files, 77k lines) load and colour
   in about 100 ms. Loading must stay well under a second for ranges like that.
 
 ## Affected areas
@@ -165,7 +164,7 @@ git repository, not only pixelmaster.
 - **Detection order**: `fileTypes` pattern (longest match wins, ties by
   name, so map order never matters) → `.go` → valid JSON → indentation.
   `lines` turns units off for a file.
-- Measured on pixelmaster (60 commits, 244 files): 35k visible lines against
+- Measured on the same repository (60 commits, 244 files): 35k visible lines against
   31k with fixed lines — whole functions show, and small changes in short
   functions often show fewer lines than before. Context costs ~100 ms on
   top of loading, nearly all of it parsing Go.
@@ -204,7 +203,7 @@ git repository, not only pixelmaster.
   scrollbar tick, a `*` in the file list and "N new" in the header. The
   footer shows the reload summary for four seconds, in yellow; a failed
   reload shows its error and keeps the old review.
-- Reload runs on the UI goroutine: about 200 ms on 60 pixelmaster commits,
+- Reload runs on the UI goroutine: about 200 ms on 60 commits of that repository,
   a visible pause. Move it off-thread if it grows.
 - **Found and fixed:** with no arguments the tool ran plain `git diff`, which
   compares the working tree with the *index* — staged work vanished from the
@@ -340,14 +339,14 @@ git repository, not only pixelmaster.
   overlay of every changed Go file's new side, so a commit-range review
   navigates the reviewed code. Files outside the diff come from disk — the
   known gap when the working tree differs from the range's end.
-- Cost, measured on pixelmaster (146 packages, 2304 files): load ~15–19 s
+- Cost, measured on that repository (146 packages, 2304 files): load ~15–19 s
   and ~180 MB, so it runs on a goroutine from start-up and after every
   reload (`indexing Go code…` at the footer's right). A reload keeps the
   old index until the new one is ready; a superseded load is cancelled.
 - References match objects across packages by `objectpath` key, since an
   importing package sees another's objects through export data as
   different `types.Object`s; locals compare by identity. The key is costly:
-  computing it for every identifier took 29 s per query on pixelmaster. A
+  computing it for every identifier took 29 s per query there. A
   name check first brings it to 35 ms with the same 470 results for
   `errs.Wrap`. A file in a package and its test variant is deduplicated by
   location.

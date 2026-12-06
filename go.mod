@@ -2,7 +2,7 @@ module github.com/wolfgarnet/codereview
 
 go 1.26.0
 
-// Fork of ebitenui, pinned to the same pixelmaster-branch commit pixelmaster uses.
+// A fork of ebitenui, pinned by commit.
 replace github.com/ebitenui/ebitenui => github.com/wolfgarnet/ebitenui v0.0.0-20261116164031-73145df3ddf1
 
 require (
