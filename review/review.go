@@ -33,6 +33,12 @@ type Checks interface {
 	Mark(id string, reviewed bool) error
 }
 
+// Notes remembers the reviewer's notes, by Change.ID.
+type Notes interface {
+	Note(id string) string
+	SetNote(id string, note string) error
+}
+
 // File is one changed file under review.
 type File struct {
 	Diff    *diff.File
@@ -41,6 +47,8 @@ type File struct {
 	// Fresh marks the changes that were not in the previous load; all false
 	// on a first load. See Compare.
 	Fresh []bool
+	// Notes holds the reviewer's note on each change, "" for none.
+	Notes []string
 
 	// Spans colours each line of Diff.Lines; nil for files without colours.
 	Spans [][]syntax.Span
@@ -60,6 +68,7 @@ type File struct {
 type Review struct {
 	Files  []*File
 	checks Checks
+	notes  Notes
 }
 
 // New builds a review from parsed diff files.
@@ -73,6 +82,7 @@ func New(files []*diff.File) *Review {
 		}
 		reviewed.Checked = make([]bool, len(reviewed.Changes))
 		reviewed.Fresh = make([]bool, len(reviewed.Changes))
+		reviewed.Notes = make([]string, len(reviewed.Changes))
 		if syntax.Supported(file.Path()) {
 			reviewed.Spans = highlight(file)
 		}
@@ -161,6 +171,41 @@ func (file *File) FreshOpen() int {
 	count := 0
 	for index, fresh := range file.Fresh {
 		if fresh && !file.Checked[index] {
+			count++
+		}
+	}
+	return count
+}
+
+// UseNotes takes every change's note from notes, and records later edits
+// there.
+func (review *Review) UseNotes(notes Notes) {
+	review.notes = notes
+	for _, file := range review.Files {
+		for index, change := range file.Changes {
+			file.Notes[index] = notes.Note(change.ID)
+		}
+	}
+}
+
+// SetNote sets the note on a change and records it; "" removes it. Like
+// SetChecked, the note is set even when recording fails.
+func (review *Review) SetNote(file *File, index int, note string) error {
+	if file.Notes[index] == note {
+		return nil
+	}
+	file.Notes[index] = note
+	if review.notes == nil {
+		return nil
+	}
+	return review.notes.SetNote(file.Changes[index].ID, note)
+}
+
+// NoteCount counts the changes with a note.
+func (file *File) NoteCount() int {
+	count := 0
+	for _, note := range file.Notes {
+		if note != "" {
 			count++
 		}
 	}

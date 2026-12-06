@@ -2,6 +2,7 @@ package codeview
 
 import (
 	"bytes"
+	"image"
 	"testing"
 
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
@@ -152,4 +153,35 @@ func TestSetReviewWithNoFiles(t *testing.T) {
 	view.SetReview(review.New(nil))
 	assert.Nil(t, view.file)
 	assert.Equal(t, -1, view.FileIndex())
+}
+
+func TestChangeAt(t *testing.T) {
+	view := newTestView(t, "+..-")
+	view.SetLocation(image.Rect(0, 0, 800, 600))
+	view.Refresh()
+	body := view.layout().body
+	rowY := func(row int) int { return body.Min.Y + int(float64(row)*view.lineHeight+view.lineHeight/2) }
+
+	testCases := []struct {
+		name       string
+		point      image.Point
+		wantOK     bool
+		wantChange int
+	}{
+		{name: "first change", point: image.Pt(body.Min.X+300, rowY(0)), wantOK: true, wantChange: 0},
+		{name: "unchanged line", point: image.Pt(body.Min.X+300, rowY(1)), wantOK: false},
+		{name: "second change", point: image.Pt(body.Min.X+300, rowY(3)), wantOK: true, wantChange: 1},
+		{name: "below the last row", point: image.Pt(body.Min.X+300, rowY(10)), wantOK: false},
+		{name: "in the header", point: image.Pt(body.Min.X+300, body.Min.Y-2), wantOK: false},
+	}
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			file, change, ok := view.ChangeAt(testCase.point)
+			assert.Equal(t, testCase.wantOK, ok)
+			if testCase.wantOK {
+				assert.Same(t, view.file, file)
+				assert.Equal(t, testCase.wantChange, change)
+			}
+		})
+	}
 }

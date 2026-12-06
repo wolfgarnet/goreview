@@ -39,6 +39,7 @@ git repository, not only pixelmaster.
 - `store/` — the check store (phase 1).
 - `scope/`, `config/` — context finders and the configuration (phase 2).
 - `session/` — loading and reloading (phase 3).
+- `export/` — notes as Markdown (phase 4).
 - New in later phases: navigation index (phase 7), GitHub fetch (phase 9).
 
 ## Phases
@@ -55,10 +56,10 @@ git repository, not only pixelmaster.
   caps; every default overridable from an optional configuration file.
 - [x] **Phase 3 — Reload**: `r` re-runs git diff in place, keeps checks, and
   flags changes that are new since the last load.
-- [ ] **Phase 4 — Notes and export**: a note on any change; export every note
+- [x] **Phase 4 — Notes and export**: a note on any change; export every note
   as Markdown with file and line references.
 - [ ] **Phase 5 — Select and copy**: drag to select text, copy to the system
-  clipboard.
+  clipboard; also copy the notes export, and paste into the note editor.
 - [ ] **Phase 6 — Search in file**: `/` to search, step through matches. Key
   clash with `n`/`N` (change navigation) to be settled in the phase.
 - [ ] **Phase 7 — Code navigation**: go to definition and find callers, into
@@ -206,7 +207,52 @@ git repository, not only pixelmaster.
 - Untracked files are in no git diff; the README points at `git add -N`.
   Showing them automatically is a candidate for later.
 
+### Notes and export (phase 4)
+- Notes live in the check store, keyed by change id like checks: a note
+  stays on a change that moves and stays behind when it is reworked. The
+  store format went to version 2 (`notes` map, omitted when empty);
+  version 1 files read as having no notes. An empty note deletes the entry.
+- `review.Notes` (`Note`, `SetNote`) beside `review.Checks`; the store is
+  both. `File.Notes` per change, `Review.SetNote` records and, like
+  `SetChecked`, keeps the edit on screen if saving fails.
+- Display: `codeview.AddNotes` inserts `RowNote` rows after a change's last
+  line, wrapped (`Wrap`: at spaces, mid-word for long words, runes not
+  bytes) to the code area's width; rows are rebuilt when the width changes.
+  Note rows have their own background and a "note" label in the gutter;
+  clicking one edits it. The header counts notes.
+- Editing: `c` (or a click on a note) asks the host via `OnEditNote`. The
+  app adds an editor row — label with the change's location plus a
+  single-line ebitenui `TextInput` — under the code view, and sets
+  `CodeView.Suspended` so the view's keys do not fire while typing. Enter
+  saves through the input's submit handler; Escape cancels. A click
+  anywhere but the editor or the noted change's own lines and note saves
+  and closes (added in review: losing typed text by accident is worse than
+  an unwanted save). The check runs before the UI's update, so the click
+  then acts as usual — ticks another change, picks another file.
+- `c` opens the editor on its *release*. The typed character of a key can
+  reach ebitenui a tick after the key reads as pressed, so opening on the
+  press let the newly focused input catch the "c" (found in play-testing;
+  deferring focus one tick did not help). It opens only if the press began
+  while the view had the keys, so a "c" typed in the editor cannot reopen it
+  when released after Enter. The editor row is removed on the next tick,
+  because the submit handler runs while ebitenui is still walking the
+  container's children.
+- The fork's `TextInput` is single-line, so a note is typed as one line.
+  Export and display already handle newlines, for when a multi-line editor
+  arrives.
+- Export (`export.Markdown`): title, then per file with notes, per note a
+  `### path:first-last` heading (new line numbers; old ones, said so, for a
+  pure removal), the change as a ```diff block (cut at 30 lines, fence
+  lengthened past any backticks in the code), and the note as a blockquote.
+  `m` writes it to `notes.md` beside the checks; `-export` prints it and
+  exits without a window, so a script or an AI agent can read the review.
+- Only notes on changes in the current diff are exported. Notes on changes
+  that were since reworked stay in the store, unseen (open question).
+
 ## Open questions
+- Show or export notes whose change is no longer in the diff (it was
+  reworked)? Today they stay in the store, invisible.
+- A multi-line note editor (the fork's `TextInput` is single-line).
 - Show untracked files without `git add -N`?
 - A Markdown finder (the enclosing heading's section)? Prose files get only
   fixed lines today.
@@ -228,3 +274,7 @@ git repository, not only pixelmaster.
 - v5 (2026-12-06) — phase 3: reload through `session.Loader`, fresh-change
   flags, place kept by path and id, folds carried for unchanged files;
   no-argument diff fixed to compare against HEAD; untracked files raised.
+- v6 (2026-12-06) — phase 4: notes keyed by change id in the store (format
+  v2), wrapped note rows, editor row with suspended view keys, Markdown
+  export via `m` and `-export`; phase 5 widened to copy the export and paste
+  into notes; orphaned notes and a multi-line editor raised.

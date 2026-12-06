@@ -17,6 +17,7 @@ type Loader struct {
 	Arguments []string
 	Scope     scope.Settings
 	Checks    review.Checks
+	Notes     review.Notes
 }
 
 // Summary says what a reload changed.
@@ -60,6 +61,9 @@ func (loader *Loader) Load(previous *review.Review) (*review.Review, Summary, er
 	}
 	if loader.Checks != nil {
 		reviewed.UseChecks(loader.Checks)
+	}
+	if loader.Notes != nil {
+		reviewed.UseNotes(loader.Notes)
 	}
 	var summary Summary
 	if previous != nil {

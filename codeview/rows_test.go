@@ -129,3 +129,48 @@ func TestLayoutLine(t *testing.T) {
 		})
 	}
 }
+
+func TestWrap(t *testing.T) {
+	testCases := []struct {
+		name    string
+		text    string
+		columns int
+		want    []string
+	}{
+		{name: "fits", text: "short note", columns: 20, want: []string{"short note"}},
+		{name: "breaks at spaces", text: "one two three four", columns: 9, want: []string{"one two", "three", "four"}},
+		{name: "long word is cut", text: "abcdefghij x", columns: 4, want: []string{"abcd", "efgh", "ij x"}},
+		{name: "newlines start lines", text: "first\n\nthird", columns: 20, want: []string{"first", "", "third"}},
+		{name: "runes count, not bytes", text: "ææ øø", columns: 2, want: []string{"ææ", "øø"}},
+	}
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			assert.Equal(t, testCase.want, Wrap(testCase.text, testCase.columns))
+		})
+	}
+}
+
+func TestAddNotes(t *testing.T) {
+	file := fileFrom("+-.......+")
+	file.Notes[0] = "first note is long"
+	settings := FoldSettings{Context: 1, Minimum: 3}
+
+	rows := AddNotes(file, BuildRows(file, settings), 10)
+
+	var kinds []string
+	for _, row := range rows {
+		switch row.Kind {
+		case RowNote:
+			kinds = append(kinds, "note:"+row.Note)
+		case RowFold:
+			kinds = append(kinds, "fold")
+		default:
+			kinds = append(kinds, file.Diff.Lines[row.Line].Text)
+		}
+	}
+	assert.Equal(t, []string{"+", "-", "note:first note", "note:is long", ".", "fold", ".", "+"}, kinds,
+		"the note follows its change's last line, wrapped")
+	assert.True(t, rows[2].NoteFirst)
+	assert.False(t, rows[3].NoteFirst)
+	assert.Equal(t, 0, rows[2].Change)
+}

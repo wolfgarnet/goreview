@@ -122,3 +122,34 @@ func TestNoArgumentsIncludesStagedWork(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, reviewed.Files, 2)
 }
+
+type memoryNotes map[string]string
+
+func (notes memoryNotes) Note(id string) string { return notes[id] }
+
+func (notes memoryNotes) SetNote(id string, note string) error {
+	notes[id] = note
+	return nil
+}
+
+func TestLoadAppliesNotes(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+	repository := t.TempDir()
+	git(t, repository, "init", "-q")
+	writeLines(t, filepath.Join(repository, "a.txt"), "a")
+	git(t, repository, "add", ".")
+	git(t, repository, "commit", "-qm", "base")
+	writeLines(t, filepath.Join(repository, "a.txt"), "b")
+
+	notes := memoryNotes{}
+	loader := &Loader{Directory: repository, Scope: scope.DefaultSettings, Notes: notes}
+	first, _, err := loader.Load(nil)
+	require.NoError(t, err)
+	require.NoError(t, first.SetNote(first.Files[0], 0, "why b?"))
+
+	second, _, err := loader.Load(first)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"why b?"}, second.Files[0].Notes)
+}

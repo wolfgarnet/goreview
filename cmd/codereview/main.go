@@ -11,6 +11,10 @@
 // keyed by each change's content: a change that is the same in a later
 // revision stays checked, and one that differs comes back unchecked.
 //
+// c writes a note on a change and m exports every note as Markdown to the
+// repository's .git/codereview/notes.md; -export prints them instead of
+// opening a window.
+//
 // Settings come from ~/.config/codereview/config.yaml and the repository's
 // .codereview.yaml, the repository's winning; see the README.
 package main
@@ -23,6 +27,7 @@ import (
 	"log"
 	"os"
 	"path"
+	"path/filepath"
 	"strings"
 
 	"github.com/ebitenui/ebitenui"
@@ -34,6 +39,7 @@ import (
 
 	"github.com/wolfgarnet/codereview/codeview"
 	"github.com/wolfgarnet/codereview/config"
+	"github.com/wolfgarnet/codereview/export"
 	"github.com/wolfgarnet/codereview/review"
 	"github.com/wolfgarnet/codereview/session"
 	"github.com/wolfgarnet/codereview/store"
@@ -42,8 +48,9 @@ import (
 func main() {
 	directory := flag.String("C", ".", "repository to review")
 	fontSize := flag.Float64("fontsize", 0, "code font size, before HiDPI scaling (default from the configuration, else 14)")
+	exportOnly := flag.Bool("export", false, "print the notes as Markdown and exit, without opening a window")
 	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: codereview [-C dir] [-fontsize n] [git diff arguments]")
+		fmt.Fprintln(os.Stderr, "usage: codereview [-C dir] [-fontsize n] [-export] [git diff arguments]")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -73,10 +80,19 @@ func main() {
 		Arguments: flag.Args(),
 		Scope:     settings.Scope(),
 		Checks:    checks,
+		Notes:     checks,
 	}
 	reviewed, _, err := loader.Load(nil)
 	if err != nil {
 		log.Fatal(err)
+	}
+	title := "HEAD"
+	if len(flag.Args()) > 0 {
+		title = strings.Join(flag.Args(), " ")
+	}
+	if *exportOnly {
+		fmt.Print(export.Markdown(reviewed, title))
+		return
 	}
 
 	scale := ebiten.Monitor().DeviceScaleFactor()
@@ -92,13 +108,11 @@ func main() {
 		TabWidth: settings.Display.TabWidth,
 	}
 	app := newApp(reviewed, codeFace, &listFace, scale, viewSettings)
+	app.title = title
+	app.exportPath = filepath.Join(filepath.Dir(checksPath), "notes.md")
 	app.view.OnReload = func() { app.reload(loader) }
 
-	title := "codereview"
-	if len(flag.Args()) > 0 {
-		title += " " + strings.Join(flag.Args(), " ")
-	}
-	ebiten.SetWindowTitle(title)
+	ebiten.SetWindowTitle("codereview " + title)
 	ebiten.SetWindowSize(1600, 1000)
 	ebiten.SetWindowResizingMode(ebiten.WindowResizingModeEnabled)
 	if err := ebiten.RunGame(app); err != nil {
@@ -112,6 +126,12 @@ type app struct {
 	view    *codeview.CodeView
 	list    *widget.List
 	entries []any
+	// right holds the code view, and the note editor while it is open.
+	right  *widget.Container
+	editor *noteEditor
+	// title names what is reviewed; exportPath is where notes are written.
+	title      string
+	exportPath string
 	// following is set while the list is being moved to match the view, so
 	// its selection handler does not send the view back.
 	following bool
@@ -143,8 +163,19 @@ func newApp(reviewed *review.Review, codeFace *text.GoTextFace, listFace *text.F
 		result.list.UpdateEntry(file)
 	}
 
+	result.right = widget.NewContainer(
+		widget.ContainerOpts.Layout(widget.NewGridLayout(
+			widget.GridLayoutOpts.Columns(1),
+			widget.GridLayoutOpts.Stretch([]bool{true}, []bool{true, false}),
+		)),
+	)
+	result.right.AddChild(result.view)
+	result.editor = newNoteEditor(listFace, scale, func(note string) { result.finishNote(note, true) })
+	result.view.OnEditNote = result.editNote
+	result.view.OnExport = result.exportNotes
+
 	root.AddChild(result.list)
-	root.AddChild(result.view)
+	root.AddChild(result.right)
 	result.ui = &ebitenui.UI{Container: root}
 
 	if len(result.entries) > 0 {
@@ -263,6 +294,7 @@ func fileLabel(file *review.File) string {
 }
 
 func (app *app) Update() error {
+	app.updateEditor()
 	app.ui.Update()
 	return nil
 }

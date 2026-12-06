@@ -40,9 +40,10 @@ func TestOpen(t *testing.T) {
 	}{
 		{name: "missing file is an empty set"},
 		{name: "empty document", contents: pointer(`{}`)},
-		{name: "current version", contents: pointer(`{"version":1,"reviewed":{"aaa":"2026-12-06T09:30:15Z"}}`)},
 		{name: "corrupt file is refused, not emptied", contents: pointer(`{"version":1,"rev`), wantErr: true},
-		{name: "newer format is refused", contents: pointer(`{"version":2,"reviewed":{}}`), wantErr: true},
+		{name: "version 1 without notes", contents: pointer(`{"version":1,"reviewed":{"aaa":"2026-12-06T09:30:15Z"}}`)},
+		{name: "current version with notes", contents: pointer(`{"version":2,"reviewed":{},"notes":{"aaa":"why?"}}`)},
+		{name: "newer format is refused", contents: pointer(`{"version":3,"reviewed":{}}`), wantErr: true},
 	}
 
 	for _, testCase := range testCases {
@@ -105,3 +106,19 @@ func evalDirectory(t *testing.T, path string) string {
 }
 
 func pointer(value string) *string { return &value }
+
+func TestNotes(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "checks.json")
+	store, err := Open(path)
+	require.NoError(t, err)
+
+	require.NoError(t, store.SetNote("aaa", "why not a map?"))
+	require.NoError(t, store.SetNote("bbb", "typo"))
+	require.NoError(t, store.SetNote("bbb", ""))
+
+	reopened, err := Open(path)
+	require.NoError(t, err)
+	assert.Equal(t, "why not a map?", reopened.Note("aaa"))
+	assert.Equal(t, "", reopened.Note("bbb"), "an empty note removes it")
+	assert.Equal(t, map[string]string{"aaa": "why not a map?"}, reopened.notes)
+}

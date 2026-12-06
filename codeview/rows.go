@@ -1,6 +1,7 @@
 package codeview
 
 import (
+	"strings"
 	"unicode/utf8"
 
 	"github.com/wolfgarnet/codereview/diff"
@@ -16,6 +17,8 @@ const (
 	RowLine RowKind = iota
 	// RowFold stands in for a run of unchanged lines the reviewer can open.
 	RowFold
+	// RowNote shows one wrapped line of the note on Change, under its last line.
+	RowNote
 )
 
 // Row is one visible row. For RowLine, Line indexes the file's lines; for
@@ -26,6 +29,9 @@ type Row struct {
 	FoldEnd int
 	// Change is the change the line belongs to, or -1.
 	Change int
+	// Note is the text of a RowNote row; NoteFirst marks a note's first row.
+	Note      string
+	NoteFirst bool
 }
 
 // FoldSettings decide how much unchanged code stays around a change.
@@ -85,6 +91,69 @@ func BuildRows(file *review.File, settings FoldSettings) []Row {
 		}
 	}
 	return rows
+}
+
+// AddNotes inserts the rows of each change's note after its last line,
+// wrapped to columns.
+func AddNotes(file *review.File, rows []Row, columns int) []Row {
+	if file.NoteCount() == 0 {
+		return rows
+	}
+	result := make([]Row, 0, len(rows)+file.NoteCount())
+	for _, row := range rows {
+		result = append(result, row)
+		if row.Kind != RowLine || row.Change < 0 || file.Changes[row.Change].Last != row.Line {
+			continue
+		}
+		note := file.Notes[row.Change]
+		if note == "" {
+			continue
+		}
+		for index, line := range Wrap(note, columns) {
+			result = append(result, Row{Kind: RowNote, Line: row.Line, Change: row.Change, Note: line, NoteFirst: index == 0})
+		}
+	}
+	return result
+}
+
+// Wrap breaks text into lines of at most columns characters, at spaces
+// where it can and mid-word where a word is longer than a line. Newlines in
+// the text start new lines.
+func Wrap(text string, columns int) []string {
+	columns = max(columns, 1)
+	var lines []string
+	for _, paragraph := range strings.Split(text, "\n") {
+		words := strings.Fields(paragraph)
+		if len(words) == 0 {
+			lines = append(lines, "")
+			continue
+		}
+		current := ""
+		for _, word := range words {
+			for utf8.RuneCountInString(word) > columns {
+				if current != "" {
+					lines = append(lines, current)
+					current = ""
+				}
+				runes := []rune(word)
+				lines = append(lines, string(runes[:columns]))
+				word = string(runes[columns:])
+			}
+			switch {
+			case current == "":
+				current = word
+			case utf8.RuneCountInString(current)+1+utf8.RuneCountInString(word) <= columns:
+				current += " " + word
+			default:
+				lines = append(lines, current)
+				current = word
+			}
+		}
+		if current != "" {
+			lines = append(lines, current)
+		}
+	}
+	return lines
 }
 
 // Segment is a run of text of one colour at a display column.

@@ -25,12 +25,22 @@ size before HiDPI scaling, over the configuration's.
 | `e` | open every fold / close them all |
 | `[` / `]` | previous / next file |
 | `r` | reload: run the diff again, keeping checks and your place |
+| `c` | write or edit the note on the change (Enter or a click elsewhere saves, Escape cancels, empty removes) |
+| `m` | export every note as Markdown to `.git/codereview/notes.md` |
 | `j` `k`, arrows, PgUp/PgDn, Home/End, wheel | scroll |
 | `h` `l`, Shift+wheel | scroll sideways |
 
 After a reload, changes that were not there before carry a yellow dot, a
 yellow scrollbar tick and a `*` in the file list until checked, and the footer
 says how many arrived and went.
+
+Notes show under their change and can be clicked to edit. Like checks, they
+are saved at once and keyed by the change's content: a note stays on a change
+that moves, and stays behind when the change is reworked.
+
+`./codereview -C ../some-repo -export [range]` prints the notes as Markdown
+without opening a window — each with its `path:lines`, the change as a diff,
+and the note — ready to paste to whoever wrote the code, or for a tool to read.
 
 Click a change's box to toggle it, a fold to open it, and the scrollbar (one
 tick per change, grey once reviewed) to jump.

@@ -222,3 +222,35 @@ func TestFreshOpen(t *testing.T) {
 	file.Checked = []bool{false, true, false}
 	assert.Equal(t, 1, file.FreshOpen(), "fresh and unchecked only")
 }
+
+// memoryNotes is a Notes kept in a map.
+type memoryNotes map[string]string
+
+func (notes memoryNotes) Note(id string) string { return notes[id] }
+
+func (notes memoryNotes) SetNote(id string, note string) error {
+	if note == "" {
+		delete(notes, id)
+	} else {
+		notes[id] = note
+	}
+	return nil
+}
+
+func TestNotesFollowTheChange(t *testing.T) {
+	notes := memoryNotes{}
+	before := New([]*diff.File{fileOf("a.go", join(unchanged("pad", 4), []string{"-one", "+uno"}, unchanged("gap", 8), []string{"-two", "+dos"})...)})
+	before.UseNotes(notes)
+	require.NoError(t, before.SetNote(before.Files[0], 0, "why uno?"))
+	require.NoError(t, before.SetNote(before.Files[0], 1, "and dos?"))
+	assert.Equal(t, 2, before.Files[0].NoteCount())
+
+	after := New([]*diff.File{fileOf("a.go", join(unchanged("top", 10), unchanged("pad", 4), []string{"-one", "+uno"}, unchanged("gap", 8), []string{"-two", "+deux"})...)})
+	after.UseNotes(notes)
+
+	assert.Equal(t, []string{"why uno?", ""}, after.Files[0].Notes,
+		"a note stays on a change that moved, and does not follow one that was reworked")
+
+	require.NoError(t, after.SetNote(after.Files[0], 0, ""))
+	assert.Equal(t, memoryNotes{before.Files[0].Changes[1].ID: "and dos?"}, notes, "an empty note is removed")
+}

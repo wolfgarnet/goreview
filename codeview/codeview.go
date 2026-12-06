@@ -67,6 +67,19 @@ type CodeView struct {
 	// OnReload fires when the reviewer asks to reload; the host loads and
 	// hands the result to SetReview.
 	OnReload func()
+	// OnEditNote fires when the reviewer asks to write or edit the note on a
+	// change; the host shows an editor and calls Refresh when it is saved.
+	OnEditNote func(file *review.File, change int)
+	// OnExport fires when the reviewer asks to export the notes.
+	OnExport func()
+
+	// Suspended stops the view taking keys, while the host's editor has them.
+	Suspended bool
+
+	noteColumns int // the width notes are wrapped to, in characters
+	// notePressed is set when c goes down while the view has the keys; the
+	// editor opens when it comes up. See handleNoteKey.
+	notePressed bool
 }
 
 // Settings shape the view.
@@ -197,8 +210,23 @@ func (view *CodeView) Notify(message string) {
 // FileIndex is the file on show.
 func (view *CodeView) FileIndex() int { return view.fileIndex }
 
+// Refresh lays the file out again, keeping the scroll position, after
+// something the rows show has changed, such as a note.
+func (view *CodeView) Refresh() {
+	if view.file != nil {
+		view.rebuildRows()
+	}
+}
+
+// wrapColumns is how wide notes are wrapped: the code area, less a margin.
+func (view *CodeView) wrapColumns() int {
+	geometry := view.layout()
+	return max(20, int((float64(geometry.body.Max.X)-geometry.codeX)/view.characterWidth)-2)
+}
+
 func (view *CodeView) rebuildRows() {
-	view.rows = BuildRows(view.file, view.folds)
+	view.noteColumns = view.wrapColumns()
+	view.rows = AddNotes(view.file, BuildRows(view.file, view.folds), view.noteColumns)
 	view.changeRow = make([]int, len(view.file.Changes))
 	for index, change := range view.file.Changes {
 		view.changeRow[index] = view.rowOfLine(change.First)
@@ -379,13 +407,19 @@ func (view *CodeView) Update(updateObject *widget.UpdateObject) {
 	if view.noticeTicks > 0 {
 		view.noticeTicks--
 	}
-	if inpututil.IsKeyJustPressed(ebiten.KeyR) && view.OnReload != nil {
+	if !view.Suspended && inpututil.IsKeyJustPressed(ebiten.KeyR) && view.OnReload != nil {
 		view.OnReload()
 	}
 	if view.file == nil {
 		return
 	}
-	view.handleKeys()
+	if view.file.NoteCount() > 0 && view.wrapColumns() != view.noteColumns {
+		view.rebuildRows() // the view was resized: rewrap the notes
+	}
+	view.handleNoteKey()
+	if !view.Suspended {
+		view.handleKeys()
+	}
 	view.handleMouse()
 
 	view.scrollTarget = view.clampScroll(view.scrollTarget)
@@ -436,10 +470,47 @@ func (view *CodeView) handleKeys() {
 		}
 	case inpututil.IsKeyJustPressed(ebiten.KeyE):
 		view.toggleAllFolds()
+	case inpututil.IsKeyJustPressed(ebiten.KeyM):
+		if view.OnExport != nil {
+			view.OnExport()
+		}
 	case repeating(ebiten.KeyBracketRight):
 		view.stepFile(1)
 	case repeating(ebiten.KeyBracketLeft):
 		view.stepFile(-1)
+	}
+}
+
+// ChangeAt is the file on show and the change whose lines or note are at a
+// screen point, with ok false when the point is on anything else.
+func (view *CodeView) ChangeAt(point image.Point) (*review.File, int, bool) {
+	if view.file == nil || !point.In(view.layout().body) {
+		return nil, 0, false
+	}
+	index := view.rowAt(point.Y)
+	if index < 0 || view.rows[index].Change < 0 {
+		return nil, 0, false
+	}
+	return view.file, view.rows[index].Change, true
+}
+
+// handleNoteKey opens the note editor when c is released, not pressed. The
+// character a key types can reach ebitenui a tick after the key reads as
+// pressed, so opening on the press let the editor, focused by then, catch
+// the "c". By the release it has been delivered, and key repeat has stopped.
+// It only opens for a press that began while the view had the keys, so a "c"
+// typed into the editor cannot reopen it when released after Enter.
+func (view *CodeView) handleNoteKey() {
+	if inpututil.IsKeyJustPressed(ebiten.KeyC) {
+		view.notePressed = !view.Suspended
+	}
+	if !inpututil.IsKeyJustReleased(ebiten.KeyC) {
+		return
+	}
+	open := view.notePressed && !view.Suspended
+	view.notePressed = false
+	if open && view.current >= 0 && view.OnEditNote != nil {
+		view.OnEditNote(view.file, view.current)
 	}
 }
 
@@ -491,6 +562,12 @@ func (view *CodeView) click(cursor image.Point, geometry layout) {
 		return
 	}
 	view.current = row.Change
+	if row.Kind == RowNote {
+		if view.OnEditNote != nil {
+			view.OnEditNote(view.file, row.Change)
+		}
+		return
+	}
 	if float64(cursor.X) < geometry.checkboxX+view.lineHeight*1.2 {
 		view.setChecked(row.Change, !view.file.Checked[row.Change])
 	}
@@ -553,6 +630,18 @@ func (view *CodeView) drawBody(screen *ebiten.Image, geometry layout) {
 			hidden := row.FoldEnd - row.Line + 1
 			label := fmt.Sprintf("···  %d unchanged lines  ···", hidden)
 			view.drawText(body, label, geometry.codeX, top, theme.Dim, text.AlignStart)
+			continue
+		}
+
+		if row.Kind == RowNote {
+			fillFloat(body, left, top, width, view.lineHeight, theme.NoteBackground)
+			if row.Change == view.current {
+				fillFloat(body, left, top, 4*view.scale, view.lineHeight, theme.Accent)
+			}
+			if row.NoteFirst {
+				view.drawText(body, "note", geometry.newNumberX, top, theme.Note, text.AlignEnd)
+			}
+			view.drawText(body, row.Note, geometry.codeX, top, theme.Text, text.AlignStart)
 			continue
 		}
 
@@ -675,6 +764,9 @@ func (view *CodeView) drawHeader(screen *ebiten.Image, geometry layout) {
 	view.drawText(screen, name, x+3*view.characterWidth, top, view.theme.Text, text.AlignStart)
 
 	progress := fmt.Sprintf("%d / %d changes reviewed", view.file.Reviewed(), len(view.file.Changes))
+	if notes := view.file.NoteCount(); notes > 0 {
+		progress = fmt.Sprintf("%d %s   ", notes, map[bool]string{true: "note", false: "notes"}[notes == 1]) + progress
+	}
 	if fresh := view.file.FreshOpen(); fresh > 0 {
 		progress = fmt.Sprintf("%d new   ", fresh) + progress
 	}
@@ -695,7 +787,7 @@ func (view *CodeView) drawFooter(screen *ebiten.Image, geometry layout) {
 	case view.noticeTicks > 0:
 		view.drawText(screen, view.notice, float64(footer.Min.X)+12*view.scale, top, view.theme.Fresh, text.AlignStart)
 	default:
-		help := "n/N change   u next unreviewed   x review+next   space toggle   e folds   [ ] file   r reload   j/k scroll"
+		help := "n/N change   u unreviewed   x review+next   space toggle   c note   m export   e folds   [ ] file   r reload"
 		view.drawText(screen, help, float64(footer.Min.X)+12*view.scale, top, view.theme.Dim, text.AlignStart)
 	}
 

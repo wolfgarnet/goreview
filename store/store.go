@@ -16,14 +16,16 @@ import (
 )
 
 // formatVersion is written into the file; a file of a newer version is
-// refused rather than rewritten in the old shape.
-const formatVersion = 1
+// refused rather than rewritten in the old shape. Version 2 added notes;
+// version 1 files read as having none.
+const formatVersion = 2
 
-// Store is the set of reviewed change ids of one repository. Every Mark
-// writes the file straight away, so there is nothing to save on exit.
+// Store is the reviewed change ids and the notes of one repository. Every
+// change writes the file straight away, so there is nothing to save on exit.
 type Store struct {
 	path     string
 	reviewed map[string]time.Time
+	notes    map[string]string
 	now      func() time.Time
 }
 
@@ -33,6 +35,8 @@ type document struct {
 	// today; it is kept so old checks could be expired later without a
 	// format change.
 	Reviewed map[string]time.Time `json:"reviewed"`
+	// Notes maps a change id to the reviewer's note on it.
+	Notes map[string]string `json:"notes,omitempty"`
 }
 
 // Locate is where checks for the repository at directory are kept:
@@ -53,7 +57,7 @@ func Locate(directory string) (string, error) {
 // cannot be read is an error, never an empty set: starting empty would wipe
 // every check on the next Mark.
 func Open(path string) (*Store, error) {
-	store := &Store{path: path, reviewed: map[string]time.Time{}, now: time.Now}
+	store := &Store{path: path, reviewed: map[string]time.Time{}, notes: map[string]string{}, now: time.Now}
 	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return store, nil
@@ -70,6 +74,9 @@ func Open(path string) (*Store, error) {
 	}
 	if stored.Reviewed != nil {
 		store.reviewed = stored.Reviewed
+	}
+	if stored.Notes != nil {
+		store.notes = stored.Notes
 	}
 	return store, nil
 }
@@ -96,10 +103,27 @@ func (store *Store) Mark(id string, reviewed bool) error {
 	return store.write()
 }
 
+// Note is the note on the change with id, or "".
+func (store *Store) Note(id string) string { return store.notes[id] }
+
+// SetNote sets the note on a change and writes the file; an empty note
+// removes it.
+func (store *Store) SetNote(id string, note string) error {
+	if note == store.notes[id] {
+		return nil
+	}
+	if note == "" {
+		delete(store.notes, id)
+	} else {
+		store.notes[id] = note
+	}
+	return store.write()
+}
+
 // write replaces the file through a temporary one, so a crash mid-write
 // leaves the old checks rather than half a file.
 func (store *Store) write() error {
-	data, err := json.MarshalIndent(document{Version: formatVersion, Reviewed: store.reviewed}, "", "\t")
+	data, err := json.MarshalIndent(document{Version: formatVersion, Reviewed: store.reviewed, Notes: store.notes}, "", "\t")
 	if err != nil {
 		return err
 	}
