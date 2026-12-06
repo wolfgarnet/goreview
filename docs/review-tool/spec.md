@@ -40,6 +40,7 @@ git repository, not only pixelmaster.
 - `scope/`, `config/` — context finders and the configuration (phase 2).
 - `session/` — loading and reloading (phase 3).
 - `export/` — notes as Markdown (phase 4).
+- `clip/` — the clipboard (phase 5).
 - New in later phases: navigation index (phase 7), GitHub fetch (phase 9).
 
 ## Phases
@@ -58,7 +59,7 @@ git repository, not only pixelmaster.
   flags changes that are new since the last load.
 - [x] **Phase 4 — Notes and export**: a note on any change; export every note
   as Markdown with file and line references.
-- [ ] **Phase 5 — Select and copy**: drag to select text, copy to the system
+- [x] **Phase 5 — Select and copy**: drag to select text, copy to the system
   clipboard; also copy the notes export, and paste into the note editor.
 - [ ] **Phase 6 — Search in file**: `/` to search, step through matches. Key
   clash with `n`/`N` (change navigation) to be settled in the phase.
@@ -249,6 +250,47 @@ git repository, not only pixelmaster.
 - Only notes on changes in the current diff are exported. Notes on changes
   that were since reworked stay in the store, unseen (open question).
 
+### Select and copy (phase 5)
+- Clipboard: `golang.design/x/clipboard` behind a small `clip` package — the
+  library the ebitenui fork's own copy-paste demo uses; X11 on Linux (cgo,
+  which ebiten needs anyway). `clip.Open` never fails: an unavailable
+  clipboard is remembered, and each copy or paste shows the reason in the
+  footer. On X11 the copied text is served by the process, so it lasts only
+  while the tool runs unless a clipboard manager takes it.
+- Selection is held as `Position{Row, Column}` (display columns) and
+  cleared whenever rows rebuild — folding, reload, a note edit, a resize
+  that rewraps notes — since row indices change then. Holding it as file
+  lines instead would survive those, at the price of mapping across folds;
+  not worth it yet.
+- Dragging starts only in the code area (the gutter keeps its clicks for
+  checkboxes and focus); a press clears the old selection. Dragging past the
+  top or bottom scrolls, faster the further out. The highlight covers a
+  through-running row one column past its end, for the line break.
+- Copy takes what was seen: each line row's code between the columns, fold
+  and note rows adding nothing; columns map back to byte offsets through tab
+  expansion (`OffsetAtColumn`), so tabs copy as tabs.
+- `Ctrl+C` (or Command) with nothing selected copies the change in focus:
+  its new lines, or its old lines for a pure removal.
+- With Control held the view ignores its single-letter review keys, so
+  `Ctrl+X` cannot mark a change reviewed, and `c` does not open the note
+  editor on `Ctrl+C`.
+- `Ctrl+Shift+C` copies the change in focus as Markdown, in the export's
+  shape (`export.Change`: location heading, diff, note quoted if any) —
+  sending one remark to the author. Decided in review: `Ctrl+C` stays plain
+  code even when the change has a note, so what it pastes never depends on
+  whether a note exists.
+- `m` now also copies the export.
+- Escape (added in review) closes the first open thing — note editor,
+  selection, then the tool — in one place, `app.handleEscape`, before the
+  UI updates. Split between the editor and the view, one press cancelled
+  the editor and then reached the view on the same tick. Quitting needs no
+  confirmation: checks and notes are saved as they are made.
+- Note editor: `Ctrl+A/X/C/V`, wired by the app since the fork's
+  `TextInput` leaves the clipboard to its host; a paste is flattened to one
+  line, the input being single-line.
+- Not done: double-click to select a word, keyboard selection (Shift with
+  arrows), select-all in the code view.
+
 ## Open questions
 - Show or export notes whose change is no longer in the diff (it was
   reworked)? Today they stay in the store, invisible.
@@ -278,3 +320,8 @@ git repository, not only pixelmaster.
   v2), wrapped note rows, editor row with suspended view keys, Markdown
   export via `m` and `-export`; phase 5 widened to copy the export and paste
   into notes; orphaned notes and a multi-line editor raised.
+- v7 (2026-12-06) — phase 5: drag selection (row/column positions, cleared
+  on rebuild), copy of the selection or the focused change, export copied
+  by `m`, cut/copy/paste in the note editor, through `golang.design/x/
+  clipboard` failing soft; `Ctrl+Shift+C` copies one change as Markdown;
+  Escape closes editor, selection, then quits.

@@ -97,3 +97,12 @@ func TestLocation(t *testing.T) {
 		})
 	}
 }
+
+func TestChange(t *testing.T) {
+	reviewed := review.New([]*diff.File{fileOf("a.go", " keep", "-old", "+new", " keep", "+x")})
+	file := reviewed.Files[0]
+	file.Notes[0] = "Why?"
+
+	assert.Equal(t, "### a.go:2\n\n```diff\n-old\n+new\n```\n\n> Why?\n", Change(file, 0), "with its note")
+	assert.Equal(t, "### a.go:4\n\n```diff\n+x\n```\n", Change(file, 1), "without a note, no quote")
+}

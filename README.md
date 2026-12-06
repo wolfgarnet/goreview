@@ -26,13 +26,23 @@ size before HiDPI scaling, over the configuration's.
 | `[` / `]` | previous / next file |
 | `r` | reload: run the diff again, keeping checks and your place |
 | `c` | write or edit the note on the change (Enter or a click elsewhere saves, Escape cancels, empty removes) |
-| `m` | export every note as Markdown to `.git/codereview/notes.md` |
+| `m` | export every note as Markdown: copied, and written to `.git/codereview/notes.md` |
+| drag in the code | select text |
+| `Ctrl+C` | copy the selection, or with none the change in focus (its new lines) |
+| `Ctrl+Shift+C` | copy the change in focus as Markdown — location, diff and its note, as in the export |
+| `Escape` | close the first open thing: the note editor (dropping the edit), the selection, then the tool — checks and notes are already saved |
 | `j` `k`, arrows, PgUp/PgDn, Home/End, wheel | scroll |
 | `h` `l`, Shift+wheel | scroll sideways |
 
 After a reload, changes that were not there before carry a yellow dot, a
 yellow scrollbar tick and a `*` in the file list until checked, and the footer
 says how many arrived and went.
+
+In the note editor, `Ctrl+A`, `Ctrl+X`, `Ctrl+C` and `Ctrl+V` select, cut,
+copy and paste; a pasted line break becomes a space. On Linux the clipboard
+goes through X11 (Wayland via XWayland). Text copied on X11 is served by the
+tool, so it is gone when the tool exits unless a clipboard manager keeps it.
+If the clipboard cannot be reached, copying says so in the footer.
 
 Notes show under their change and can be clicked to edit. Like checks, they
 are saved at once and keyed by the change's content: a note stays on a change

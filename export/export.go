@@ -32,16 +32,27 @@ func Markdown(reviewed *review.Review, title string) string {
 				continue
 			}
 			count++
-			change := file.Changes[index]
-			fmt.Fprintf(&builder, "\n### %s\n\n", Location(file.Diff, change))
-			writeSnippet(&builder, file.Diff.Lines[change.First:change.Last+1])
-			for _, line := range strings.Split(note, "\n") {
-				fmt.Fprintf(&builder, "> %s\n", line)
-			}
+			builder.WriteString("\n" + Change(file, index))
 		}
 	}
 	if count == 0 {
 		builder.WriteString("\nNo notes.\n")
+	}
+	return builder.String()
+}
+
+// Change is one change in the export's shape: a heading with its location,
+// the change as a diff, and its note quoted when it has one.
+func Change(file *review.File, index int) string {
+	var builder strings.Builder
+	change := file.Changes[index]
+	fmt.Fprintf(&builder, "### %s\n\n", Location(file.Diff, change))
+	writeSnippet(&builder, file.Diff.Lines[change.First:change.Last+1])
+	if note := file.Notes[index]; note != "" {
+		builder.WriteString("\n")
+		for _, line := range strings.Split(note, "\n") {
+			fmt.Fprintf(&builder, "> %s\n", line)
+		}
 	}
 	return builder.String()
 }
@@ -104,5 +115,5 @@ func writeSnippet(builder *strings.Builder, lines []diff.Line) {
 		}
 		builder.WriteString(prefix + line.Text + "\n")
 	}
-	builder.WriteString(fence + "\n\n")
+	builder.WriteString(fence + "\n")
 }

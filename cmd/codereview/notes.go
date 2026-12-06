@@ -3,6 +3,7 @@ package main
 import (
 	stdimage "image"
 	"os"
+	"strings"
 
 	"github.com/ebitenui/ebitenui/image"
 	"github.com/ebitenui/ebitenui/widget"
@@ -115,8 +116,8 @@ func (app *app) finishNote(note string, save bool) {
 }
 
 // updateEditor runs before the UI each tick: it focuses a freshly opened
-// editor, cancels on Escape, and saves and closes on a click anywhere but
-// the editor or the change being noted. Running before the UI means the
+// editor, and saves and closes it on a click anywhere but the editor or the
+// change being noted. (Escape is handled by app.handleEscape.) Running before the UI means the
 // click then does what it would anyway — tick another change, pick a file.
 func (app *app) updateEditor() {
 	if app.editor.removePending {
@@ -130,16 +131,49 @@ func (app *app) updateEditor() {
 		app.editor.input.Focus(true)
 		app.editor.focusPending = false
 	}
-	if inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
-		app.finishNote("", false)
-		return
-	}
+	app.editorShortcuts()
 	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
 		cursor := stdimage.Pt(ebiten.CursorPosition())
 		if app.clickKeepsEditor(cursor) {
 			return
 		}
 		app.finishNote(app.editor.input.GetText(), true)
+	}
+}
+
+// editorShortcuts gives the note input select all, cut, copy and paste,
+// which the fork's TextInput leaves to its host. A pasted line break becomes
+// a space, since the input holds one line.
+func (app *app) editorShortcuts() {
+	if !ebiten.IsKeyPressed(ebiten.KeyControl) && !ebiten.IsKeyPressed(ebiten.KeyMeta) {
+		return
+	}
+	input := app.editor.input
+	switch {
+	case inpututil.IsKeyJustPressed(ebiten.KeyA):
+		input.SelectAll()
+	case inpututil.IsKeyJustPressed(ebiten.KeyC), inpututil.IsKeyJustPressed(ebiten.KeyX):
+		selected := input.SelectedText()
+		if selected == "" {
+			return
+		}
+		if err := app.clipboard.Write(selected); err != nil {
+			app.view.SetProblem(err.Error())
+			return
+		}
+		if inpututil.IsKeyJustPressed(ebiten.KeyX) {
+			input.DeleteSelectedText()
+		}
+	case inpututil.IsKeyJustPressed(ebiten.KeyV):
+		pasted, err := app.clipboard.Read()
+		if err != nil {
+			app.view.SetProblem(err.Error())
+			return
+		}
+		pasted = strings.Join(strings.Fields(strings.ReplaceAll(pasted, "\r", "")), " ")
+		if pasted != "" {
+			input.Insert(pasted)
+		}
 	}
 }
 
@@ -153,11 +187,17 @@ func (app *app) clickKeepsEditor(cursor stdimage.Point) bool {
 	return ok && file == app.editor.file && change == app.editor.change
 }
 
-// exportNotes writes the notes as Markdown next to the checks and says where.
+// exportNotes writes the notes as Markdown next to the checks, copies them to
+// the clipboard, and says where they went.
 func (app *app) exportNotes() {
-	if err := os.WriteFile(app.exportPath, []byte(export.Markdown(app.view.Review(), app.title)), 0o644); err != nil {
+	markdown := export.Markdown(app.view.Review(), app.title)
+	if err := os.WriteFile(app.exportPath, []byte(markdown), 0o644); err != nil {
 		app.view.SetProblem("Export failed: " + err.Error())
 		return
 	}
-	app.view.Notify("Notes written to " + app.exportPath)
+	if err := app.clipboard.Write(markdown); err != nil {
+		app.view.Notify("Notes written to " + app.exportPath + " (" + err.Error() + ")")
+		return
+	}
+	app.view.Notify("Notes copied, and written to " + app.exportPath)
 }

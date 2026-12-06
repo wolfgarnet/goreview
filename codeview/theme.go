@@ -26,6 +26,7 @@ type Theme struct {
 	Fresh             color.Color
 	Note              color.Color
 	NoteBackground    color.Color
+	Selection         color.Color
 	ScrollTrack       color.Color
 	ScrollThumb       color.Color
 	Syntax            map[syntax.Kind]color.Color
@@ -65,6 +66,7 @@ var DarkTheme = Theme{
 	Fresh:             hex(0xe3b341),
 	Note:              hex(0x58a6ff),
 	NoteBackground:    hex(0x14203a),
+	Selection:         color.NRGBA{0x38, 0x8b, 0xfd, 0x66},
 	ScrollTrack:       hex(0x10151c),
 	ScrollThumb:       color.NRGBA{0x8b, 0x94, 0x9e, 0x40},
 	Syntax: map[syntax.Kind]color.Color{

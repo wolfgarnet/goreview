@@ -11,6 +11,7 @@ import (
 	"golang.org/x/image/font/gofont/gomono"
 
 	"github.com/wolfgarnet/codereview/diff"
+	"github.com/wolfgarnet/codereview/export"
 	"github.com/wolfgarnet/codereview/review"
 )
 
@@ -184,4 +185,37 @@ func TestChangeAt(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestCopy(t *testing.T) {
+	view := newTestView(t, "+..-")
+	var copied, described string
+	view.OnCopy = func(text string, description string) { copied, described = text, description }
+
+	view.current = 1
+	view.copy()
+	assert.Equal(t, "-", copied, "nothing selected: the change in focus")
+	assert.Equal(t, "change (1 line)", described)
+
+	view.selection = Selection{Anchor: Position{0, 0}, Head: Position{2, 1}}
+	view.copy()
+	assert.Equal(t, "+\n.\n.", copied)
+	assert.Equal(t, "selection (3 lines)", described)
+
+	view.Refresh()
+	assert.True(t, view.selection.Empty(), "rebuilding the rows clears the selection")
+}
+
+func TestCopyChangeMarkdown(t *testing.T) {
+	view := newTestView(t, "+..-")
+	var copied, described string
+	view.OnCopy = func(text string, description string) { copied, described = text, description }
+	view.current = 0
+	view.file.Notes[0] = "why?"
+
+	view.copyChangeMarkdown()
+
+	assert.Equal(t, export.Change(view.file, 0), copied)
+	assert.Contains(t, copied, "> why?")
+	assert.Equal(t, "change and note as Markdown", described)
 }

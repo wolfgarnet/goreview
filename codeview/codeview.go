@@ -11,6 +11,7 @@ import (
 	"image/color"
 	"math"
 	"strconv"
+	"strings"
 
 	"github.com/ebitenui/ebitenui/widget"
 	"github.com/hajimehoshi/ebiten/v2"
@@ -19,6 +20,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/vector"
 
 	"github.com/wolfgarnet/codereview/diff"
+	"github.com/wolfgarnet/codereview/export"
 	"github.com/wolfgarnet/codereview/review"
 	"github.com/wolfgarnet/codereview/syntax"
 )
@@ -80,6 +82,16 @@ type CodeView struct {
 	// notePressed is set when c goes down while the view has the keys; the
 	// editor opens when it comes up. See handleNoteKey.
 	notePressed bool
+
+	// selection is the text selected by dragging in the code; selecting is
+	// set while the drag is under way.
+	selection Selection
+	selecting bool
+	widths    []int // per line of the file, its width in columns
+
+	// OnCopy fires with text to put on the clipboard and a description of it
+	// for the footer.
+	OnCopy func(text string, description string)
 }
 
 // Settings shape the view.
@@ -134,6 +146,7 @@ func (view *CodeView) ShowFile(index int) {
 	view.fileIndex = index
 	view.file = view.review.Files[index]
 	view.segments = make([][]Segment, len(view.file.Diff.Lines))
+	view.widths = make([]int, len(view.file.Diff.Lines))
 	view.maxWidth = 0
 	for lineIndex, line := range view.file.Diff.Lines {
 		var spans []syntax.Span
@@ -142,6 +155,7 @@ func (view *CodeView) ShowFile(index int) {
 		}
 		segments, width := LayoutLine(line.Text, spans, view.tabWidth)
 		view.segments[lineIndex] = segments
+		view.widths[lineIndex] = width
 		view.maxWidth = max(view.maxWidth, width)
 	}
 	view.rebuildRows()
@@ -225,6 +239,7 @@ func (view *CodeView) wrapColumns() int {
 }
 
 func (view *CodeView) rebuildRows() {
+	view.selection, view.selecting = Selection{}, false
 	view.noteColumns = view.wrapColumns()
 	view.rows = AddNotes(view.file, BuildRows(view.file, view.folds), view.noteColumns)
 	view.changeRow = make([]int, len(view.file.Changes))
@@ -434,6 +449,19 @@ func (view *CodeView) handleKeys() {
 	shift := ebiten.IsKeyPressed(ebiten.KeyShift)
 	page := math.Max(1, view.visibleRows()-3)
 
+	// With Control (or Command) held, letters are shortcuts, not the
+	// review keys: Ctrl+X must not mark a change reviewed.
+	if controlPressed() {
+		if inpututil.IsKeyJustPressed(ebiten.KeyC) {
+			if shift {
+				view.copyChangeMarkdown()
+			} else {
+				view.copy()
+			}
+		}
+		return
+	}
+
 	switch {
 	case repeating(ebiten.KeyJ), repeating(ebiten.KeyArrowDown):
 		view.scrollTarget += 2
@@ -494,6 +522,65 @@ func (view *CodeView) ChangeAt(point image.Point) (*review.File, int, bool) {
 	return view.file, view.rows[index].Change, true
 }
 
+// HasSelection reports whether text is selected.
+func (view *CodeView) HasSelection() bool { return !view.selection.Empty() }
+
+// ClearSelection drops the selection.
+func (view *CodeView) ClearSelection() { view.selection, view.selecting = Selection{}, false }
+
+// copy hands the selection to the host for the clipboard, or with nothing
+// selected the change in focus.
+func (view *CodeView) copy() {
+	if view.OnCopy == nil {
+		return
+	}
+	if !view.selection.Empty() {
+		text := SelectedText(view.rows, view.file.Diff.Lines, view.selection, view.tabWidth)
+		view.OnCopy(text, describeLines(text, "selection"))
+		return
+	}
+	if view.current >= 0 {
+		change := view.file.Changes[view.current]
+		text := ChangeText(view.file.Diff.Lines, change.First, change.Last)
+		view.OnCopy(text, describeLines(text, "change"))
+	}
+}
+
+// copyChangeMarkdown hands the host the change in focus as Markdown — its
+// location, the change as a diff, and its note — to paste to the author.
+func (view *CodeView) copyChangeMarkdown() {
+	if view.OnCopy == nil || view.current < 0 {
+		return
+	}
+	description := "change as Markdown"
+	if view.file.Notes[view.current] != "" {
+		description = "change and note as Markdown"
+	}
+	view.OnCopy(export.Change(view.file, view.current), description)
+}
+
+func describeLines(text string, what string) string {
+	count := strings.Count(text, "\n") + 1
+	if count == 1 {
+		return what + " (1 line)"
+	}
+	return fmt.Sprintf("%s (%d lines)", what, count)
+}
+
+// controlPressed reports Control, or Command on a Mac.
+func controlPressed() bool {
+	return ebiten.IsKeyPressed(ebiten.KeyControl) || ebiten.IsKeyPressed(ebiten.KeyMeta)
+}
+
+// positionAt is the caret position under a screen point, clamped to the
+// rows and to column 0, for selecting by dragging.
+func (view *CodeView) positionAt(point image.Point, geometry layout) Position {
+	row := int(view.scroll + float64(point.Y-geometry.body.Min.Y)/view.lineHeight)
+	row = max(0, min(row, len(view.rows)-1))
+	column := view.scrollColumn + int(math.Round((float64(point.X)-geometry.codeX)/view.characterWidth))
+	return Position{Row: row, Column: max(0, column)}
+}
+
 // handleNoteKey opens the note editor when c is released, not pressed. The
 // character a key types can reach ebitenui a tick after the key reads as
 // pressed, so opening on the press let the editor, focused by then, catch
@@ -502,7 +589,7 @@ func (view *CodeView) ChangeAt(point image.Point) (*review.File, int, bool) {
 // typed into the editor cannot reopen it when released after Enter.
 func (view *CodeView) handleNoteKey() {
 	if inpututil.IsKeyJustPressed(ebiten.KeyC) {
-		view.notePressed = !view.Suspended
+		view.notePressed = !view.Suspended && !controlPressed()
 	}
 	if !inpututil.IsKeyJustReleased(ebiten.KeyC) {
 		return
@@ -529,11 +616,30 @@ func (view *CodeView) handleMouse() {
 	}
 
 	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
+		view.selection = Selection{}
 		switch {
 		case cursor.In(geometry.scrollbar):
 			view.dragging = true
 		case cursor.In(geometry.body):
 			view.click(cursor, geometry)
+			if float64(cursor.X) >= geometry.codeX && len(view.rows) > 0 {
+				position := view.positionAt(cursor, geometry)
+				view.selection = Selection{Anchor: position, Head: position}
+				view.selecting = true
+			}
+		}
+	}
+	if view.selecting {
+		if !ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft) {
+			view.selecting = false
+		} else {
+			view.selection.Head = view.positionAt(cursor, geometry)
+			// Dragging past the top or bottom scrolls, faster the further out.
+			if cursor.Y < geometry.body.Min.Y {
+				view.scrollTarget -= math.Min(3, float64(geometry.body.Min.Y-cursor.Y)/view.lineHeight+0.3)
+			} else if cursor.Y >= geometry.body.Max.Y {
+				view.scrollTarget += math.Min(3, float64(cursor.Y-geometry.body.Max.Y)/view.lineHeight+0.3)
+			}
 		}
 	}
 	if view.dragging {
@@ -681,6 +787,11 @@ func (view *CodeView) drawBody(screen *ebiten.Image, geometry layout) {
 			view.drawText(body, "-", geometry.markerX, top, theme.RemovedMarker, text.AlignStart)
 		}
 
+		if first, last, ok := view.selection.ColumnsOnRow(index, view.widths[row.Line]); ok {
+			x := geometry.codeX + float64(first-view.scrollColumn)*view.characterWidth
+			fillFloat(code, x, top, float64(last-first)*view.characterWidth, view.lineHeight, theme.Selection)
+		}
+
 		lastColumn := view.scrollColumn + int(float64(codeRect.Dx())/view.characterWidth) + 1
 		for _, segment := range view.segments[row.Line] {
 			if segment.Column > lastColumn {
@@ -787,7 +898,7 @@ func (view *CodeView) drawFooter(screen *ebiten.Image, geometry layout) {
 	case view.noticeTicks > 0:
 		view.drawText(screen, view.notice, float64(footer.Min.X)+12*view.scale, top, view.theme.Fresh, text.AlignStart)
 	default:
-		help := "n/N change   u unreviewed   x review+next   space toggle   c note   m export   e folds   [ ] file   r reload"
+		help := "n/N change   u unreviewed   x review+next   space toggle   c note   m export   e folds   [ ] file   r reload   esc quit"
 		view.drawText(screen, help, float64(footer.Min.X)+12*view.scale, top, view.theme.Dim, text.AlignStart)
 	}
 

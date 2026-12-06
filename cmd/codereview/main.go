@@ -34,9 +34,11 @@ import (
 	"github.com/ebitenui/ebitenui/image"
 	"github.com/ebitenui/ebitenui/widget"
 	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2/inpututil"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 	"golang.org/x/image/font/gofont/gomono"
 
+	"github.com/wolfgarnet/codereview/clip"
 	"github.com/wolfgarnet/codereview/codeview"
 	"github.com/wolfgarnet/codereview/config"
 	"github.com/wolfgarnet/codereview/export"
@@ -111,6 +113,8 @@ func main() {
 	app.title = title
 	app.exportPath = filepath.Join(filepath.Dir(checksPath), "notes.md")
 	app.view.OnReload = func() { app.reload(loader) }
+	app.clipboard = clip.Open()
+	app.view.OnCopy = app.copyToClipboard
 
 	ebiten.SetWindowTitle("codereview " + title)
 	ebiten.SetWindowSize(1600, 1000)
@@ -132,6 +136,7 @@ type app struct {
 	// title names what is reviewed; exportPath is where notes are written.
 	title      string
 	exportPath string
+	clipboard  *clip.Clipboard
 	// following is set while the list is being moved to match the view, so
 	// its selection handler does not send the view back.
 	following bool
@@ -183,6 +188,36 @@ func newApp(reviewed *review.Review, codeFace *text.GoTextFace, listFace *text.F
 		result.view.ShowFile(0)
 	}
 	return result
+}
+
+// handleEscape gives Escape to the first thing it closes: the note editor
+// (dropping the edit), then the selection, then the tool itself, reported
+// as true. It lives here, before the UI updates, so one press closes one
+// thing: were the view to handle it too, cancelling the editor would let
+// the same press reach the view and quit. Quitting loses nothing, since
+// checks and notes are saved as they are made.
+func (app *app) handleEscape() bool {
+	if !inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
+		return false
+	}
+	switch {
+	case app.editor.isOpen():
+		app.finishNote("", false)
+	case app.view.HasSelection():
+		app.view.ClearSelection()
+	default:
+		return true
+	}
+	return false
+}
+
+// copyToClipboard puts text on the clipboard and says so in the footer.
+func (app *app) copyToClipboard(text string, description string) {
+	if err := app.clipboard.Write(text); err != nil {
+		app.view.SetProblem(err.Error())
+		return
+	}
+	app.view.Notify("Copied " + description)
 }
 
 // setEntries fills the file list from a review.
@@ -294,6 +329,9 @@ func fileLabel(file *review.File) string {
 }
 
 func (app *app) Update() error {
+	if app.handleEscape() {
+		return ebiten.Termination
+	}
 	app.updateEditor()
 	app.ui.Update()
 	return nil
