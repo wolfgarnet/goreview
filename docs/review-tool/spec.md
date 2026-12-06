@@ -37,7 +37,7 @@ git repository, not only pixelmaster.
 - `codeview/` — the CodeView widget, row folding, theme.
 - `cmd/codereview/` — the app: window, file list, wiring.
 - `store/` — the check store (phase 1).
-- New in later phases: navigation index (phase 6), GitHub fetch (phase 8).
+- New in later phases: navigation index (phase 7), GitHub fetch (phase 9).
 
 ## Phases
 - [x] **Phase 0 — Prototype**: whole-file diff, Go colours, folding,
@@ -46,20 +46,25 @@ git repository, not only pixelmaster.
 - [x] **Phase 1 — Remembered checks that survive new commits**: give each
   change a content identity and save checks per repository, so reopening the
   tool or reviewing a new revision unchecks only changes that differ.
-- [ ] **Phase 2 — Reload**: `r` re-runs git diff in place, keeps checks, and
+- [ ] **Phase 2 — Context by code unit, and a config file**: keep the
+  enclosing code unit visible around each change instead of a fixed six
+  lines — the whole Go declaration, the enclosing JSON object or array
+  (widened while small), an indentation block for other files — with size
+  caps; every default overridable from an optional configuration file.
+- [ ] **Phase 3 — Reload**: `r` re-runs git diff in place, keeps checks, and
   flags changes that are new since the last load.
-- [ ] **Phase 3 — Notes and export**: a note on any change; export every note
+- [ ] **Phase 4 — Notes and export**: a note on any change; export every note
   as Markdown with file and line references.
-- [ ] **Phase 4 — Select and copy**: drag to select text, copy to the system
+- [ ] **Phase 5 — Select and copy**: drag to select text, copy to the system
   clipboard.
-- [ ] **Phase 5 — Search in file**: `/` to search, step through matches. Key
+- [ ] **Phase 6 — Search in file**: `/` to search, step through matches. Key
   clash with `n`/`N` (change navigation) to be settled in the phase.
-- [ ] **Phase 6 — Code navigation**: go to definition and find callers, into
+- [ ] **Phase 7 — Code navigation**: go to definition and find callers, into
   files the diff does not touch, shown read-only in the same view with a back
   stack. Go only, via `go/packages`.
-- [ ] **Phase 7 — Commit by commit**: pick one commit of the range and review
+- [ ] **Phase 8 — Commit by commit**: pick one commit of the range and review
   only its changes.
-- [ ] **Phase 8 — GitHub pull requests**: `codereview pr <number>` fetches a
+- [ ] **Phase 9 — GitHub pull requests**: `codereview pr <number>` fetches a
   pull request's diff through `gh`.
 
 ## Design notes
@@ -118,8 +123,42 @@ git repository, not only pixelmaster.
   file of a newer format version is refused the same way.
 - Nothing is ever pruned (decided v2): an id is about 70 bytes on disk.
 
+### Context by code unit (phase 2, planned)
+- A context provider per file type returns the line ranges that must stay
+  visible around each change; `BuildRows` folds everything else as today
+  (subject to the fold minimum). The fixed-lines rule becomes the last
+  fallback, not the rule.
+- **Go**: parse the old and the new source with `go/parser`; a change keeps
+  the whole top-level declaration it touches (function or method, `type`,
+  `var`/`const` block, imports), doc comment included. Old and new are both
+  parsed so a deleted function shows whole too. A declaration over the cap
+  (default 150 lines) shows its first line, its last line and fixed lines
+  around the change, the gaps folded. Source that does not parse falls back.
+- **JSON**: a bracket scan (string-aware) gives every `{}`/`[]` with its line
+  range. Start at the innermost container around the change and widen one
+  level at a time while the wider one stays under the cap (default 40
+  lines); always keep the container's opening line, so its key shows.
+  Detected by content, not extension, so `.pxlvl`/`.pxmap`/`.prefab` work.
+- **Other files**: the indentation block — up to the nearest line above
+  that is indented less, and down to where the indentation returns to it.
+  Fixed lines if that yields nothing useful.
+- Display only: a change's identity keeps its own three fixed lines, so
+  wider context never reopens a reviewed change.
+- Later, building on this: pin the enclosing unit's first line at the top of
+  the view while scrolling through it.
+
+### Configuration file (phase 2, planned)
+- Optional; every setting has a built-in default, and a missing file is not
+  an error. A file that does not parse stops the tool at startup with its
+  path, like the check store.
+- Settings start with: fold context and minimum, the Go declaration cap, the
+  JSON container cap, tab width, font size, and file-name patterns mapped to
+  a provider (e.g. `"*.pxmap": "json"`) for when content detection is wrong.
+
 ## Open questions
-- Phase 5: which keys for search, given `n`/`N` already step through changes.
+- Phase 2: where the configuration lives — per user, per repository, or
+  both layered — and its format.
+- Phase 6: which keys for search, given `n`/`N` already step through changes.
 
 ## Revision history
 - v1 (2026-12-06) — initial spec; phase 0 (prototype) landed as c43fc39.
@@ -127,3 +166,5 @@ git repository, not only pixelmaster.
   context lines, stopping at neighbours); checks saved per repository in
   git's common dir, written atomically, corrupt file refused; no pruning.
   Three phase-1 open questions closed.
+- v3 (2026-12-06) — new phase 2, context by code unit plus an optional
+  configuration file; old phases 2–8 renumbered 3–9.
