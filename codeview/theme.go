@@ -23,6 +23,7 @@ type Theme struct {
 	RemovedMarker     color.Color
 	ModifiedMarker    color.Color
 	TickChecked       color.Color
+	Fresh             color.Color
 	ScrollTrack       color.Color
 	ScrollThumb       color.Color
 	Syntax            map[syntax.Kind]color.Color
@@ -59,6 +60,7 @@ var DarkTheme = Theme{
 	RemovedMarker:     hex(0xf85149),
 	ModifiedMarker:    hex(0xd29922),
 	TickChecked:       hex(0x30363d),
+	Fresh:             hex(0xe3b341),
 	ScrollTrack:       hex(0x10151c),
 	ScrollThumb:       color.NRGBA{0x8b, 0x94, 0x9e, 0x40},
 	Syntax: map[syntax.Kind]color.Color{

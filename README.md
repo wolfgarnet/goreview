@@ -6,12 +6,14 @@ around the changes, and every change checkable as reviewed. Built on
 
 ```bash
 go build -o codereview ./cmd/codereview
-./codereview -C ../some-repo                 # working tree vs HEAD
+./codereview -C ../some-repo                 # working tree vs HEAD, staged included
 ./codereview -C ../some-repo master...HEAD   # a branch
 ./codereview -C ../some-repo HEAD~3          # the last three commits
 ```
 
-Arguments after the flags go to `git diff` unchanged. `-fontsize` sets the code
+Arguments after the flags go to `git diff` unchanged; none means `HEAD`.
+Untracked files are in no diff: `git add -N <file>` shows a new file without
+staging it. `-fontsize` sets the code
 size before HiDPI scaling, over the configuration's.
 
 | Key | Does |
@@ -22,8 +24,13 @@ size before HiDPI scaling, over the configuration's.
 | `Space` | toggle the change in focus |
 | `e` | open every fold / close them all |
 | `[` / `]` | previous / next file |
+| `r` | reload: run the diff again, keeping checks and your place |
 | `j` `k`, arrows, PgUp/PgDn, Home/End, wheel | scroll |
 | `h` `l`, Shift+wheel | scroll sideways |
+
+After a reload, changes that were not there before carry a yellow dot, a
+yellow scrollbar tick and a `*` in the file list until checked, and the footer
+says how many arrived and went.
 
 Click a change's box to toggle it, a fold to open it, and the scrollbar (one
 tick per change, grey once reviewed) to jump.

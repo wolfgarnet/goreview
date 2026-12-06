@@ -55,12 +55,18 @@ type CodeView struct {
 
 	// problem is shown in the footer until the next check saves cleanly.
 	problem string
+	// notice is shown in the footer for noticeTicks updates.
+	notice      string
+	noticeTicks int
 
 	// OnFileShown fires when the view moves to another file by itself, so the
 	// host can follow it in its file list.
 	OnFileShown func(index int)
 	// OnProgress fires when a change in file is checked or unchecked.
 	OnProgress func(file *review.File)
+	// OnReload fires when the reviewer asks to reload; the host loads and
+	// hands the result to SetReview.
+	OnReload func()
 }
 
 // Settings shape the view.
@@ -133,6 +139,61 @@ func (view *CodeView) ShowFile(index int) {
 	}
 }
 
+// Review is the review on show.
+func (view *CodeView) Review() *review.Review { return view.review }
+
+// SetReview replaces the review, as after a reload, keeping the reviewer's
+// place: the same file by path (or the one now at its position), the same
+// change by identity, else the same scroll position.
+func (view *CodeView) SetReview(reviewed *review.Review) {
+	path, changeID := "", ""
+	previousIndex, scroll := view.fileIndex, view.scroll
+	if view.file != nil {
+		path = view.file.Diff.Path()
+		if view.current >= 0 {
+			changeID = view.file.Changes[view.current].ID
+		}
+	}
+
+	view.review = reviewed
+	view.file, view.fileIndex = nil, -1
+	view.rows, view.segments = nil, nil
+	if len(reviewed.Files) == 0 {
+		return
+	}
+	index := min(max(previousIndex, 0), len(reviewed.Files)-1)
+	for candidate, file := range reviewed.Files {
+		if file.Diff.Path() == path {
+			index = candidate
+			break
+		}
+	}
+	view.ShowFile(index)
+	if view.file.Diff.Path() == path {
+		view.scroll = view.clampScroll(scroll)
+		view.scrollTarget = view.scroll
+		view.current = -1
+		for candidate, change := range view.file.Changes {
+			if change.ID == changeID {
+				view.focusChange(candidate, true)
+				break
+			}
+		}
+	}
+	if view.OnFileShown != nil {
+		view.OnFileShown(index)
+	}
+}
+
+// SetProblem shows an error in the footer until the next check saves.
+func (view *CodeView) SetProblem(problem string) { view.problem = problem }
+
+// Notify shows a message in the footer for a few seconds.
+func (view *CodeView) Notify(message string) {
+	view.notice = message
+	view.noticeTicks = 4 * ebiten.TPS()
+}
+
 // FileIndex is the file on show.
 func (view *CodeView) FileIndex() int { return view.fileIndex }
 
@@ -151,6 +212,7 @@ type layout struct {
 	body       image.Rectangle
 	footer     image.Rectangle
 	scrollbar  image.Rectangle
+	freshX     float64 // centre of the dot marking a fresh change
 	checkboxX  float64
 	oldNumberX float64 // right edge of the old line number
 	newNumberX float64 // right edge of the new line number
@@ -177,6 +239,8 @@ func (view *CodeView) layout() layout {
 	numberWidth := float64(digits) * view.characterWidth
 	gap := view.characterWidth
 	x := float64(rect.Min.X) + 6*view.scale
+	result.freshX = x + 4*view.scale
+	x += 10 * view.scale
 	result.checkboxX = x
 	x += view.lineHeight + gap
 	result.oldNumberX = x + numberWidth
@@ -312,6 +376,12 @@ func (view *CodeView) toggleAllFolds() {
 // Update is part of ebitenui's widget interface.
 func (view *CodeView) Update(updateObject *widget.UpdateObject) {
 	view.widget.Update(updateObject)
+	if view.noticeTicks > 0 {
+		view.noticeTicks--
+	}
+	if inpututil.IsKeyJustPressed(ebiten.KeyR) && view.OnReload != nil {
+		view.OnReload()
+	}
 	if view.file == nil {
 		return
 	}
@@ -503,6 +573,10 @@ func (view *CodeView) drawBody(screen *ebiten.Image, geometry layout) {
 		}
 		if row.Change >= 0 && view.file.Changes[row.Change].First == row.Line {
 			view.drawCheckbox(body, geometry.checkboxX, top, checked)
+			if view.file.Fresh[row.Change] {
+				radius := float32(math.Max(2, 3*view.scale))
+				vector.FillCircle(body, float32(geometry.freshX), float32(top+view.lineHeight/2), radius, theme.Fresh, true)
+			}
 		}
 
 		if line.Old > 0 {
@@ -571,6 +645,8 @@ func (view *CodeView) drawScrollbar(screen *ebiten.Image, geometry layout) {
 		switch {
 		case view.file.Checked[index]:
 			colour = view.theme.TickChecked
+		case view.file.Fresh[index]:
+			colour = view.theme.Fresh
 		case change.Added == 0:
 			colour = view.theme.RemovedMarker
 		case change.Removed > 0:
@@ -599,6 +675,9 @@ func (view *CodeView) drawHeader(screen *ebiten.Image, geometry layout) {
 	view.drawText(screen, name, x+3*view.characterWidth, top, view.theme.Text, text.AlignStart)
 
 	progress := fmt.Sprintf("%d / %d changes reviewed", view.file.Reviewed(), len(view.file.Changes))
+	if fresh := view.file.FreshOpen(); fresh > 0 {
+		progress = fmt.Sprintf("%d new   ", fresh) + progress
+	}
 	colour := view.theme.Dim
 	if view.file.Done() {
 		colour = view.theme.AddedMarker
@@ -610,10 +689,13 @@ func (view *CodeView) drawFooter(screen *ebiten.Image, geometry layout) {
 	footer := geometry.footer
 	fill(screen, footer, view.theme.HeaderBackground)
 	top := float64(footer.Min.Y) + (float64(footer.Dy())-view.lineHeight)/2
-	if view.problem != "" {
+	switch {
+	case view.problem != "":
 		view.drawText(screen, view.problem, float64(footer.Min.X)+12*view.scale, top, view.theme.RemovedMarker, text.AlignStart)
-	} else {
-		help := "n/N change   u next unreviewed   x review+next   space toggle   e folds   [ ] file   j/k scroll   h/l sideways"
+	case view.noticeTicks > 0:
+		view.drawText(screen, view.notice, float64(footer.Min.X)+12*view.scale, top, view.theme.Fresh, text.AlignStart)
+	default:
+		help := "n/N change   u next unreviewed   x review+next   space toggle   e folds   [ ] file   r reload   j/k scroll"
 		view.drawText(screen, help, float64(footer.Min.X)+12*view.scale, top, view.theme.Dim, text.AlignStart)
 	}
 

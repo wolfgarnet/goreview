@@ -38,6 +38,9 @@ type File struct {
 	Diff    *diff.File
 	Changes []Change
 	Checked []bool
+	// Fresh marks the changes that were not in the previous load; all false
+	// on a first load. See Compare.
+	Fresh []bool
 
 	// Spans colours each line of Diff.Lines; nil for files without colours.
 	Spans [][]syntax.Span
@@ -69,6 +72,7 @@ func New(files []*diff.File) *Review {
 			reviewed.Changes[index].ID = identify(file, reviewed.Changes[index])
 		}
 		reviewed.Checked = make([]bool, len(reviewed.Changes))
+		reviewed.Fresh = make([]bool, len(reviewed.Changes))
 		if syntax.Supported(file.Path()) {
 			reviewed.Spans = highlight(file)
 		}
@@ -100,6 +104,67 @@ func (review *Review) SetChecked(file *File, index int, checked bool) error {
 		return nil
 	}
 	return review.checks.Mark(file.Changes[index].ID, checked)
+}
+
+// Compare relates a reload to the review it replaces. It marks every change
+// whose identity the previous review did not have as Fresh, carries opened
+// folds over for files that are unchanged, and counts the changes that are
+// fresh and the ones that are gone.
+func (review *Review) Compare(previous *Review) (int, int) {
+	before := map[string]bool{}
+	previousFiles := map[string]*File{}
+	for _, file := range previous.Files {
+		previousFiles[file.Diff.Path()] = file
+		for _, change := range file.Changes {
+			before[change.ID] = true
+		}
+	}
+	after := map[string]bool{}
+	fresh := 0
+	for _, file := range review.Files {
+		for index, change := range file.Changes {
+			after[change.ID] = true
+			if !before[change.ID] {
+				file.Fresh[index] = true
+				fresh++
+			}
+		}
+		if old, ok := previousFiles[file.Diff.Path()]; ok && sameLines(old.Diff, file.Diff) {
+			file.Expanded = old.Expanded
+		}
+	}
+	gone := 0
+	for id := range before {
+		if !after[id] {
+			gone++
+		}
+	}
+	return fresh, gone
+}
+
+// sameLines reports whether two loads of a file show the same diff, so line
+// indices in one mean the same lines in the other.
+func sameLines(first *diff.File, second *diff.File) bool {
+	if len(first.Lines) != len(second.Lines) {
+		return false
+	}
+	for index := range first.Lines {
+		if first.Lines[index] != second.Lines[index] {
+			return false
+		}
+	}
+	return true
+}
+
+// FreshOpen counts the fresh changes not yet checked.
+func (file *File) FreshOpen() int {
+	count := 0
+	for index, fresh := range file.Fresh {
+		if fresh && !file.Checked[index] {
+			count++
+		}
+	}
+	return count
 }
 
 // Reviewed counts checked changes.

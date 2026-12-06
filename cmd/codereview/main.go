@@ -4,7 +4,8 @@
 //	codereview [-C dir] [git diff arguments]
 //
 // The arguments go to git diff unchanged: none compares the working tree to
-// HEAD, "master...HEAD" shows a branch, "HEAD~3" the last three commits.
+// HEAD (staged work included), "master...HEAD" shows a branch, "HEAD~3" the
+// last three commits. Press r to run the diff again.
 //
 // Checks are saved as they are made, in the repository's .git/codereview/,
 // keyed by each change's content: a change that is the same in a later
@@ -33,9 +34,8 @@ import (
 
 	"github.com/wolfgarnet/codereview/codeview"
 	"github.com/wolfgarnet/codereview/config"
-	"github.com/wolfgarnet/codereview/diff"
 	"github.com/wolfgarnet/codereview/review"
-	"github.com/wolfgarnet/codereview/scope"
+	"github.com/wolfgarnet/codereview/session"
 	"github.com/wolfgarnet/codereview/store"
 )
 
@@ -60,16 +60,6 @@ func main() {
 		settings.Display.FontSize = *fontSize
 	}
 
-	files, err := diff.Load(*directory, flag.Args())
-	if err != nil {
-		log.Fatal(err)
-	}
-	reviewed := review.New(files)
-	scopeSettings := settings.Scope()
-	for _, file := range reviewed.Files {
-		scope.Apply(file, scopeSettings)
-	}
-
 	checksPath, err := store.Locate(*directory)
 	if err != nil {
 		log.Fatal(err)
@@ -78,7 +68,16 @@ func main() {
 	if err != nil {
 		log.Fatalf("%v\n(move the file aside to start with no checks)", err)
 	}
-	reviewed.UseChecks(checks)
+	loader := &session.Loader{
+		Directory: *directory,
+		Arguments: flag.Args(),
+		Scope:     settings.Scope(),
+		Checks:    checks,
+	}
+	reviewed, _, err := loader.Load(nil)
+	if err != nil {
+		log.Fatal(err)
+	}
 
 	scale := ebiten.Monitor().DeviceScaleFactor()
 	source, err := text.NewGoTextFaceSource(bytes.NewReader(gomono.TTF))
@@ -93,6 +92,7 @@ func main() {
 		TabWidth: settings.Display.TabWidth,
 	}
 	app := newApp(reviewed, codeFace, &listFace, scale, viewSettings)
+	app.view.OnReload = func() { app.reload(loader) }
 
 	title := "codereview"
 	if len(flag.Args()) > 0 {
@@ -130,12 +130,9 @@ func newApp(reviewed *review.Review, codeFace *text.GoTextFace, listFace *text.F
 	)
 
 	result.view = codeview.New(reviewed, codeFace, scale, viewSettings)
-	result.list = result.newFileList(reviewed, listFace)
+	result.list = result.newFileList(listFace)
 
-	for _, file := range reviewed.Files {
-		result.entries = append(result.entries, file)
-	}
-	result.list.SetEntries(result.entries)
+	result.setEntries(reviewed)
 
 	result.view.OnFileShown = func(index int) {
 		result.following = true
@@ -157,7 +154,30 @@ func newApp(reviewed *review.Review, codeFace *text.GoTextFace, listFace *text.F
 	return result
 }
 
-func (app *app) newFileList(reviewed *review.Review, face *text.Face) *widget.List {
+// setEntries fills the file list from a review.
+func (app *app) setEntries(reviewed *review.Review) {
+	app.entries = nil
+	for _, file := range reviewed.Files {
+		app.entries = append(app.entries, file)
+	}
+	app.list.SetEntries(app.entries)
+}
+
+// reload runs the diff again and swaps the result in, keeping the
+// reviewer's place. A failed reload leaves the review as it was.
+func (app *app) reload(loader *session.Loader) {
+	reviewed, summary, err := loader.Load(app.view.Review())
+	if err != nil {
+		app.view.SetProblem("Reload failed: " + err.Error())
+		return
+	}
+	app.view.SetProblem("")
+	app.setEntries(reviewed)
+	app.view.SetReview(reviewed)
+	app.view.Notify(summary.String())
+}
+
+func (app *app) newFileList(face *text.Face) *widget.List {
 	theme := codeview.DarkTheme
 	scale := app.scale
 	panel := image.NewNineSliceColor(theme.HeaderBackground)
@@ -207,7 +227,7 @@ func (app *app) newFileList(reviewed *review.Review, face *text.Face) *widget.Li
 			if app.following {
 				return
 			}
-			for index, file := range reviewed.Files {
+			for index, file := range app.view.Review().Files {
 				if file == args.Entry {
 					app.view.ShowFile(index)
 				}
@@ -216,8 +236,9 @@ func (app *app) newFileList(reviewed *review.Review, face *text.Face) *widget.Li
 	)
 }
 
-// fileLabel is a file's line in the list: a done mark or its progress, its
-// status, and its path, shortened from the left to fit.
+// fileLabel is a file's line in the list: a done mark or its progress, a
+// star when it has new changes still open, its status, and its path,
+// shortened from the left to fit.
 func fileLabel(file *review.File) string {
 	progress := fmt.Sprintf("%d/%d", file.Reviewed(), len(file.Changes))
 	if file.Done() {
@@ -234,7 +255,11 @@ func fileLabel(file *review.File) string {
 		}
 		name = directory + "/" + base
 	}
-	return fmt.Sprintf("%-5s %s %s", progress, file.Diff.Status.Letter(), name)
+	marker := " "
+	if file.FreshOpen() > 0 {
+		marker = "*"
+	}
+	return fmt.Sprintf("%-5s%s %s %s", progress, marker, file.Diff.Status.Letter(), name)
 }
 
 func (app *app) Update() error {

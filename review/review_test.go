@@ -182,3 +182,43 @@ func TestSetChecked(t *testing.T) {
 	assert.Empty(t, checks.reviewed)
 	assert.Equal(t, []bool{false}, file.Checked)
 }
+
+func TestCompare(t *testing.T) {
+	before := New([]*diff.File{
+		fileOf("a.go", join([]string{"-one", "+uno"}, unchanged("gap", 10), []string{"-two", "+dos"})...),
+		fileOf("same.go", "+same"),
+		fileOf("gone.go", "+bye"),
+	})
+	before.Files[0].Expanded[2] = true
+	before.Files[1].Expanded[0] = true
+
+	after := New([]*diff.File{
+		fileOf("a.go", join([]string{"-one", "+uno"}, unchanged("gap", 10), []string{"-two", "+deux"})...),
+		fileOf("same.go", "+same"),
+		fileOf("new.go", "+hello"),
+	})
+	fresh, gone := after.Compare(before)
+
+	assert.Equal(t, 2, fresh, "the reworked change and the new file's change")
+	assert.Equal(t, 2, gone, "the old version of the reworked change and the deleted file's change")
+	assert.Equal(t, []bool{false, true}, after.Files[0].Fresh)
+	assert.Equal(t, []bool{false}, after.Files[1].Fresh)
+	assert.Equal(t, []bool{true}, after.Files[2].Fresh)
+
+	assert.Empty(t, after.Files[0].Expanded, "a file whose lines changed starts with its folds closed")
+	assert.Equal(t, map[int]bool{0: true}, after.Files[1].Expanded, "an unchanged file keeps its open folds")
+}
+
+func TestFirstLoadHasNothingFresh(t *testing.T) {
+	reviewed := New([]*diff.File{fileOf("a.go", "+x", " y", "-z")})
+	assert.Equal(t, []bool{false, false}, reviewed.Files[0].Fresh)
+	assert.Zero(t, reviewed.Files[0].FreshOpen())
+}
+
+func TestFreshOpen(t *testing.T) {
+	reviewed := New([]*diff.File{fileOf("a.go", "+x", " y", "-z", " w", "+v")})
+	file := reviewed.Files[0]
+	file.Fresh = []bool{true, true, false}
+	file.Checked = []bool{false, true, false}
+	assert.Equal(t, 1, file.FreshOpen(), "fresh and unchecked only")
+}

@@ -38,6 +38,7 @@ git repository, not only pixelmaster.
 - `cmd/codereview/` — the app: window, file list, wiring.
 - `store/` — the check store (phase 1).
 - `scope/`, `config/` — context finders and the configuration (phase 2).
+- `session/` — loading and reloading (phase 3).
 - New in later phases: navigation index (phase 7), GitHub fetch (phase 9).
 
 ## Phases
@@ -52,7 +53,7 @@ git repository, not only pixelmaster.
   lines — the whole Go declaration, the enclosing JSON object or array
   (widened while small), an indentation block for other files — with size
   caps; every default overridable from an optional configuration file.
-- [ ] **Phase 3 — Reload**: `r` re-runs git diff in place, keeps checks, and
+- [x] **Phase 3 — Reload**: `r` re-runs git diff in place, keeps checks, and
   flags changes that are new since the last load.
 - [ ] **Phase 4 — Notes and export**: a note on any change; export every note
   as Markdown with file and line references.
@@ -179,7 +180,34 @@ git repository, not only pixelmaster.
 - Defaults live once, in `scope.DefaultSettings` (plus fold minimum and font
   size in `config.Default`); a test asserts the two agree.
 
+### Reload (phase 3)
+- `session.Loader` holds the directory, git arguments, scope settings and the
+  open check store; `Load(previous)` is the one path for the first load and
+  every reload: diff → `review.New` → `scope.Apply` → `UseChecks` →
+  `Compare(previous)`.
+- `review.Review.Compare` marks `File.Fresh` for every change whose id the
+  previous load lacked and counts fresh and gone ids. Fresh is relative to
+  the previous load in this session only — never stored. A reworked change
+  is fresh (new id) and its old id is gone.
+- Opened folds are keyed by line index, so they carry over only for a file
+  whose diff lines are identical; any other file starts closed.
+- `CodeView.SetReview` keeps the place: the file by path (else the file now
+  at the old position, clamped), the change by id, else the scroll offset.
+  It tells the host through `OnFileShown`, so the list follows.
+- Fresh, unchecked changes show a yellow dot by the checkbox, a yellow
+  scrollbar tick, a `*` in the file list and "N new" in the header. The
+  footer shows the reload summary for four seconds, in yellow; a failed
+  reload shows its error and keeps the old review.
+- Reload runs on the UI goroutine: about 200 ms on 60 pixelmaster commits,
+  a visible pause. Move it off-thread if it grows.
+- **Found and fixed:** with no arguments the tool ran plain `git diff`, which
+  compares the working tree with the *index* — staged work vanished from the
+  review, contrary to the README. No arguments now means `HEAD`.
+- Untracked files are in no git diff; the README points at `git add -N`.
+  Showing them automatically is a candidate for later.
+
 ## Open questions
+- Show untracked files without `git add -N`?
 - A Markdown finder (the enclosing heading's section)? Prose files get only
   fixed lines today.
 - Phase 6: which keys for search, given `n`/`N` already step through changes.
@@ -197,3 +225,6 @@ git repository, not only pixelmaster.
   ranges drive folding; `context.always` added; layered YAML configuration
   (user + repository, strict keys). Config open question closed; Markdown
   finder raised.
+- v5 (2026-12-06) — phase 3: reload through `session.Loader`, fresh-change
+  flags, place kept by path and id, folds carried for unchanged files;
+  no-argument diff fixed to compare against HEAD; untracked files raised.

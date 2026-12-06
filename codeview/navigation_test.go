@@ -80,3 +80,76 @@ func TestShownFileIsReported(t *testing.T) {
 
 	assert.Equal(t, []int{1}, shown)
 }
+
+// reviewOf builds a review from (path, pattern) pairs.
+func reviewOf(pairs ...string) *review.Review {
+	var files []*diff.File
+	for index := 0; index < len(pairs); index += 2 {
+		file := fileFrom(pairs[index+1]).Diff
+		file.OldPath, file.NewPath = pairs[index], pairs[index]
+		files = append(files, file)
+	}
+	return review.New(files)
+}
+
+func TestSetReviewKeepsThePlace(t *testing.T) {
+	testCases := []struct {
+		name       string
+		before     []string
+		start      position
+		after      []string
+		wantPath   string
+		wantChange int
+	}{
+		{
+			name:   "same file and change, after a file was added in front",
+			before: []string{"b.go", "+.+.+"}, start: position{0, 2},
+			after:    []string{"a.go", "+", "b.go", "+.+.+"},
+			wantPath: "b.go", wantChange: 2,
+		},
+		{
+			name:   "the change moved within the file",
+			before: []string{"b.go", "..+.-"}, start: position{0, 1},
+			after:    []string{"b.go", "+....+..-"},
+			wantPath: "b.go", wantChange: -1,
+		},
+		{
+			name:   "the file went away: the one now at its position",
+			before: []string{"a.go", "+", "b.go", "+", "c.go", "+"}, start: position{1, 0},
+			after:    []string{"a.go", "+", "c.go", "+"},
+			wantPath: "c.go", wantChange: 0,
+		},
+		{
+			name:   "the last file went away: the new last one",
+			before: []string{"a.go", "+", "b.go", "+"}, start: position{1, 0},
+			after:    []string{"a.go", "+"},
+			wantPath: "a.go", wantChange: 0,
+		},
+	}
+
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			view := newTestView(t, "+")
+			view.SetReview(reviewOf(testCase.before...))
+			view.goTo(testCase.start.file, testCase.start.change)
+			var shown []int
+			view.OnFileShown = func(index int) { shown = append(shown, index) }
+
+			view.SetReview(reviewOf(testCase.after...))
+
+			require.NotNil(t, view.file)
+			assert.Equal(t, testCase.wantPath, view.file.Diff.Path())
+			assert.Equal(t, []int{view.FileIndex()}, shown, "the host's list is told where the view is")
+			if testCase.wantChange >= 0 {
+				assert.Equal(t, testCase.wantChange, view.current)
+			}
+		})
+	}
+}
+
+func TestSetReviewWithNoFiles(t *testing.T) {
+	view := newTestView(t, "+")
+	view.SetReview(review.New(nil))
+	assert.Nil(t, view.file)
+	assert.Equal(t, -1, view.FileIndex())
+}
