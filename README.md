@@ -27,6 +27,7 @@ size before HiDPI scaling, over the configuration's.
 | `r` | reload: run the diff again, keeping checks and your place |
 | `c` | write or edit the note on the change (Enter or a click elsewhere saves, Escape cancels, empty removes) |
 | `m` | export every note as Markdown: copied, and written to `.git/codereview/notes.md` |
+| `<` / `>` | review the previous / next commit of the range (see below) |
 | `/` or `Ctrl+F` | search this file: matches highlight as you type; Enter / Shift+Enter step through them |
 | `F3` / `Shift+F3` | next / previous match — also after the search is closed, bringing the last query back |
 | `Ctrl`+click | go to the definition (Go code); holding Ctrl underlines what can be clicked |
@@ -71,6 +72,19 @@ Checks are saved as you make them, in the reviewed repository's
 change is remembered by its content: the file path, its lines, and up to three
 unchanged lines either side. After a new commit, changes that are still the
 same stay checked even if they moved; changes that differ come back unchecked.
+
+## Commit by commit
+
+When the range spans several commits — `HEAD~3`, `master..feature`,
+`master...HEAD` — a list above the files picks what to review: all of it,
+one commit (against its parent), or the uncommitted changes when the range
+reaches the working tree. `<` and `>` step through it. Other arguments
+(paths, flags, two revisions) review the diff as given, with no list.
+
+Checks and notes are kept by content, so a change that is the same in one
+commit and in the whole range is checked in both; one that a later commit
+reworked is checked separately, being different code. Reloading keeps the
+commit picked while it is still in the range.
 
 ## Go to definition
 

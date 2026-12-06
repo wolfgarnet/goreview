@@ -110,9 +110,17 @@ func main() {
 		TabWidth: settings.Display.TabWidth,
 	}
 	app := newApp(reviewed, codeFace, &listFace, scale, viewSettings)
-	app.title = title
+	app.title, app.rangeTitle = title, title
+	app.loader = loader
 	app.exportPath = filepath.Join(filepath.Dir(checksPath), "notes.md")
-	app.view.OnReload = func() { app.reload(loader) }
+	app.view.OnReload = app.reload
+	app.newCommitPicker(&listFace)
+	commitRange, err := session.Commits(*directory, flag.Args())
+	if err != nil {
+		log.Fatal(err)
+	}
+	app.setRange(commitRange)
+	app.view.OnStepCommit = app.stepCommit
 	app.clipboard = clip.Open()
 	app.view.OnCopy = app.copyToClipboard
 	app.newNavigator(*directory, &listFace)
@@ -122,7 +130,7 @@ func main() {
 	app.view.OnHover = app.hover
 	app.startIndexing(reviewed)
 
-	ebiten.SetWindowTitle("codereview " + title)
+	app.applyChoice()
 	ebiten.SetWindowSize(1600, 1000)
 	ebiten.SetWindowResizingMode(ebiten.WindowResizingModeEnabled)
 	if err := ebiten.RunGame(app); err != nil {
@@ -142,8 +150,14 @@ type app struct {
 	search *searchBar
 	// navigator owns Go navigation: the index, back stack, references panel.
 	navigator *navigator
-	// title names what is reviewed; exportPath is where notes are written.
+	// left holds the commit picker, when the range has one, and the files.
+	left   *widget.Container
+	picker *commitPicker
+	loader *session.Loader
+	// title names what is reviewed; rangeTitle the whole range given on the
+	// command line; exportPath is where notes are written.
 	title      string
+	rangeTitle string
 	exportPath string
 	clipboard  *clip.Clipboard
 	// following is set while the list is being moved to match the view, so
@@ -190,7 +204,14 @@ func newApp(reviewed *review.Review, codeFace *text.GoTextFace, listFace *text.F
 	result.view.OnFind = result.find
 	result.view.OnExport = result.exportNotes
 
-	root.AddChild(result.list)
+	result.left = widget.NewContainer(
+		widget.ContainerOpts.Layout(widget.NewGridLayout(
+			widget.GridLayoutOpts.Columns(1),
+			widget.GridLayoutOpts.Stretch([]bool{true}, []bool{false, true}),
+		)),
+	)
+	result.left.AddChild(&fixedHeight{Container: widget.NewContainer()}, result.list)
+	root.AddChild(result.left)
 	root.AddChild(result.right)
 	result.ui = &ebitenui.UI{Container: root}
 
@@ -248,19 +269,43 @@ func (app *app) setEntries(reviewed *review.Review) {
 }
 
 // reload runs the diff again and swaps the result in, keeping the
-// reviewer's place. A failed reload leaves the review as it was.
-func (app *app) reload(loader *session.Loader) {
-	reviewed, summary, err := loader.Load(app.view.Review())
+// reviewer's place. The range's commits are listed again: the commit picked
+// stays picked while it is in the range, else the whole range is reviewed.
+// A failed reload leaves the review as it was.
+func (app *app) reload() {
+	commitRange, err := session.Commits(app.loader.Directory, app.loader.Arguments)
+	if err != nil {
+		app.view.SetProblem("Reload failed: " + err.Error())
+		return
+	}
+	changed := app.setRange(commitRange)
+	app.loader.Selected = app.selectedArguments()
+	previous := app.view.Review()
+	if changed {
+		previous = nil // another choice: nothing in it is new since the last
+	}
+	reviewed, summary, err := app.loader.Load(previous)
 	if err != nil {
 		app.view.SetProblem("Reload failed: " + err.Error())
 		return
 	}
 	app.view.SetProblem("")
+	app.showReview(reviewed)
+	if changed {
+		app.view.Notify("The commit picked is no longer in the range: reviewing all of it")
+	} else {
+		app.view.Notify(summary.String())
+	}
+}
+
+// showReview puts a freshly loaded review on show, keeping the reviewer's
+// place by file path where it can.
+func (app *app) showReview(reviewed *review.Review) {
 	app.setEntries(reviewed)
 	app.forgetPlaces()
 	app.view.SetReview(reviewed)
-	app.view.Notify(summary.String())
 	app.startIndexing(reviewed)
+	app.applyChoice()
 }
 
 func (app *app) newFileList(face *text.Face) *widget.List {

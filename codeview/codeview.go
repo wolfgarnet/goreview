@@ -120,6 +120,11 @@ type CodeView struct {
 	hover   hoverMark
 	// pointer is set while the mouse cursor is the hand, to set it once.
 	pointer bool
+	// OnStepCommit fires on < and > to review the previous or next commit
+	// of the range.
+	OnStepCommit func(direction int)
+	// scope names the commit reviewed in the header, or "" for the range.
+	scope string
 	// canBack and canForward say whether there is somewhere to go back
 	// and forward to, for the header.
 	canBack    bool
@@ -266,6 +271,9 @@ func (view *CodeView) Notify(message string) {
 	view.notice = message
 	view.noticeTicks = 4 * ebiten.TPS()
 }
+
+// SetScope names the commit reviewed in the header; "" for the whole range.
+func (view *CodeView) SetScope(scope string) { view.scope = scope }
 
 // SetStatus sets the text at the right of the footer; "" clears it.
 func (view *CodeView) SetStatus(status string) { view.status = status }
@@ -475,6 +483,18 @@ func (view *CodeView) Update(updateObject *widget.UpdateObject) {
 	}
 	if !view.Suspended && inpututil.IsKeyJustPressed(ebiten.KeyR) && view.OnReload != nil {
 		view.OnReload()
+	}
+	// < and > step commits here, before the check for a file: a commit
+	// with nothing to show must not trap the reviewer in it.
+	if !view.Suspended && view.OnStepCommit != nil {
+		if typed('<') {
+			view.OnStepCommit(-1)
+			return
+		}
+		if typed('>') {
+			view.OnStepCommit(1)
+			return
+		}
 	}
 	if view.file == nil {
 		return
@@ -1109,6 +1129,10 @@ func (view *CodeView) drawHeader(screen *ebiten.Image, geometry layout) {
 	top := float64(header.Min.Y) + (float64(header.Dy())-view.lineHeight)/2
 	x := float64(header.Min.X) + 12*view.scale
 
+	if view.scope != "" {
+		view.drawText(screen, view.scope, x, top, view.theme.Dim, text.AlignStart)
+		x += text.Advance(view.scope, view.face) + 2*view.characterWidth
+	}
 	if view.InSource() {
 		const tag = "not in the diff"
 		view.drawText(screen, tag, x, top, view.theme.Fresh, text.AlignStart)
@@ -1181,7 +1205,7 @@ func (view *CodeView) drawFooter(screen *ebiten.Image, geometry layout) {
 	case view.noticeTicks > 0:
 		view.drawText(screen, view.notice, float64(footer.Min.X)+12*view.scale, top, view.theme.Fresh, text.AlignStart)
 	default:
-		help := "n/N change   u unreviewed   x review+next   space toggle   c note   m export   / find   ctrl+click definition   alt+← back   e folds   [ ] file   esc quit"
+		help := "n/N change   u unreviewed   x review+next   space toggle   c note   m export   / find   < > commit   ctrl+click definition   alt+← back   e folds   [ ] file   esc quit"
 		view.drawText(screen, help, float64(footer.Min.X)+12*view.scale, top, view.theme.Dim, text.AlignStart)
 	}
 	if view.status != "" {

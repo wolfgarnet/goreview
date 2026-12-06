@@ -15,9 +15,12 @@ import (
 type Loader struct {
 	Directory string
 	Arguments []string
-	Scope     scope.Settings
-	Checks    review.Checks
-	Notes     review.Notes
+	// Selected, when set, are the diff arguments loaded instead of
+	// Arguments: one commit of the range, picked by the reviewer.
+	Selected []string
+	Scope    scope.Settings
+	Checks   review.Checks
+	Notes    review.Notes
 }
 
 // Summary says what a reload changed.
@@ -46,6 +49,9 @@ func plural(count int, one string, many string) string {
 // counts them and the changes that went away.
 func (loader *Loader) Load(previous *review.Review) (*review.Review, Summary, error) {
 	arguments := loader.Arguments
+	if loader.Selected != nil {
+		arguments = loader.Selected
+	}
 	if len(arguments) == 0 {
 		// Plain git diff compares the working tree with the index, so staged
 		// work would vanish from the review; against HEAD it shows all of it.

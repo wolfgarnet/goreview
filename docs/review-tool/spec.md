@@ -67,9 +67,12 @@ git repository, not only pixelmaster.
   into files the diff does not touch, shown read-only in the same view with a
   back stack. Go only, via `go/packages`. (Proposed as 7a definition / 7b
   references; the user chose one phase.)
-- [ ] **Phase 8 — Commit by commit**: pick one commit of the range and review
-  only its changes.
-- [ ] **Phase 9 — GitHub pull requests**: `codereview pr <number>` fetches a
+- [x] **Phase 8 — Commit by commit**: pick one commit of the range and review
+  only its changes; `<` / `>` step commits.
+- [ ] **Phase 9 — Ask AI**: ask a question about the change in focus; an
+  agent CLI (configured, else the first of claude / codex / gemini found on
+  PATH) answers read-only, streamed into a panel, savable as the note.
+- [ ] **Phase 10 — GitHub pull requests**: `codereview pr <number>` fetches a
   pull request's diff through `gh`.
 
 ## Design notes
@@ -389,6 +392,37 @@ git repository, not only pixelmaster.
   module cache — they are not indexed), type definitions of a variable,
   implementations of an interface, non-Go languages.
 
+### Commit by commit (phase 8, decided at the boundary)
+- A picker above the file list: all commits, each commit oldest first,
+  and uncommitted changes when the range reaches the working tree. `<` /
+  `>` step it, matched by typed character (a Danish keyboard has a `<`
+  key; `{` `}` need AltGr, which reads as Ctrl).
+- Ranges with a picker: none (no: only uncommitted), `A`, `A..B`,
+  `A...B` (from the merge base); anything else gets none.
+- One commit's diff is against its first parent, or the empty tree for a
+  root commit.
+- Checks stay in the one store keyed by content: a change identical in a
+  commit and in the whole range is checked in both; one reworked later, or
+  whose surroundings changed, is checked separately — it is not the same
+  code. Accepted.
+- Built (phase 8): `session.Commits` reads the range with `git log
+  --reverse` (merge base for `...`, validated with `rev-parse --verify`,
+  so a path argument gets no picker); `CommitArguments` diffs `hash^`
+  against `hash`, or the empty tree (`hash-object -t tree --stdin`) for a
+  root; `Loader.Selected` overrides the range's arguments.
+- Picked over a dropdown: an always-visible list above the files, at most
+  8 rows tall before it scrolls — every commit in sight, and it reuses the
+  file list's widget. Only shown with at least two choices; a placeholder
+  keeps the file list in the column's stretching row otherwise.
+- Picking loads with no previous review, so nothing is marked new —
+  another commit is no later version of this one. The view keeps its file
+  by path. The header shows the commit's short hash; the window title and
+  the notes export title name it.
+- Reload re-reads the range, keeping the commit picked by hash
+  (`pickerKeys`/`keepChoice`, tested), else falling back to all, saying
+  so. `<` / `>` are handled before the view's no-file check, so an empty
+  commit cannot trap the reviewer.
+
 ## Open questions
 - Show or export notes whose change is no longer in the diff (it was
   reworked)? Today they stay in the store, invisible.
@@ -433,3 +467,9 @@ git repository, not only pixelmaster.
   file keys from the parsed file name. Ctrl-hover underlines clickable
   identifiers; the header shows `alt+←` / `alt+→` when there is somewhere to go,
   and returning marks the clicked identifier; Alt+→ goes forward again.
+- v10 (2026-12-06) — phase boundary: Ask AI added as phase 9, ahead of
+  GitHub (now 10); phase 8's picker, keys, ranges and check sharing
+  decided.
+- v11 (2026-12-06) — phase 8: commit picker (list above the files rather
+  than a dropdown), `<` / `>`, per-commit diffs incl. root, choice kept by
+  hash across reloads.
