@@ -1,0 +1,82 @@
+package codeview
+
+import (
+	"bytes"
+	"testing"
+
+	"github.com/hajimehoshi/ebiten/v2/text/v2"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"golang.org/x/image/font/gofont/gomono"
+
+	"github.com/wolfgarnet/codereview/diff"
+	"github.com/wolfgarnet/codereview/review"
+)
+
+func newTestView(t *testing.T, patterns ...string) *CodeView {
+	t.Helper()
+	source, err := text.NewGoTextFaceSource(bytes.NewReader(gomono.TTF))
+	require.NoError(t, err)
+	var files []*diff.File
+	for _, pattern := range patterns {
+		files = append(files, fileFrom(pattern).Diff)
+	}
+	view := New(review.New(files), &text.GoTextFace{Source: source, Size: 14}, 1)
+	view.ShowFile(0)
+	return view
+}
+
+type position struct {
+	file   int
+	change int
+}
+
+func TestStep(t *testing.T) {
+	testCases := []struct {
+		name      string
+		patterns  []string
+		checked   []position
+		start     position
+		direction int
+		unchecked bool
+		want      position
+	}{
+		{name: "next change in the same file", patterns: []string{"+.+"}, start: position{0, 0}, direction: 1, want: position{0, 1}},
+		{name: "next crosses into the next file", patterns: []string{"+", "..+"}, start: position{0, 0}, direction: 1, want: position{1, 0}},
+		{name: "files without changes are skipped", patterns: []string{"+", "...", "-"}, start: position{0, 0}, direction: 1, want: position{2, 0}},
+		{name: "previous crosses back to the last change", patterns: []string{"+.+", "-"}, start: position{1, 0}, direction: -1, want: position{0, 1}},
+		{name: "next wraps from the last file", patterns: []string{"+", "-"}, start: position{1, 0}, direction: 1, want: position{0, 0}},
+		{
+			name: "unreviewed skips checked changes", patterns: []string{"+.+.+"},
+			checked: []position{{0, 1}}, start: position{0, 0}, direction: 1, unchecked: true, want: position{0, 2},
+		},
+		{
+			name: "unreviewed stays put when everything else is checked", patterns: []string{"+.+"},
+			checked: []position{{0, 0}, {0, 1}}, start: position{0, 0}, direction: 1, unchecked: true, want: position{0, 0},
+		},
+	}
+
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			view := newTestView(t, testCase.patterns...)
+			for _, checked := range testCase.checked {
+				view.review.Files[checked.file].Checked[checked.change] = true
+			}
+			view.goTo(testCase.start.file, testCase.start.change)
+
+			view.step(testCase.direction, testCase.unchecked)
+
+			assert.Equal(t, testCase.want, position{view.FileIndex(), view.current})
+		})
+	}
+}
+
+func TestShownFileIsReported(t *testing.T) {
+	view := newTestView(t, "+", "-")
+	var shown []int
+	view.OnFileShown = func(index int) { shown = append(shown, index) }
+
+	view.step(1, false)
+
+	assert.Equal(t, []int{1}, shown)
+}

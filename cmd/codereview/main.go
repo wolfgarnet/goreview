@@ -1,0 +1,211 @@
+// Command codereview shows a git diff file by file, whole, with each change
+// checkable as reviewed.
+//
+//	codereview [-C dir] [git diff arguments]
+//
+// The arguments go to git diff unchanged: none compares the working tree to
+// HEAD, "master...HEAD" shows a branch, "HEAD~3" the last three commits.
+package main
+
+import (
+	"bytes"
+	"flag"
+	"fmt"
+	"image/color"
+	"log"
+	"os"
+	"path"
+	"strings"
+
+	"github.com/ebitenui/ebitenui"
+	"github.com/ebitenui/ebitenui/image"
+	"github.com/ebitenui/ebitenui/widget"
+	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2/text/v2"
+	"golang.org/x/image/font/gofont/gomono"
+
+	"github.com/wolfgarnet/codereview/codeview"
+	"github.com/wolfgarnet/codereview/diff"
+	"github.com/wolfgarnet/codereview/review"
+)
+
+func main() {
+	directory := flag.String("C", ".", "repository to review")
+	fontSize := flag.Float64("fontsize", 14, "code font size, before HiDPI scaling")
+	flag.Usage = func() {
+		fmt.Fprintln(os.Stderr, "usage: codereview [-C dir] [-fontsize n] [git diff arguments]")
+		flag.PrintDefaults()
+	}
+	flag.Parse()
+
+	files, err := diff.Load(*directory, flag.Args())
+	if err != nil {
+		log.Fatal(err)
+	}
+	reviewed := review.New(files)
+
+	scale := ebiten.Monitor().DeviceScaleFactor()
+	source, err := text.NewGoTextFaceSource(bytes.NewReader(gomono.TTF))
+	if err != nil {
+		log.Fatal(err)
+	}
+	codeFace := &text.GoTextFace{Source: source, Size: *fontSize * scale}
+	listFace := text.Face(&text.GoTextFace{Source: source, Size: (*fontSize - 1) * scale})
+
+	app := newApp(reviewed, codeFace, &listFace, scale)
+
+	title := "codereview"
+	if len(flag.Args()) > 0 {
+		title += " " + strings.Join(flag.Args(), " ")
+	}
+	ebiten.SetWindowTitle(title)
+	ebiten.SetWindowSize(1600, 1000)
+	ebiten.SetWindowResizingMode(ebiten.WindowResizingModeEnabled)
+	if err := ebiten.RunGame(app); err != nil {
+		log.Fatal(err)
+	}
+}
+
+type app struct {
+	ui      *ebitenui.UI
+	scale   float64
+	view    *codeview.CodeView
+	list    *widget.List
+	entries []any
+	// following is set while the list is being moved to match the view, so
+	// its selection handler does not send the view back.
+	following bool
+}
+
+func newApp(reviewed *review.Review, codeFace *text.GoTextFace, listFace *text.Face, scale float64) *app {
+	result := &app{scale: scale}
+
+	root := widget.NewContainer(
+		widget.ContainerOpts.BackgroundImage(image.NewNineSliceColor(codeview.DarkTheme.Background)),
+		widget.ContainerOpts.Layout(widget.NewGridLayout(
+			widget.GridLayoutOpts.Columns(2),
+			widget.GridLayoutOpts.Stretch([]bool{false, true}, []bool{true}),
+			widget.GridLayoutOpts.Spacing(int(2*scale), 0),
+		)),
+	)
+
+	result.view = codeview.New(reviewed, codeFace, scale)
+	result.list = result.newFileList(reviewed, listFace)
+
+	for _, file := range reviewed.Files {
+		result.entries = append(result.entries, file)
+	}
+	result.list.SetEntries(result.entries)
+
+	result.view.OnFileShown = func(index int) {
+		result.following = true
+		result.list.SetSelectedEntry(result.entries[index])
+		result.following = false
+	}
+	result.view.OnProgress = func(file *review.File) {
+		result.list.UpdateEntry(file)
+	}
+
+	root.AddChild(result.list)
+	root.AddChild(result.view)
+	result.ui = &ebitenui.UI{Container: root}
+
+	if len(result.entries) > 0 {
+		result.list.SetSelectedEntry(result.entries[0])
+		result.view.ShowFile(0)
+	}
+	return result
+}
+
+func (app *app) newFileList(reviewed *review.Review, face *text.Face) *widget.List {
+	theme := codeview.DarkTheme
+	scale := app.scale
+	panel := image.NewNineSliceColor(theme.HeaderBackground)
+	handle := &widget.ButtonImage{
+		Idle:    image.NewNineSliceColor(color.NRGBA{0x48, 0x50, 0x5a, 0xff}),
+		Hover:   image.NewNineSliceColor(color.NRGBA{0x60, 0x68, 0x72, 0xff}),
+		Pressed: image.NewNineSliceColor(color.NRGBA{0x70, 0x78, 0x82, 0xff}),
+	}
+	minimumHandle := int(12 * scale)
+
+	return widget.NewList(
+		widget.ListOpts.ContainerOpts(widget.ContainerOpts.WidgetOpts(
+			widget.WidgetOpts.MinSize(int(380*scale), 0),
+		)),
+		widget.ListOpts.ScrollContainerImage(&widget.ScrollContainerImage{
+			Idle: panel, Disabled: panel, Mask: panel,
+		}),
+		widget.ListOpts.SliderParams(&widget.SliderParams{
+			TrackImage:    &widget.SliderTrackImage{Idle: panel, Hover: panel},
+			HandleImage:   handle,
+			MinHandleSize: &minimumHandle,
+			TrackPadding:  widget.NewInsetsSimple(int(2 * scale)),
+		}),
+		widget.ListOpts.HideHorizontalSlider(),
+		widget.ListOpts.DisableDefaultKeys(true),
+		widget.ListOpts.EntryFontFace(face),
+		widget.ListOpts.EntryColor(&widget.ListEntryColor{
+			Selected:                   theme.Text,
+			Unselected:                 theme.Dim,
+			SelectedBackground:         color.NRGBA{0x1f, 0x3a, 0x5f, 0xff},
+			SelectingBackground:        color.NRGBA{0x21, 0x26, 0x2d, 0xff},
+			SelectingFocusedBackground: color.NRGBA{0x21, 0x26, 0x2d, 0xff},
+			SelectedFocusedBackground:  color.NRGBA{0x1f, 0x3a, 0x5f, 0xff},
+			FocusedBackground:          color.NRGBA{0x21, 0x26, 0x2d, 0xff},
+			DisabledUnselected:         theme.Dim,
+			DisabledSelected:           theme.Dim,
+			DisabledSelectedBackground: theme.HeaderBackground,
+		}),
+		widget.ListOpts.EntryLabelFunc(func(entry any) string {
+			return fileLabel(entry.(*review.File))
+		}),
+		widget.ListOpts.EntryTextPadding(&widget.Insets{
+			Left: int(10 * scale), Right: int(10 * scale), Top: int(4 * scale), Bottom: int(4 * scale),
+		}),
+		widget.ListOpts.EntryTextPosition(widget.TextPositionStart, widget.TextPositionCenter),
+		widget.ListOpts.EntrySelectedHandler(func(args *widget.ListEntrySelectedEventArgs) {
+			if app.following {
+				return
+			}
+			for index, file := range reviewed.Files {
+				if file == args.Entry {
+					app.view.ShowFile(index)
+				}
+			}
+		}),
+	)
+}
+
+// fileLabel is a file's line in the list: a done mark or its progress, its
+// status, and its path, shortened from the left to fit.
+func fileLabel(file *review.File) string {
+	progress := fmt.Sprintf("%d/%d", file.Reviewed(), len(file.Changes))
+	if file.Done() {
+		progress = "done"
+	}
+	name := file.Diff.Path()
+	const room = 30
+	if len(name) > room {
+		base := path.Base(name)
+		directory := path.Dir(name)
+		keep := max(0, room-len(base)-4)
+		if len(directory) > keep {
+			directory = "..." + directory[len(directory)-keep:]
+		}
+		name = directory + "/" + base
+	}
+	return fmt.Sprintf("%-5s %s %s", progress, file.Diff.Status.Letter(), name)
+}
+
+func (app *app) Update() error {
+	app.ui.Update()
+	return nil
+}
+
+func (app *app) Draw(screen *ebiten.Image) {
+	app.ui.Draw(screen)
+}
+
+func (app *app) Layout(outsideWidth int, outsideHeight int) (int, int) {
+	return int(float64(outsideWidth) * app.scale), int(float64(outsideHeight) * app.scale)
+}

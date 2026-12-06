@@ -1,0 +1,621 @@
+// Package codeview is an ebitenui widget that shows one changed file whole,
+// with its changes marked and checkable, and unchanged stretches folded.
+//
+// It draws text straight with ebiten's text/v2 and only the rows on screen,
+// so a file's length costs nothing per frame.
+package codeview
+
+import (
+	"fmt"
+	"image"
+	"image/color"
+	"math"
+	"strconv"
+
+	"github.com/ebitenui/ebitenui/widget"
+	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2/inpututil"
+	"github.com/hajimehoshi/ebiten/v2/text/v2"
+	"github.com/hajimehoshi/ebiten/v2/vector"
+
+	"github.com/wolfgarnet/codereview/diff"
+	"github.com/wolfgarnet/codereview/review"
+	"github.com/wolfgarnet/codereview/syntax"
+)
+
+// CodeView shows the files of a review one at a time.
+type CodeView struct {
+	widget *widget.Widget
+	face   *text.GoTextFace
+	theme  Theme
+	scale  float64
+
+	characterWidth float64
+	lineHeight     float64
+	textOffset     float64 // from a row's top to the text's top, centring it
+
+	folds    FoldSettings
+	tabWidth int
+
+	review    *review.Review
+	fileIndex int
+	file      *review.File
+	rows      []Row
+	changeRow []int       // per change, the row showing its first line
+	segments  [][]Segment // per line of the file
+	maxWidth  int         // widest line, in columns
+
+	scroll       float64 // first visible row, fractional while animating
+	scrollTarget float64
+	scrollColumn int
+	current      int // the change in focus, or -1
+	dragging     bool
+
+	drawOptions text.DrawOptions
+
+	// OnFileShown fires when the view moves to another file by itself, so the
+	// host can follow it in its file list.
+	OnFileShown func(index int)
+	// OnProgress fires when a change in file is checked or unchecked.
+	OnProgress func(file *review.File)
+}
+
+// New makes a view over a review. scale multiplies every size, for HiDPI.
+func New(reviewed *review.Review, face *text.GoTextFace, scale float64, options ...widget.WidgetOpt) *CodeView {
+	view := &CodeView{
+		widget:    widget.NewWidget(options...),
+		face:      face,
+		theme:     DarkTheme,
+		scale:     scale,
+		folds:     FoldSettings{Context: 6, Minimum: 4},
+		tabWidth:  4,
+		review:    reviewed,
+		fileIndex: -1,
+		current:   -1,
+	}
+	view.characterWidth = text.Advance("0", face)
+	view.lineHeight = math.Round(face.Size * 1.5)
+	metrics := face.Metrics()
+	view.textOffset = math.Round((view.lineHeight - (metrics.HAscent + metrics.HDescent)) / 2)
+	return view
+}
+
+// GetWidget is part of ebitenui's widget interface.
+func (view *CodeView) GetWidget() *widget.Widget { return view.widget }
+
+// SetLocation is part of ebitenui's widget interface.
+func (view *CodeView) SetLocation(rect image.Rectangle) { view.widget.Rect = rect }
+
+// PreferredSize is part of ebitenui's widget interface; the view wants
+// whatever room the layout gives it.
+func (view *CodeView) PreferredSize() (int, int) {
+	return int(400 * view.scale), int(300 * view.scale)
+}
+
+// Validate is part of ebitenui's widget interface.
+func (view *CodeView) Validate() {}
+
+// ShowFile switches to the file at index in the review.
+func (view *CodeView) ShowFile(index int) {
+	if index == view.fileIndex || index < 0 || index >= len(view.review.Files) {
+		return
+	}
+	view.fileIndex = index
+	view.file = view.review.Files[index]
+	view.segments = make([][]Segment, len(view.file.Diff.Lines))
+	view.maxWidth = 0
+	for lineIndex, line := range view.file.Diff.Lines {
+		var spans []syntax.Span
+		if view.file.Spans != nil {
+			spans = view.file.Spans[lineIndex]
+		}
+		segments, width := LayoutLine(line.Text, spans, view.tabWidth)
+		view.segments[lineIndex] = segments
+		view.maxWidth = max(view.maxWidth, width)
+	}
+	view.rebuildRows()
+	view.scroll, view.scrollTarget, view.scrollColumn = 0, 0, 0
+	view.current = -1
+	if len(view.file.Changes) > 0 {
+		view.focusChange(0, true)
+	}
+}
+
+// FileIndex is the file on show.
+func (view *CodeView) FileIndex() int { return view.fileIndex }
+
+func (view *CodeView) rebuildRows() {
+	view.rows = BuildRows(view.file, view.folds)
+	view.changeRow = make([]int, len(view.file.Changes))
+	for index, change := range view.file.Changes {
+		view.changeRow[index] = view.rowOfLine(change.First)
+	}
+}
+
+// geometry ---------------------------------------------------------------
+
+type layout struct {
+	header     image.Rectangle
+	body       image.Rectangle
+	footer     image.Rectangle
+	scrollbar  image.Rectangle
+	checkboxX  float64
+	oldNumberX float64 // right edge of the old line number
+	newNumberX float64 // right edge of the new line number
+	markerX    float64
+	codeX      float64
+}
+
+func (view *CodeView) layout() layout {
+	rect := view.widget.Rect
+	headerHeight := int(view.lineHeight * 1.6)
+	footerHeight := int(view.lineHeight * 1.4)
+	scrollbarWidth := int(12 * view.scale)
+
+	var result layout
+	result.header = image.Rect(rect.Min.X, rect.Min.Y, rect.Max.X, rect.Min.Y+headerHeight)
+	result.footer = image.Rect(rect.Min.X, rect.Max.Y-footerHeight, rect.Max.X, rect.Max.Y)
+	result.body = image.Rect(rect.Min.X, result.header.Max.Y, rect.Max.X-scrollbarWidth, result.footer.Min.Y)
+	result.scrollbar = image.Rect(result.body.Max.X, result.body.Min.Y, rect.Max.X, result.body.Max.Y)
+
+	digits := 3
+	if view.file != nil {
+		digits = max(digits, len(strconv.Itoa(len(view.file.Diff.Lines))))
+	}
+	numberWidth := float64(digits) * view.characterWidth
+	gap := view.characterWidth
+	x := float64(rect.Min.X) + 6*view.scale
+	result.checkboxX = x
+	x += view.lineHeight + gap
+	result.oldNumberX = x + numberWidth
+	x += numberWidth + gap
+	result.newNumberX = x + numberWidth
+	x += numberWidth + gap
+	result.markerX = x
+	x += 2 * view.characterWidth
+	result.codeX = x
+	return result
+}
+
+func (view *CodeView) visibleRows() float64 {
+	return float64(view.layout().body.Dy()) / view.lineHeight
+}
+
+// rowAt is the row under a screen y within the body, or -1.
+func (view *CodeView) rowAt(y int) int {
+	body := view.layout().body
+	row := int(view.scroll + float64(y-body.Min.Y)/view.lineHeight)
+	if row < 0 || row >= len(view.rows) {
+		return -1
+	}
+	return row
+}
+
+func (view *CodeView) clampScroll(value float64) float64 {
+	limit := math.Max(0, float64(len(view.rows))-view.visibleRows()+1)
+	return math.Max(0, math.Min(value, limit))
+}
+
+// navigation -------------------------------------------------------------
+
+// rowOfLine is the row showing line, or the fold hiding it.
+func (view *CodeView) rowOfLine(line int) int {
+	for index, row := range view.rows {
+		if row.Line == line || (row.Kind == RowFold && line >= row.Line && line <= row.FoldEnd) {
+			return index
+		}
+	}
+	return 0
+}
+
+// focusChange puts change index in focus and scrolls it to a quarter of the
+// way down the view, so the code above it is in sight too.
+func (view *CodeView) focusChange(index int, instant bool) {
+	view.current = index
+	row := view.changeRow[index]
+	view.scrollTarget = view.clampScroll(float64(row) - math.Floor(view.visibleRows()/4))
+	if instant {
+		view.scroll = view.scrollTarget
+	}
+}
+
+// step moves to the next (direction 1) or previous (-1) change, crossing into
+// the next file that has changes. With unchecked set it skips checked ones.
+func (view *CodeView) step(direction int, unchecked bool) {
+	fileIndex, change := view.fileIndex, view.current
+	for visited := 0; visited <= len(view.review.Files); {
+		file := view.review.Files[fileIndex]
+		for change += direction; change >= 0 && change < len(file.Changes); change += direction {
+			if !unchecked || !file.Checked[change] {
+				view.goTo(fileIndex, change)
+				return
+			}
+		}
+		fileIndex = (fileIndex + direction + len(view.review.Files)) % len(view.review.Files)
+		visited++
+		if direction > 0 {
+			change = -1
+		} else {
+			change = len(view.review.Files[fileIndex].Changes)
+		}
+	}
+}
+
+func (view *CodeView) goTo(fileIndex int, change int) {
+	if fileIndex != view.fileIndex {
+		view.ShowFile(fileIndex)
+		if view.OnFileShown != nil {
+			view.OnFileShown(fileIndex)
+		}
+	}
+	view.focusChange(change, false)
+}
+
+func (view *CodeView) stepFile(direction int) {
+	count := len(view.review.Files)
+	if count == 0 {
+		return
+	}
+	index := (view.fileIndex + direction + count) % count
+	view.ShowFile(index)
+	if view.OnFileShown != nil {
+		view.OnFileShown(index)
+	}
+}
+
+func (view *CodeView) setChecked(change int, checked bool) {
+	if view.file.Checked[change] == checked {
+		return
+	}
+	view.file.Checked[change] = checked
+	if view.OnProgress != nil {
+		view.OnProgress(view.file)
+	}
+}
+
+// toggleAllFolds opens every fold, or closes them all when none is closed.
+func (view *CodeView) toggleAllFolds() {
+	anyFolded := false
+	for _, row := range view.rows {
+		if row.Kind == RowFold {
+			anyFolded = true
+			view.file.Expanded[row.Line] = true
+		}
+	}
+	if !anyFolded {
+		clear(view.file.Expanded)
+	}
+	view.rebuildRows()
+	if view.current >= 0 {
+		view.focusChange(view.current, true)
+	}
+}
+
+// input ------------------------------------------------------------------
+
+// Update is part of ebitenui's widget interface.
+func (view *CodeView) Update(updateObject *widget.UpdateObject) {
+	view.widget.Update(updateObject)
+	if view.file == nil {
+		return
+	}
+	view.handleKeys()
+	view.handleMouse()
+
+	view.scrollTarget = view.clampScroll(view.scrollTarget)
+	view.scroll += (view.scrollTarget - view.scroll) * 0.35
+	if math.Abs(view.scrollTarget-view.scroll) < 0.01 {
+		view.scroll = view.scrollTarget
+	}
+	view.scrollColumn = max(0, min(view.scrollColumn, view.maxWidth-10))
+}
+
+func (view *CodeView) handleKeys() {
+	shift := ebiten.IsKeyPressed(ebiten.KeyShift)
+	page := math.Max(1, view.visibleRows()-3)
+
+	switch {
+	case repeating(ebiten.KeyJ), repeating(ebiten.KeyArrowDown):
+		view.scrollTarget += 2
+	case repeating(ebiten.KeyK), repeating(ebiten.KeyArrowUp):
+		view.scrollTarget -= 2
+	case repeating(ebiten.KeyPageDown):
+		view.scrollTarget += page
+	case repeating(ebiten.KeyPageUp):
+		view.scrollTarget -= page
+	case inpututil.IsKeyJustPressed(ebiten.KeyHome):
+		view.scrollTarget = 0
+	case inpututil.IsKeyJustPressed(ebiten.KeyEnd):
+		view.scrollTarget = float64(len(view.rows))
+	case repeating(ebiten.KeyH), repeating(ebiten.KeyArrowLeft):
+		view.scrollColumn -= 4
+	case repeating(ebiten.KeyL), repeating(ebiten.KeyArrowRight):
+		view.scrollColumn += 4
+	case repeating(ebiten.KeyN):
+		if shift {
+			view.step(-1, false)
+		} else {
+			view.step(1, false)
+		}
+	case repeating(ebiten.KeyU):
+		view.step(1, true)
+	case inpututil.IsKeyJustPressed(ebiten.KeySpace):
+		if view.current >= 0 {
+			view.setChecked(view.current, !view.file.Checked[view.current])
+		}
+	case inpututil.IsKeyJustPressed(ebiten.KeyX), inpututil.IsKeyJustPressed(ebiten.KeyEnter):
+		if view.current >= 0 {
+			view.setChecked(view.current, true)
+			view.step(1, true)
+		}
+	case inpututil.IsKeyJustPressed(ebiten.KeyE):
+		view.toggleAllFolds()
+	case repeating(ebiten.KeyBracketRight):
+		view.stepFile(1)
+	case repeating(ebiten.KeyBracketLeft):
+		view.stepFile(-1)
+	}
+}
+
+func (view *CodeView) handleMouse() {
+	geometry := view.layout()
+	cursorX, cursorY := ebiten.CursorPosition()
+	cursor := image.Pt(cursorX, cursorY)
+
+	if cursor.In(view.widget.Rect) {
+		wheelX, wheelY := ebiten.Wheel()
+		if ebiten.IsKeyPressed(ebiten.KeyShift) {
+			wheelX, wheelY = -wheelY, 0
+		}
+		view.scrollTarget -= wheelY * 3
+		view.scrollColumn -= int(math.Round(wheelX * 4))
+	}
+
+	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
+		switch {
+		case cursor.In(geometry.scrollbar):
+			view.dragging = true
+		case cursor.In(geometry.body):
+			view.click(cursor, geometry)
+		}
+	}
+	if view.dragging {
+		if !ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft) {
+			view.dragging = false
+		} else if geometry.scrollbar.Dy() > 0 {
+			fraction := float64(cursorY-geometry.scrollbar.Min.Y) / float64(geometry.scrollbar.Dy())
+			view.scrollTarget = fraction*float64(len(view.rows)) - view.visibleRows()/2
+			view.scroll = view.clampScroll(view.scrollTarget)
+		}
+	}
+}
+
+func (view *CodeView) click(cursor image.Point, geometry layout) {
+	index := view.rowAt(cursor.Y)
+	if index < 0 {
+		return
+	}
+	row := view.rows[index]
+	if row.Kind == RowFold {
+		view.file.Expanded[row.Line] = true
+		view.rebuildRows()
+		return
+	}
+	if row.Change < 0 {
+		return
+	}
+	view.current = row.Change
+	if float64(cursor.X) < geometry.checkboxX+view.lineHeight*1.2 {
+		view.setChecked(row.Change, !view.file.Checked[row.Change])
+	}
+}
+
+// repeating reports a key press, repeating while it is held.
+func repeating(key ebiten.Key) bool {
+	const delay, interval = 18, 3
+	duration := inpututil.KeyPressDuration(key)
+	return duration == 1 || (duration >= delay && (duration-delay)%interval == 0)
+}
+
+// drawing ----------------------------------------------------------------
+
+// Render is part of ebitenui's widget interface.
+func (view *CodeView) Render(screen *ebiten.Image) {
+	view.widget.Render(screen)
+	rect := view.widget.Rect
+	canvas := screen.SubImage(rect).(*ebiten.Image)
+	fill(canvas, rect, view.theme.Background)
+
+	geometry := view.layout()
+	if view.file == nil {
+		view.drawText(canvas, "No changes.", float64(geometry.body.Min.X)+20*view.scale, float64(geometry.body.Min.Y), view.theme.Dim, text.AlignStart)
+		return
+	}
+	view.drawBody(screen, geometry)
+	view.drawScrollbar(screen, geometry)
+	view.drawHeader(screen, geometry)
+	view.drawFooter(screen, geometry)
+}
+
+func (view *CodeView) drawBody(screen *ebiten.Image, geometry layout) {
+	body := screen.SubImage(geometry.body).(*ebiten.Image)
+	codeRect := geometry.body
+	codeRect.Min.X = int(geometry.codeX)
+	code := screen.SubImage(codeRect).(*ebiten.Image)
+	theme := view.theme
+
+	if len(view.rows) == 0 {
+		message := "No content changes (a rename or a mode change)."
+		if view.file.Diff.Binary {
+			message = "Binary file."
+		}
+		view.drawText(body, message, geometry.codeX, float64(geometry.body.Min.Y)+view.lineHeight, theme.Dim, text.AlignStart)
+		return
+	}
+
+	first := int(view.scroll)
+	last := min(len(view.rows)-1, first+int(view.visibleRows())+1)
+	left := float64(geometry.body.Min.X)
+	width := float64(geometry.body.Dx())
+
+	for index := first; index <= last; index++ {
+		row := view.rows[index]
+		top := math.Round(float64(geometry.body.Min.Y) + (float64(index)-view.scroll)*view.lineHeight)
+
+		if row.Kind == RowFold {
+			fillFloat(body, left, top, width, view.lineHeight, theme.FoldBackground)
+			hidden := row.FoldEnd - row.Line + 1
+			label := fmt.Sprintf("···  %d unchanged lines  ···", hidden)
+			view.drawText(body, label, geometry.codeX, top, theme.Dim, text.AlignStart)
+			continue
+		}
+
+		line := view.file.Diff.Lines[row.Line]
+		checked := row.Change >= 0 && view.file.Checked[row.Change]
+		switch {
+		case line.Kind == diff.Added && checked:
+			fillFloat(body, left, top, width, view.lineHeight, theme.AddedChecked)
+		case line.Kind == diff.Added:
+			fillFloat(body, left, top, width, view.lineHeight, theme.AddedBackground)
+		case line.Kind == diff.Removed && checked:
+			fillFloat(body, left, top, width, view.lineHeight, theme.RemovedChecked)
+		case line.Kind == diff.Removed:
+			fillFloat(body, left, top, width, view.lineHeight, theme.RemovedBackground)
+		}
+		if row.Change >= 0 && row.Change == view.current {
+			fillFloat(body, left, top, 4*view.scale, view.lineHeight, theme.Accent)
+		}
+		if row.Change >= 0 && view.file.Changes[row.Change].First == row.Line {
+			view.drawCheckbox(body, geometry.checkboxX, top, checked)
+		}
+
+		if line.Old > 0 {
+			view.drawText(body, strconv.Itoa(line.Old), geometry.oldNumberX, top, theme.LineNumber, text.AlignEnd)
+		}
+		if line.New > 0 {
+			view.drawText(body, strconv.Itoa(line.New), geometry.newNumberX, top, theme.LineNumber, text.AlignEnd)
+		}
+		switch line.Kind {
+		case diff.Added:
+			view.drawText(body, "+", geometry.markerX, top, theme.AddedMarker, text.AlignStart)
+		case diff.Removed:
+			view.drawText(body, "-", geometry.markerX, top, theme.RemovedMarker, text.AlignStart)
+		}
+
+		lastColumn := view.scrollColumn + int(float64(codeRect.Dx())/view.characterWidth) + 1
+		for _, segment := range view.segments[row.Line] {
+			if segment.Column > lastColumn {
+				break
+			}
+			if segment.Column+len(segment.Text) < view.scrollColumn {
+				continue
+			}
+			x := geometry.codeX + float64(segment.Column-view.scrollColumn)*view.characterWidth
+			colour := theme.Syntax[segment.Kind]
+			if checked {
+				colour = theme.Dimmed(colour)
+			}
+			view.drawText(code, segment.Text, x, top, colour, text.AlignStart)
+		}
+	}
+}
+
+func (view *CodeView) drawCheckbox(destination *ebiten.Image, x float64, top float64, checked bool) {
+	size := math.Round(view.lineHeight * 0.7)
+	boxX := float32(x + (view.lineHeight-size)/2)
+	boxY := float32(top + (view.lineHeight-size)/2)
+	side := float32(size)
+	stroke := float32(math.Max(1, 1.5*view.scale))
+	if checked {
+		vector.FillRect(destination, boxX, boxY, side, side, view.theme.Accent, true)
+		vector.StrokeLine(destination, boxX+side*0.22, boxY+side*0.52, boxX+side*0.42, boxY+side*0.72, stroke*1.4, color.White, true)
+		vector.StrokeLine(destination, boxX+side*0.42, boxY+side*0.72, boxX+side*0.78, boxY+side*0.3, stroke*1.4, color.White, true)
+		return
+	}
+	vector.StrokeRect(destination, boxX, boxY, side, side, stroke, view.theme.Text, true)
+}
+
+func (view *CodeView) drawScrollbar(screen *ebiten.Image, geometry layout) {
+	track := geometry.scrollbar
+	fill(screen, track, view.theme.ScrollTrack)
+	if len(view.rows) == 0 {
+		return
+	}
+	height := float64(track.Dy())
+	rowCount := float64(len(view.rows))
+	trackX := float64(track.Min.X)
+	trackWidth := float64(track.Dx())
+
+	// One tick per change, so the reviewer sees where the work is and what is left.
+	for index, change := range view.file.Changes {
+		row := float64(view.changeRow[index])
+		top := float64(track.Min.Y) + row/rowCount*height
+		tickHeight := math.Max(3*view.scale, float64(change.Last-change.First+1)/rowCount*height)
+		colour := view.theme.AddedMarker
+		switch {
+		case view.file.Checked[index]:
+			colour = view.theme.TickChecked
+		case change.Added == 0:
+			colour = view.theme.RemovedMarker
+		case change.Removed > 0:
+			colour = view.theme.ModifiedMarker
+		}
+		fillFloat(screen, trackX+2*view.scale, top, trackWidth-4*view.scale, tickHeight, colour)
+	}
+
+	thumbTop := float64(track.Min.Y) + view.scroll/rowCount*height
+	thumbHeight := math.Min(height, math.Max(12*view.scale, view.visibleRows()/rowCount*height))
+	fillFloat(screen, trackX, thumbTop, trackWidth, thumbHeight, view.theme.ScrollThumb)
+}
+
+func (view *CodeView) drawHeader(screen *ebiten.Image, geometry layout) {
+	header := geometry.header
+	fill(screen, header, view.theme.HeaderBackground)
+	file := view.file.Diff
+	top := float64(header.Min.Y) + (float64(header.Dy())-view.lineHeight)/2
+	x := float64(header.Min.X) + 12*view.scale
+
+	view.drawText(screen, file.Status.Letter(), x, top, view.theme.Accent, text.AlignStart)
+	name := file.Path()
+	if file.Status == diff.Renamed {
+		name = file.OldPath + "  ->  " + file.NewPath
+	}
+	view.drawText(screen, name, x+3*view.characterWidth, top, view.theme.Text, text.AlignStart)
+
+	progress := fmt.Sprintf("%d / %d changes reviewed", view.file.Reviewed(), len(view.file.Changes))
+	colour := view.theme.Dim
+	if view.file.Done() {
+		colour = view.theme.AddedMarker
+	}
+	view.drawText(screen, progress, float64(header.Max.X)-12*view.scale, top, colour, text.AlignEnd)
+}
+
+func (view *CodeView) drawFooter(screen *ebiten.Image, geometry layout) {
+	footer := geometry.footer
+	fill(screen, footer, view.theme.HeaderBackground)
+	top := float64(footer.Min.Y) + (float64(footer.Dy())-view.lineHeight)/2
+	help := "n/N change   u next unreviewed   x review+next   space toggle   e folds   [ ] file   j/k scroll   h/l sideways"
+	view.drawText(screen, help, float64(footer.Min.X)+12*view.scale, top, view.theme.Dim, text.AlignStart)
+
+	reviewed, total := view.review.Progress()
+	overall := fmt.Sprintf("%d / %d overall", reviewed, total)
+	view.drawText(screen, overall, float64(footer.Max.X)-12*view.scale, top, view.theme.Text, text.AlignEnd)
+}
+
+func (view *CodeView) drawText(destination *ebiten.Image, value string, x float64, top float64, colour color.Color, align text.Align) {
+	options := &view.drawOptions
+	options.GeoM.Reset()
+	options.GeoM.Translate(math.Round(x), math.Round(top+view.textOffset))
+	options.ColorScale.Reset()
+	options.ColorScale.ScaleWithColor(colour)
+	options.PrimaryAlign = align
+	text.Draw(destination, value, view.face, options)
+}
+
+func fill(destination *ebiten.Image, rect image.Rectangle, colour color.Color) {
+	vector.FillRect(destination, float32(rect.Min.X), float32(rect.Min.Y), float32(rect.Dx()), float32(rect.Dy()), colour, false)
+}
+
+func fillFloat(destination *ebiten.Image, x float64, y float64, width float64, height float64, colour color.Color) {
+	vector.FillRect(destination, float32(x), float32(y), float32(width), float32(height), colour, false)
+}

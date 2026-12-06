@@ -1,0 +1,73 @@
+package codeview
+
+import (
+	"image/color"
+
+	"github.com/wolfgarnet/codereview/syntax"
+)
+
+// Theme is the view's colours.
+type Theme struct {
+	Background        color.Color
+	HeaderBackground  color.Color
+	FoldBackground    color.Color
+	Text              color.Color
+	Dim               color.Color
+	LineNumber        color.Color
+	Accent            color.Color
+	AddedBackground   color.Color
+	AddedChecked      color.Color
+	AddedMarker       color.Color
+	RemovedBackground color.Color
+	RemovedChecked    color.Color
+	RemovedMarker     color.Color
+	ModifiedMarker    color.Color
+	TickChecked       color.Color
+	ScrollTrack       color.Color
+	ScrollThumb       color.Color
+	Syntax            map[syntax.Kind]color.Color
+}
+
+// Dimmed fades a text colour, for code in a change already checked off.
+func (theme Theme) Dimmed(colour color.Color) color.Color {
+	red, green, blue, _ := colour.RGBA()
+	background := color.NRGBAModel.Convert(theme.Background).(color.NRGBA)
+	mix := func(value uint32, base uint8) uint8 {
+		return uint8((float64(value>>8)*0.55 + float64(base)*0.45))
+	}
+	return color.NRGBA{mix(red, background.R), mix(green, background.G), mix(blue, background.B), 0xff}
+}
+
+func hex(value uint32) color.NRGBA {
+	return color.NRGBA{uint8(value >> 16), uint8(value >> 8), uint8(value), 0xff}
+}
+
+// DarkTheme is the default theme.
+var DarkTheme = Theme{
+	Background:        hex(0x0d1117),
+	HeaderBackground:  hex(0x161b22),
+	FoldBackground:    hex(0x131a24),
+	Text:              hex(0xe6edf3),
+	Dim:               hex(0x7d8590),
+	LineNumber:        hex(0x56606b),
+	Accent:            hex(0x2f81f7),
+	AddedBackground:   hex(0x15301f),
+	AddedChecked:      hex(0x131c18),
+	AddedMarker:       hex(0x3fb950),
+	RemovedBackground: hex(0x3a1a1f),
+	RemovedChecked:    hex(0x1e1619),
+	RemovedMarker:     hex(0xf85149),
+	ModifiedMarker:    hex(0xd29922),
+	TickChecked:       hex(0x30363d),
+	ScrollTrack:       hex(0x10151c),
+	ScrollThumb:       color.NRGBA{0x8b, 0x94, 0x9e, 0x40},
+	Syntax: map[syntax.Kind]color.Color{
+		syntax.Plain:    hex(0xe6edf3),
+		syntax.Keyword:  hex(0xff7b72),
+		syntax.String:   hex(0xa5d6ff),
+		syntax.Number:   hex(0x79c0ff),
+		syntax.Comment:  hex(0x8b949e),
+		syntax.Builtin:  hex(0xffa657),
+		syntax.Function: hex(0xd2a8ff),
+	},
+}
