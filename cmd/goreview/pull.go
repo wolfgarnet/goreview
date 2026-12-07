@@ -173,9 +173,11 @@ func (app *app) usePull(directory string, folder string, opened github.Opened, d
 	app.newPullList(face)
 	app.newSendPanel(face)
 	app.newReplyEditor(face)
+	app.newDiscussionPanel(face)
 	app.view.OnSendReview = app.openSend
 	app.view.OnDescription = app.toggleDescription
-	app.view.ExtraHelp = []codeview.HelpKey{{Key: "p", Label: "pull requests"}, {Key: "i", Label: "description"}, {Key: "t", Label: "threads"}, {Key: "ctrl+s", Label: "send review"}}
+	app.view.OnDiscussion = app.toggleDiscussion
+	app.view.ExtraHelp = []codeview.HelpKey{{Key: "p", Label: "pull requests"}, {Key: "i", Label: "description"}, {Key: "d", Label: "discussion"}, {Key: "t", Label: "threads"}, {Key: "ctrl+s", Label: "send review"}}
 	app.showPull()
 	if opened.Pull.Number == 0 {
 		app.openPullList()

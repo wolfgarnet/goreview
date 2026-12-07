@@ -78,6 +78,9 @@ func (app *app) pollDiscussion() {
 		pull.discussion, pull.hasDiscussion = result.discussion, true
 		app.showBanner()
 		app.placeDiscussion()
+		if app.discussionOpen() {
+			app.fillDiscussion()
+		}
 	default:
 	}
 }
@@ -88,6 +91,9 @@ func (app *app) showBanner() {
 	label := pull.opened.Pull.Header()
 	if summary := pull.discussion.Summary(); pull.hasDiscussion && summary != "" {
 		label += " · " + summary
+	}
+	if counts := discussionCounts(pull.discussion); pull.hasDiscussion && counts != "" {
+		label += " · " + counts + " (d)"
 	}
 	pull.banner.Label = label
 }
@@ -239,7 +245,7 @@ func threadAnnotation(thread github.Thread, line int, now time.Time) codeview.An
 	var summary strings.Builder
 	if len(thread.Comments) > 0 {
 		first := thread.Comments[0]
-		fmt.Fprintf(&summary, "%s: %s", first.Author, firstLine(first.Body))
+		fmt.Fprintf(&summary, "%s: %s", authorLabel(first.Author, first.Bot), firstLine(first.Body))
 		annotation.Key = fmt.Sprintf("thread:%s:%s:%d", thread.Path, first.Author, first.At.Unix())
 	}
 	if replies := len(thread.Comments) - 1; replies == 1 {
@@ -269,7 +275,7 @@ func threadAnnotation(thread github.Thread, line int, now time.Time) codeview.An
 	// in full, so nothing shows twice.
 	var body []string
 	for index, comment := range thread.Comments {
-		heading := fmt.Sprintf("%s, %s:", comment.Author, when(comment.At, now))
+		heading := fmt.Sprintf("%s, %s:", authorLabel(comment.Author, comment.Bot), when(comment.At, now))
 		if index == 0 {
 			annotation.OpenSummary = heading
 			if len(state) > 0 {
@@ -342,7 +348,7 @@ func (app *app) threadsBetween(file *review.File, first int, last int) string {
 		}
 		var comments []string
 		for _, comment := range placed.thread.Comments {
-			comments = append(comments, comment.Author+": "+strings.TrimSpace(comment.Body))
+			comments = append(comments, authorLabel(comment.Author, comment.Bot)+": "+strings.TrimSpace(comment.Body))
 		}
 		state := ""
 		if placed.thread.Resolved {

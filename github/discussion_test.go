@@ -4,6 +4,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -66,4 +67,41 @@ func TestDiscussionWithoutChecks(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, discussion.Threads)
 	assert.Empty(t, discussion.Summary())
+}
+
+func TestDiscussionConversation(t *testing.T) {
+	client, _ := fakeGH(t, t.TempDir(), `{"data": {"repository": {"pullRequest": {
+		"reviewThreads": {"totalCount": 1, "nodes": [{"id": "t", "path": "a.go", "line": 0, "originalLine": 9, "isOutdated": true,
+			"comments": {"nodes": [{"author": {"login": "linter", "__typename": "Bot"}, "body": "x", "createdAt": "2026-12-07T10:00:00Z", "diffHunk": "", "url": "https://c/1"}]}}]},
+		"comments": {"totalCount": 140, "nodes": [
+			{"author": {"login": "ana", "__typename": "User"}, "body": "Looks big.", "createdAt": "2026-12-07T09:00:00Z", "url": "https://c/2"},
+			{"author": null, "body": "gone", "createdAt": "2026-12-07T09:30:00Z", "url": "https://c/3"}]},
+		"reviews": {"totalCount": 4, "nodes": [
+			{"author": {"login": "bo", "__typename": "User"}, "state": "APPROVED", "body": "", "submittedAt": "2026-12-07T11:00:00Z", "url": "https://r/1"},
+			{"author": {"login": "bo", "__typename": "User"}, "state": "COMMENTED", "body": "", "submittedAt": "2026-12-07T11:05:00Z", "url": "https://r/2"},
+			{"author": {"login": "me", "__typename": "User"}, "state": "PENDING", "body": "draft", "submittedAt": null, "url": "https://r/3"},
+			{"author": {"login": "cov", "__typename": "Bot"}, "state": "COMMENTED", "body": "Coverage 80%", "submittedAt": "2026-12-07T11:10:00Z", "url": "https://r/4"}]},
+		"commits": {"nodes": []}}}}}`)
+	discussion, err := client.Discussion(samplePull("abc"))
+	require.NoError(t, err)
+
+	require.Len(t, discussion.Threads, 1)
+	assert.Equal(t, 9, discussion.Threads[0].OriginalLine)
+	assert.True(t, discussion.Threads[0].Comments[0].Bot)
+	assert.Equal(t, "https://c/1", discussion.Threads[0].Comments[0].URL)
+
+	at := func(text string) time.Time {
+		parsed, err := time.Parse(time.RFC3339, text)
+		require.NoError(t, err)
+		return parsed
+	}
+	assert.Equal(t, []Comment{
+		{Author: "ana", Body: "Looks big.", At: at("2026-12-07T09:00:00Z"), URL: "https://c/2"},
+		{Author: "ghost", Body: "gone", At: at("2026-12-07T09:30:00Z"), URL: "https://c/3"},
+	}, discussion.Comments)
+	assert.Equal(t, []PostedReview{
+		{Author: "bo", State: "APPROVED", At: at("2026-12-07T11:00:00Z"), URL: "https://r/1"},
+		{Author: "cov", Bot: true, State: "COMMENTED", Body: "Coverage 80%", At: at("2026-12-07T11:10:00Z"), URL: "https://r/4"},
+	}, discussion.Reviews, "an approval stays empty; a comment-only review and a pending one go")
+	assert.Equal(t, Totals{Threads: 1, Comments: 140, Reviews: 4}, discussion.Totals)
 }

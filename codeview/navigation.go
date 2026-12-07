@@ -233,6 +233,23 @@ func (view *CodeView) ShowReviewLine(index int, line int, column int, length int
 	view.revealNewLine(line, column, length)
 }
 
+// ShowReviewIndex shows the review file at index, scrolled to its diff line
+// at lineIndex, marked as a jump's target.
+func (view *CodeView) ShowReviewIndex(index int, lineIndex int) {
+	if index != view.fileIndex {
+		view.ShowFile(index)
+		if view.OnFileShown != nil {
+			view.OnFileShown(index)
+		}
+	}
+	if lineIndex < 0 || lineIndex >= len(view.file.Diff.Lines) {
+		return
+	}
+	view.jump = jumpMark{line: lineIndex, active: true, pane: view.markPane(view.file.Diff.Lines[lineIndex].Kind != diff.Removed)}
+	view.revealAt(lineIndex, 0)
+	view.scroll = view.scrollTarget
+}
+
 // ShowSourceLine shows a file outside the diff scrolled to line (1-based),
 // the identifier at column (bytes) and length marked.
 func (view *CodeView) ShowSourceLine(file *review.File, line int, column int, length int) {

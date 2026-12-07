@@ -220,6 +220,8 @@ type app struct {
 	markViewed bool
 	// replier is the row where a reply to a thread is written.
 	replier *replyEditor
+	// discussion lists the pull request's comments, reviews and threads.
+	discussion *discussionPanel
 	// detecting is the branch's pull request being looked up, for
 	// github.detect.
 	detecting *detecting
@@ -342,6 +344,8 @@ func (app *app) handleEscape() bool {
 		app.closeSend()
 	case app.descriptionOpen():
 		app.closeDescription()
+	case app.discussionOpen():
+		app.closeDiscussion()
 	case app.navigator.panelOpen:
 		app.closeReferences()
 	case app.view.SearchActive():

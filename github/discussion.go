@@ -7,11 +7,34 @@ import (
 	"time"
 )
 
-// Comment is one comment of a review thread.
+// Comment is one comment of a review thread, or of the conversation.
 type Comment struct {
 	Author string
+	// Bot says the author is a bot or app.
+	Bot  bool
+	Body string
+	At   time.Time
+	URL  string
+}
+
+// PostedReview is a review given on the pull request: its state (APPROVED,
+// CHANGES_REQUESTED, COMMENTED or DISMISSED) and message. Its comments on
+// lines are in Threads.
+type PostedReview struct {
+	Author string
+	Bot    bool
+	State  string
 	Body   string
 	At     time.Time
+	URL    string
+}
+
+// Totals are how many of each there are on GitHub; more than were read
+// when over 100.
+type Totals struct {
+	Threads  int
+	Comments int
+	Reviews  int
 }
 
 // Thread is a review thread on a line of a pull request.
@@ -21,10 +44,13 @@ type Thread struct {
 	Path string
 	// Line is on the head's file for Side RIGHT, the base's for LEFT; 0 when
 	// the thread is outdated and its line gone.
-	Line     int
-	Side     string
-	Resolved bool
-	Outdated bool
+	Line int
+	// OriginalLine is the line the thread was written on, in the commit it
+	// was written on; for an outdated thread, where it was.
+	OriginalLine int
+	Side         string
+	Resolved     bool
+	Outdated     bool
 	// Text is the line the thread was written on, as it read then, from the
 	// first comment's diff hunk; "" when unknown. It places a thread on a
 	// line that has moved.
@@ -66,6 +92,13 @@ type Discussion struct {
 	Threads     []Thread
 	Checks      []Check
 	Annotations []Annotation
+	// Comments are the conversation's, not on any line.
+	Comments []Comment
+	// Reviews are the reviews given, with a message or a verdict: a review
+	// that only commented on lines is left out, its comments being in
+	// Threads.
+	Reviews []PostedReview
+	Totals  Totals
 }
 
 // discussionQuery reads threads, and the head's checks with their
@@ -76,10 +109,19 @@ const discussionQuery = `query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
     pullRequest(number: $number) {
       reviewThreads(first: 100) {
+        totalCount
         nodes {
-          id path line diffSide isResolved isOutdated
-          comments(first: 50) { nodes { author { login } body createdAt diffHunk } }
+          id path line originalLine diffSide isResolved isOutdated
+          comments(first: 50) { nodes { author { login __typename } body createdAt diffHunk url } }
         }
+      }
+      comments(first: 100) {
+        totalCount
+        nodes { author { login __typename } body createdAt url }
+      }
+      reviews(first: 100) {
+        totalCount
+        nodes { author { login __typename } state body submittedAt url }
       }
       commits(last: 1) {
         nodes { commit { statusCheckRollup { contexts(first: 100) { nodes {
@@ -102,25 +144,45 @@ type discussionResponse struct {
 		Repository struct {
 			PullRequest struct {
 				ReviewThreads struct {
-					Nodes []struct {
-						ID         string `json:"id"`
-						Path       string `json:"path"`
-						Line       int    `json:"line"`
-						DiffSide   string `json:"diffSide"`
-						IsResolved bool   `json:"isResolved"`
-						IsOutdated bool   `json:"isOutdated"`
-						Comments   struct {
+					TotalCount int `json:"totalCount"`
+					Nodes      []struct {
+						ID           string `json:"id"`
+						Path         string `json:"path"`
+						Line         int    `json:"line"`
+						OriginalLine int    `json:"originalLine"`
+						DiffSide     string `json:"diffSide"`
+						IsResolved   bool   `json:"isResolved"`
+						IsOutdated   bool   `json:"isOutdated"`
+						Comments     struct {
 							Nodes []struct {
-								Author *struct {
-									Login string `json:"login"`
-								} `json:"author"`
+								Author    *actor    `json:"author"`
 								Body      string    `json:"body"`
 								CreatedAt time.Time `json:"createdAt"`
 								DiffHunk  string    `json:"diffHunk"`
+								URL       string    `json:"url"`
 							} `json:"nodes"`
 						} `json:"comments"`
 					} `json:"nodes"`
 				} `json:"reviewThreads"`
+				Comments struct {
+					TotalCount int `json:"totalCount"`
+					Nodes      []struct {
+						Author    *actor    `json:"author"`
+						Body      string    `json:"body"`
+						CreatedAt time.Time `json:"createdAt"`
+						URL       string    `json:"url"`
+					} `json:"nodes"`
+				} `json:"comments"`
+				Reviews struct {
+					TotalCount int `json:"totalCount"`
+					Nodes      []struct {
+						Author      *actor     `json:"author"`
+						State       string     `json:"state"`
+						Body        string     `json:"body"`
+						SubmittedAt *time.Time `json:"submittedAt"`
+						URL         string     `json:"url"`
+					} `json:"nodes"`
+				} `json:"reviews"`
 				Commits struct {
 					Nodes []struct {
 						Commit struct {
@@ -188,18 +250,34 @@ func parseDiscussion(output []byte) (Discussion, error) {
 	pullRequest := response.Data.Repository.PullRequest
 	var discussion Discussion
 	for _, node := range pullRequest.ReviewThreads.Nodes {
-		thread := Thread{ID: node.ID, Path: node.Path, Line: node.Line, Side: node.DiffSide, Resolved: node.IsResolved, Outdated: node.IsOutdated}
+		thread := Thread{ID: node.ID, Path: node.Path, Line: node.Line, OriginalLine: node.OriginalLine, Side: node.DiffSide, Resolved: node.IsResolved, Outdated: node.IsOutdated}
 		for index, comment := range node.Comments.Nodes {
-			author := "ghost" // GitHub's name for a deleted account
-			if comment.Author != nil {
-				author = comment.Author.Login
-			}
 			if index == 0 {
 				thread.Text = hunkLine(comment.DiffHunk)
 			}
-			thread.Comments = append(thread.Comments, Comment{Author: author, Body: comment.Body, At: comment.CreatedAt})
+			author, bot := comment.Author.name()
+			thread.Comments = append(thread.Comments, Comment{Author: author, Bot: bot, Body: comment.Body, At: comment.CreatedAt, URL: comment.URL})
 		}
 		discussion.Threads = append(discussion.Threads, thread)
+	}
+	for _, comment := range pullRequest.Comments.Nodes {
+		author, bot := comment.Author.name()
+		discussion.Comments = append(discussion.Comments, Comment{Author: author, Bot: bot, Body: comment.Body, At: comment.CreatedAt, URL: comment.URL})
+	}
+	for _, review := range pullRequest.Reviews.Nodes {
+		// A pending review is the reader's own, not given yet; one that
+		// only commented on lines is in its threads.
+		if review.SubmittedAt == nil || review.State == "PENDING" ||
+			review.State == "COMMENTED" && strings.TrimSpace(review.Body) == "" {
+			continue
+		}
+		author, bot := review.Author.name()
+		discussion.Reviews = append(discussion.Reviews, PostedReview{Author: author, Bot: bot, State: review.State, Body: review.Body, At: *review.SubmittedAt, URL: review.URL})
+	}
+	discussion.Totals = Totals{
+		Threads:  pullRequest.ReviewThreads.TotalCount,
+		Comments: pullRequest.Comments.TotalCount,
+		Reviews:  pullRequest.Reviews.TotalCount,
 	}
 	for _, commit := range pullRequest.Commits.Nodes {
 		rollup := commit.Commit.StatusCheckRollup
@@ -225,6 +303,21 @@ func parseDiscussion(output []byte) (Discussion, error) {
 		}
 	}
 	return discussion, nil
+}
+
+// actor is an author as GraphQL gives it: nil for a deleted account.
+type actor struct {
+	Login    string `json:"login"`
+	Typename string `json:"__typename"`
+}
+
+// name is the author's login, "ghost" for a deleted account as GitHub
+// calls it, and whether it is a bot.
+func (author *actor) name() (string, bool) {
+	if author == nil {
+		return "ghost", false
+	}
+	return author.Login, author.Typename == "Bot"
 }
 
 // hunkLine is the last line of a diff hunk, without its +, - or space: the

@@ -42,7 +42,7 @@ lines; the rest is never read.
 - `README.md`.
 
 ## Phases
-- [ ] **Phase 1 — Read it all and list it**: `d` opens the Discussion
+- [x] **Phase 1 — Read it all and list it**: `d` opens the Discussion
   panel. A list on top, one line per entry in time order: conversation
   comments, reviews, threads. Under it, the selected entry in full. A click
   on a thread jumps to its line. The header line gains a count: "5 threads,
@@ -90,6 +90,26 @@ lines; the rest is never read.
   side (an outdated thread at its `originalLine`, or the top when gone).
 - `Ctrl+C` in the detail copies its text as Markdown.
 
+### Built (phase 1)
+- `github.Discussion` gains `Comments`, `Reviews` (`PostedReview`) and
+  `Totals`; `Comment` gains `Bot` and `URL`, `Thread` `OriginalLine`.
+  Pending reviews, and comment-only reviews with no message, are left out.
+- `cmd/goreview/discussionpanel.go`: the panel (title, a 140-pixel list,
+  the detail as Markdown), `d` through `CodeView.OnDiscussion`, Escape
+  closes it. It refills when the discussion is read again.
+- Selecting a thread goes to it: `CodeView.ShowReviewIndex` on its placed
+  line in a review file; at the file's top, saying so, when its line is
+  gone; else navigation opens the file at the head, at its line (or its
+  original line when outdated).
+- Bots are marked "(bot)" in the panel, under lines and in questions.
+- The header: "· 5 threads, 2 unresolved · 3 comments (d)".
+- **Differs from the plan:**
+  - The header names the key, "(d)", so the panel can be found.
+  - Ctrl+C in the detail is not built: the text area doesn't select. The
+    reviewer can open the entry on GitHub; links come with phase 2's.
+  - A thread on the old side outside the review opens the head's file at
+    the old line number, which may be off.
+
 ### Checks (phase 2)
 - The query reads more of each `CheckRun`: `title summary text startedAt
   completedAt`, and `checkSuite { app { name } workflowRun { workflow {
@@ -121,3 +141,4 @@ lines; the rest is never read.
 - v2 (2026-12-07): checks and bots added: checks as phase 2, acting on
   entries moves to phase 3. Decided: a panel of its own at `d`, newest
   last, not opened by itself.
+- v3 (2026-12-07): phase 1 built.

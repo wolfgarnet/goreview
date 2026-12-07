@@ -78,6 +78,14 @@ failed, 12 passed`), and the messages checks leave on lines (a linter's,
 a test's) show under them like threads. Ask AI gets the pull request's
 title and description, and the threads on what you ask about.
 
+**The whole discussion.** `d` lists everything said on the pull request,
+oldest first: the comments in its conversation, each review with its state
+and message, and every review thread with its file, line and state, wherever
+it is. Click one to read it in full; a thread also takes you to its line,
+opening its file at the pull request's head when it isn't in the review.
+Bots are marked "(bot)". The header counts threads, unresolved ones and
+comments.
+
 **Sending your review.** Ctrl+S opens a panel that lists exactly what will
 be posted: each note as a line comment (file and lines), the notes that
 can't go because their change isn't in the pull request's diff, and how many
@@ -136,6 +144,7 @@ pull requests that are no longer open. A revision named `pr` is reached with
 | `a` | ask an AI agent about the change in focus (see below) |
 | right-click, `Shift+F10` | the menu: explain or ask about the selection, the Go name, the change, or the function or block around the line; go to definition, references; mark, note, copy |
 | `i` | show or hide the pull request's description |
+| `d` | show or hide the discussion: the pull request's comments, reviews and every thread; click one to read it, a thread to go to its line |
 | `p` | list open pull requests and open one (in `goreview pr`) |
 | `t` | open or close every thread and check message in the file |
 | `Ctrl+S` | send your notes to the pull request as a review (in `goreview pr`) |
