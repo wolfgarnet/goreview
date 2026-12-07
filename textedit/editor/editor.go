@@ -57,6 +57,10 @@ type Options struct {
 	// clipboard keys do nothing.
 	Copy  func(text string)
 	Paste func() string
+	// Intercept sees each key before the editor does, as Key gets it; true
+	// takes it from the editor. A host uses it for keys of its own, such
+	// as Up and Down moving through a list under a one-line field.
+	Intercept func(key ebiten.Key, shift bool, control bool) bool
 }
 
 // Editor is the widget.
@@ -287,6 +291,9 @@ func repeating(key ebiten.Key) bool {
 // Key acts on a key with the modifiers held, as pressed: true when the key
 // is one the editor uses. Letters act only with Control, as shortcuts.
 func (editor *Editor) Key(key ebiten.Key, shift bool, control bool) bool {
+	if editor.options.Intercept != nil && editor.options.Intercept(key, shift, control) {
+		return true
+	}
 	edited := editor.text
 	acted := true
 	switch key {

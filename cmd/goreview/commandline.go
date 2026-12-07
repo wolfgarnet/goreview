@@ -1,0 +1,579 @@
+package main
+
+import (
+	"fmt"
+	"image"
+	"image/color"
+	"math"
+	"sort"
+
+	"github.com/ebitenui/ebitenui/widget"
+	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2/inpututil"
+	"github.com/hajimehoshi/ebiten/v2/text/v2"
+	"github.com/hajimehoshi/ebiten/v2/vector"
+
+	"github.com/wolfgarnet/goreview/codeview"
+	"github.com/wolfgarnet/goreview/palette"
+	"github.com/wolfgarnet/goreview/store"
+	"github.com/wolfgarnet/goreview/textedit/editor"
+)
+
+// Sizes of the command line.
+const (
+	// sectionCap is how many entries a section shows while others show
+	// too; "… N more" opens the rest.
+	sectionCap = 8
+	// commandRows is how many rows the list shows before it scrolls.
+	commandRows = 14
+)
+
+// Section headings, in the order sections show.
+const (
+	sectionRecent  = "Recent"
+	sectionActions = "Actions"
+)
+
+// commandLine is the box Shift Shift opens over the code: a query on top,
+// and under it everything that matches it, in sections.
+type commandLine struct {
+	open  bool
+	input *editor.Editor
+	// query is what entries were built for.
+	query   string
+	entries []*commandEntry
+	// selected is the index in entries of the entry Enter runs; top is the
+	// first row shown.
+	selected int
+	top      int
+	// expanded is the section shown in full, "" for all in short.
+	expanded string
+	recent   []store.Recent
+	// recentPath is where recent entries are saved; "" keeps them in memory.
+	recentPath string
+	tap        doubleShift
+	tick       int
+	// pressed is the row a left press began on, run if released there; -1
+	// for none.
+	pressed int
+}
+
+// commandEntry is a row: a section heading, an entry, or "… N more".
+type commandEntry struct {
+	heading bool
+	section string
+	label   string
+	hint    string
+	// positions are the label's runes the query matched, drawn bright.
+	positions []int
+	run       func()
+	recent    store.Recent
+	// more is how many entries the "… more" row stands for.
+	more int
+}
+
+func (entry *commandEntry) selectable() bool { return !entry.heading }
+
+// newCommandLine makes the command line, reading recent entries from
+// recentPath ("" for none).
+func (app *app) newCommandLine(face *text.Face, recentPath string) {
+	line := &commandLine{recentPath: recentPath, pressed: -1}
+	if recentPath != "" {
+		recent, err := store.ReadRecent(recentPath)
+		if err != nil {
+			app.view.SetProblem(err.Error())
+		}
+		line.recent = recent
+	}
+	options := app.editorOptions(face, "Type to find an action — ↑ ↓ pick, Enter runs, Escape closes", func(string) { app.runCommand() })
+	options.MaxLines, options.Intercept = 1, app.commandKey
+	line.input = editor.New(options)
+	app.commands = line
+}
+
+// openCommandLine opens the box empty, recent entries first.
+func (app *app) openCommandLine() {
+	line := app.commands
+	line.open, line.expanded, line.pressed = true, "", -1
+	line.input.SetText("")
+	line.input.Focus(true)
+	app.view.CloseMenu()
+	app.buildCommands()
+}
+
+func (app *app) closeCommandLine() {
+	line := app.commands
+	line.open = false
+	line.input.Focus(false)
+}
+
+// commandRecent is the recent entry for an action.
+func commandRecent(action codeview.Action) store.Recent {
+	return store.Recent{Kind: "action", ID: action.Name}
+}
+
+// buildCommands fills the list for the query: recent entries that match,
+// then actions that match, best first. With a query only one section
+// shows in full; with several, each shows sectionCap and a "… more" row.
+func (app *app) buildCommands() {
+	line := app.commands
+	query := line.input.GetText()
+	line.query = query
+	actions := app.actions()
+	byRecent := map[store.Recent]codeview.Action{}
+	for _, action := range actions {
+		byRecent[commandRecent(action)] = action
+	}
+
+	type scored struct {
+		entry *commandEntry
+		score int
+	}
+	matched := func(section string, action codeview.Action) (scored, bool) {
+		score, positions, ok := palette.Match(query, action.Name)
+		run := action.Run
+		return scored{&commandEntry{section: section, label: action.Name, hint: action.Key, positions: positions, run: run, recent: commandRecent(action)}, score}, ok
+	}
+
+	var recent []*commandEntry
+	inRecent := map[store.Recent]bool{}
+	for _, remembered := range line.recent {
+		action, ok := byRecent[remembered]
+		if !ok {
+			continue // not possible now, or gone: left out, not forgotten
+		}
+		if found, ok := matched(sectionRecent, action); ok {
+			recent = append(recent, found.entry)
+			inRecent[remembered] = true
+		}
+	}
+	var found []scored
+	for _, action := range actions {
+		if inRecent[commandRecent(action)] {
+			continue
+		}
+		if one, ok := matched(sectionActions, action); ok {
+			found = append(found, one)
+		}
+	}
+	if query != "" {
+		sort.SliceStable(found, func(first int, second int) bool { return found[first].score > found[second].score })
+	}
+	var listed []*commandEntry
+	for _, one := range found {
+		listed = append(listed, one.entry)
+	}
+
+	sections := []struct {
+		name    string
+		entries []*commandEntry
+	}{{sectionRecent, recent}, {sectionActions, listed}}
+	shown := 0
+	for _, section := range sections {
+		if len(section.entries) > 0 {
+			shown++
+		}
+	}
+	line.entries = nil
+	for _, section := range sections {
+		entries := section.entries
+		if len(entries) == 0 || line.expanded != "" && line.expanded != section.name {
+			continue
+		}
+		line.entries = append(line.entries, &commandEntry{heading: true, section: section.name, label: section.name})
+		if shown > 1 && line.expanded == "" && len(entries) > sectionCap {
+			rest := len(entries) - sectionCap
+			entries = append(entries[:sectionCap:sectionCap], &commandEntry{section: section.name, label: fmt.Sprintf("… %d more", rest), more: rest})
+		}
+		line.entries = append(line.entries, entries...)
+	}
+	line.selected, line.top = -1, 0
+	line.move(1)
+}
+
+// move steps the selection by count entries, skipping headings and
+// wrapping round; from no selection, 1 picks the first.
+func (line *commandLine) move(count int) {
+	total := len(line.entries)
+	if total == 0 {
+		line.selected = -1
+		return
+	}
+	step := 1
+	if count < 0 {
+		step, count = -1, -count
+	}
+	at := line.selected
+	if at < 0 && step < 0 {
+		at = 0
+	}
+	for range count {
+		for tries := 0; tries < total; tries++ {
+			at = (at + step + total) % total
+			if line.entries[at].selectable() {
+				break
+			}
+		}
+	}
+	line.selected = at
+	line.keepSelectedShown()
+}
+
+// keepSelectedShown scrolls the list so the selection is in sight, its
+// heading too when it is a section's first entry.
+func (line *commandLine) keepSelectedShown() {
+	if line.selected < 0 {
+		return
+	}
+	first := line.selected
+	if first > 0 && line.entries[first-1].heading {
+		first--
+	}
+	if first < line.top {
+		line.top = first
+	}
+	if line.selected >= line.top+commandRows {
+		line.top = line.selected - commandRows + 1
+	}
+	line.top = max(0, min(line.top, len(line.entries)-commandRows))
+}
+
+// commandKey takes the keys that work the list from the query's editor.
+func (app *app) commandKey(key ebiten.Key, shift bool, control bool) bool {
+	line := app.commands
+	switch key {
+	case ebiten.KeyUp:
+		line.move(-1)
+	case ebiten.KeyDown:
+		line.move(1)
+	case ebiten.KeyPageUp:
+		line.move(-(commandRows - 1))
+	case ebiten.KeyPageDown:
+		line.move(commandRows - 1)
+	case ebiten.KeyBackspace:
+		// Past the text, Backspace goes back from one section in full.
+		if line.input.GetText() != "" || line.expanded == "" {
+			return false
+		}
+		line.expanded = ""
+		app.buildCommands()
+	default:
+		return false
+	}
+	return true
+}
+
+// runCommand runs the selected entry and closes the box; "… more" opens its
+// section in full instead.
+func (app *app) runCommand() {
+	line := app.commands
+	if line.selected < 0 || line.selected >= len(line.entries) {
+		return
+	}
+	entry := line.entries[line.selected]
+	if entry.more > 0 {
+		line.expanded = entry.section
+		app.buildCommands()
+		return
+	}
+	if entry.run == nil {
+		return
+	}
+	app.closeCommandLine()
+	app.rememberCommand(entry.recent)
+	entry.run()
+}
+
+// rememberCommand puts an entry first in the recent list and saves it.
+func (app *app) rememberCommand(entry store.Recent) {
+	line := app.commands
+	line.recent = store.Remember(line.recent, entry)
+	if line.recentPath == "" {
+		return
+	}
+	if err := store.WriteRecent(line.recentPath, line.recent); err != nil {
+		app.view.SetProblem(err.Error())
+	}
+}
+
+// actions are what the command line offers: the view's, and the app's own.
+func (app *app) actions() []codeview.Action {
+	actions := app.view.Actions()
+	file, change := app.view.File(), app.view.Current()
+	if file != nil && change >= 0 && app.asker != nil && app.asker.agentErr == nil {
+		target := app.changeTarget(file, change, "")
+		actions = append(actions, codeview.Action{Name: "Explain this change", Run: func() { app.askNowAbout(target, app.explain.Change) }})
+	}
+	return append(actions, codeview.Action{Name: "Quit goreview", Key: "esc", Run: func() { app.quitting = true }})
+}
+
+// updateCommandLine runs each tick before the UI: it opens the box on
+// Shift Shift and, while it is open, has every key and click. It reports
+// whether the box is open, so the rest of the window waits.
+func (app *app) updateCommandLine(typing bool) bool {
+	line := app.commands
+	line.tick++
+	if !line.open {
+		shift := ebiten.IsKeyPressed(ebiten.KeyShift)
+		if line.tap.update(line.tick, shift, !typing && !otherInput()) && !typing {
+			app.openCommandLine()
+		}
+		if !line.open {
+			return false
+		}
+	}
+	if inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
+		app.closeCommandLine()
+		return true
+	}
+	geometry := app.commandGeometry()
+	line.input.SetLocation(geometry.input)
+	line.input.Update(&widget.UpdateObject{})
+	if !line.open {
+		return true // Enter ran an entry
+	}
+	if line.input.GetText() != line.query {
+		app.buildCommands()
+	}
+	app.commandMouse(geometry)
+	return true
+}
+
+// otherInput says whether a key other than Shift, or a mouse button, is
+// held: Shift then means a capital or a selection, not a tap.
+func otherInput() bool {
+	for _, key := range inpututil.AppendPressedKeys(nil) {
+		if key != ebiten.KeyShift && key != ebiten.KeyShiftLeft && key != ebiten.KeyShiftRight {
+			return true
+		}
+	}
+	for _, button := range []ebiten.MouseButton{ebiten.MouseButtonLeft, ebiten.MouseButtonRight, ebiten.MouseButtonMiddle} {
+		if ebiten.IsMouseButtonPressed(button) {
+			return true
+		}
+	}
+	return false
+}
+
+// commandMouse runs an entry clicked (pressed and released on it), scrolls
+// on the wheel, and closes the box on a press outside it.
+func (app *app) commandMouse(geometry commandGeometry) {
+	line := app.commands
+	if _, wheel := ebiten.Wheel(); wheel != 0 && len(line.entries) > commandRows {
+		line.top = max(0, min(line.top-int(math.Copysign(math.Ceil(math.Abs(wheel)), wheel)), len(line.entries)-commandRows))
+	}
+	cursor := image.Pt(ebiten.CursorPosition())
+	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
+		line.pressed = -1
+		if !cursor.In(geometry.box) {
+			app.closeCommandLine()
+			return
+		}
+		line.pressed = geometry.rowAt(cursor, line.top)
+	}
+	if inpututil.IsMouseButtonJustReleased(ebiten.MouseButtonLeft) && line.pressed >= 0 {
+		row := geometry.rowAt(cursor, line.top)
+		if row == line.pressed && row < len(line.entries) && line.entries[row].selectable() {
+			line.selected = row
+			app.runCommand()
+		}
+		line.pressed = -1
+	}
+}
+
+// commandGeometry is where the box and its parts are on the screen.
+type commandGeometry struct {
+	box       image.Rectangle
+	input     image.Rectangle
+	list      image.Rectangle
+	rowHeight int
+}
+
+// rowAt is the entry index at a point in the list, -1 outside it.
+func (geometry commandGeometry) rowAt(point image.Point, top int) int {
+	if !point.In(geometry.list) {
+		return -1
+	}
+	return top + (point.Y-geometry.list.Min.Y)/geometry.rowHeight
+}
+
+// commandGeometry places the box: half the window wide (within limits),
+// centred, an eighth of the way down; as tall as its rows.
+func (app *app) commandGeometry() commandGeometry {
+	line := app.commands
+	bounds := app.windowBounds()
+	scale := app.scale
+	padding := int(8 * scale)
+	width := min(max(bounds.Dx()/2, int(520*scale)), bounds.Dx()-int(40*scale))
+	x := bounds.Min.X + (bounds.Dx()-width)/2
+	y := bounds.Min.Y + bounds.Dy()/8
+	_, inputHeight := line.input.PreferredSize()
+	rowHeight := int(math.Ceil(app.listLineHeight() * 1.5))
+	rows := max(1, min(len(line.entries), commandRows))
+	input := image.Rect(x+padding, y+padding, x+width-padding, y+padding+inputHeight)
+	list := image.Rect(x+padding, input.Max.Y+padding, x+width-padding, input.Max.Y+padding+rows*rowHeight)
+	return commandGeometry{
+		box:       image.Rect(x, y, x+width, list.Max.Y+padding),
+		input:     input,
+		list:      list,
+		rowHeight: rowHeight,
+	}
+}
+
+// listLineHeight is the height of a line in the list face.
+func (app *app) listLineHeight() float64 {
+	metrics := (*app.face).Metrics()
+	return math.Ceil(metrics.HAscent + metrics.HDescent)
+}
+
+// windowBounds is the window's area in the screen's pixels.
+func (app *app) windowBounds() image.Rectangle {
+	if app.screenSize != (image.Point{}) {
+		return image.Rectangle{Max: app.screenSize}
+	}
+	width, height := ebiten.WindowSize()
+	return image.Rect(0, 0, int(float64(width)*app.scale), int(float64(height)*app.scale))
+}
+
+// drawCommandLine draws the box over everything, the window dimmed under
+// it.
+func (app *app) drawCommandLine(screen *ebiten.Image) {
+	line := app.commands
+	if line == nil || !line.open {
+		return
+	}
+	theme := codeview.DarkTheme
+	bounds := screen.Bounds()
+	vector.FillRect(screen, 0, 0, float32(bounds.Dx()), float32(bounds.Dy()), color.NRGBA{0, 0, 0, 0x66}, false)
+	geometry := app.commandGeometry()
+	border := float32(max(1, app.scale))
+	box := geometry.box
+	vector.FillRect(screen, float32(box.Min.X), float32(box.Min.Y), float32(box.Dx()), float32(box.Dy()), theme.TickChecked, false)
+	vector.FillRect(screen, float32(box.Min.X)+border, float32(box.Min.Y)+border, float32(box.Dx())-2*border, float32(box.Dy())-2*border, theme.HeaderBackground, false)
+	line.input.Render(screen)
+
+	face := *app.face
+	characterWidth := text.Advance("x", face)
+	textTop := (float64(geometry.rowHeight) - app.listLineHeight()) / 2
+	padding := 8 * app.scale
+	list := geometry.list
+	if len(line.entries) == 0 {
+		drawText(screen, "Nothing matches", face, float64(list.Min.X)+padding, float64(list.Min.Y)+textTop, theme.Dim)
+		return
+	}
+	for row := 0; row < commandRows && line.top+row < len(line.entries); row++ {
+		index := line.top + row
+		entry := line.entries[index]
+		top := list.Min.Y + row*geometry.rowHeight
+		if index == line.selected {
+			vector.FillRect(screen, float32(list.Min.X), float32(top), float32(list.Dx()), float32(geometry.rowHeight), color.NRGBA{0x1f, 0x3a, 0x5f, 0xff}, false)
+		}
+		y := float64(top) + textTop
+		if entry.heading {
+			drawText(screen, entry.label, face, float64(list.Min.X)+padding/2, y, theme.Dim)
+			continue
+		}
+		x := float64(list.Min.X) + padding*2
+		labelColour := theme.Text
+		if entry.more > 0 {
+			labelColour = theme.Dim
+		}
+		bright := map[int]bool{}
+		for _, position := range entry.positions {
+			bright[position] = true
+		}
+		for at, character := range []rune(entry.label) {
+			colour := labelColour
+			if bright[at] {
+				colour = theme.Note
+			}
+			drawText(screen, string(character), face, x+float64(at)*characterWidth, y, colour)
+		}
+		if entry.hint != "" {
+			options := &text.DrawOptions{}
+			options.GeoM.Translate(float64(list.Max.X)-padding, y)
+			options.ColorScale.ScaleWithColor(theme.Dim)
+			options.PrimaryAlign = text.AlignEnd
+			text.Draw(screen, entry.hint, face, options)
+		}
+	}
+	if len(line.entries) > commandRows {
+		// A thumb on the right shows where the rows shown sit in the list.
+		height := float64(list.Dy()) * float64(commandRows) / float64(len(line.entries))
+		offset := float64(list.Dy()) * float64(line.top) / float64(len(line.entries))
+		vector.FillRect(screen, float32(list.Max.X)+border, float32(float64(list.Min.Y)+offset), 2*border, float32(height), theme.ScrollThumb, false)
+	}
+}
+
+func drawText(screen *ebiten.Image, value string, face text.Face, x float64, y float64, colour color.Color) {
+	options := &text.DrawOptions{}
+	options.GeoM.Translate(x, y)
+	options.ColorScale.ScaleWithColor(colour)
+	text.Draw(screen, value, face, options)
+}
+
+// Double Shift, in ticks (60 a second): each press at most tapHold long,
+// the second press at most tapGap after the first release.
+const (
+	tapHold = 18
+	tapGap  = 18
+)
+
+// doubleShift tells two quick taps of Shift from Shift held for a capital,
+// a click or a selection.
+type doubleShift struct {
+	state int
+	// at is the tick the state began.
+	at int
+	// held is Shift's state the tick before: a tap begins with a fresh
+	// press, not Shift still held from a capital.
+	held bool
+}
+
+const (
+	tapIdle = iota
+	tapFirstDown
+	tapFirstUp
+	tapSecondDown
+)
+
+// update takes Shift's state at a tick, and clean: false when another key
+// or a button is held, or typing goes elsewhere, which spoils a tap. It
+// reports true on the release that ends a double tap.
+func (tap *doubleShift) update(tick int, shift bool, clean bool) bool {
+	pressed := shift && !tap.held
+	tap.held = shift
+	if !clean {
+		tap.state = tapIdle
+		return false
+	}
+	switch tap.state {
+	case tapIdle:
+		if pressed {
+			tap.state, tap.at = tapFirstDown, tick
+		}
+	case tapFirstDown:
+		if !shift {
+			if tick-tap.at <= tapHold {
+				tap.state, tap.at = tapFirstUp, tick
+			} else {
+				tap.state = tapIdle
+			}
+		}
+	case tapFirstUp:
+		switch {
+		case shift && tick-tap.at <= tapGap:
+			tap.state, tap.at = tapSecondDown, tick
+		case shift:
+			tap.state, tap.at = tapFirstDown, tick // too slow: a new first tap
+		case tick-tap.at > tapGap:
+			tap.state = tapIdle
+		}
+	case tapSecondDown:
+		if !shift {
+			tap.state = tapIdle
+			return tick-tap.at <= tapHold
+		}
+	}
+	return false
+}

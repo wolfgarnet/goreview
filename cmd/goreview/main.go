@@ -29,6 +29,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	stdimage "image"
 	"image/color"
 	"log"
 	"os"
@@ -164,6 +165,7 @@ func main() {
 	app.quick, app.explain = settings.AI.Quick, settings.AI.Explain
 	app.markViewed = settings.GitHub.MarkViewed
 	app.view.OnContextMenu = app.contextMenu
+	app.newCommandLine(&listFace, store.RecentPath(checksPath))
 	// After usePull, so a pull request's picker offers since last review.
 	commitRange, err := session.Commits(*directory, loader.Arguments)
 	if err != nil {
@@ -209,6 +211,12 @@ type app struct {
 	blockedFixed bool
 	working      *work
 	face         *text.Face
+	// commands is the command line Shift Shift opens.
+	commands *commandLine
+	// quitting ends the program at the next update.
+	quitting bool
+	// screenSize is the screen in pixels, as Layout last gave it.
+	screenSize stdimage.Point
 	// listCharacter is the width of a character in the lists' font.
 	listCharacter float64
 	// pull is the pull request under review, or nil.
@@ -601,7 +609,17 @@ func (app *app) Update() error {
 		app.pollWork()
 		return nil
 	}
-	if app.handleEscape() {
+	typing := app.editor.isOpen() || app.searchHasKeys() || app.askHasKeys() || app.pullListHasKeys() || app.sendHasKeys() || app.replyHasKeys()
+	if app.commands != nil && app.updateCommandLine(typing) {
+		// The box is modal: the window waits, but reads still land.
+		app.pollIndex()
+		app.pollPull()
+		app.pollDiscussion()
+		app.pollDetect()
+		app.pollViewed()
+		return nil
+	}
+	if app.quitting || app.handleEscape() {
 		return ebiten.Termination
 	}
 	app.pollIndex()
@@ -618,18 +636,20 @@ func (app *app) Update() error {
 	app.updateAsk()
 	// The view's keys pause while typing goes to the note editor, the search
 	// or the question.
-	app.view.Suspended = app.editor.isOpen() || app.searchHasKeys() || app.askHasKeys() || app.pullListHasKeys() || app.sendHasKeys() || app.replyHasKeys()
+	app.view.Suspended = typing
 	app.ui.Update()
 	return nil
 }
 
 func (app *app) Draw(screen *ebiten.Image) {
 	app.ui.Draw(screen)
+	app.drawCommandLine(screen)
 	app.drawBlocked(screen)
 }
 
 func (app *app) Layout(outsideWidth int, outsideHeight int) (int, int) {
-	return int(float64(outsideWidth) * app.scale), int(float64(outsideHeight) * app.scale)
+	app.screenSize = stdimage.Pt(int(float64(outsideWidth)*app.scale), int(float64(outsideHeight)*app.scale))
+	return app.screenSize.X, app.screenSize.Y
 }
 
 // afterTerminator says whether the arguments came after --, so a revision

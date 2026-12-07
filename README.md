@@ -141,8 +141,16 @@ pull requests that are no longer open. A revision named `pr` is reached with
 
 ## Keys
 
+**Anything, by name.** Tap `Shift` twice to open a box over the code that
+finds actions by name, each with its key, so you needn't remember them. Type
+a few letters of the name in order (`nxf` finds "Next file"); ↑ ↓ pick,
+`Enter` runs, `Escape` closes. Empty, it lists what you ran last first. Only
+actions possible now are listed: no "Write a note on the change" without a
+change in focus.
+
 | Key | Does |
 |---|---|
+| `Shift` `Shift` | find any action by name, and run it |
 | `n` / `N` | next / previous change, across files |
 | `u` | next unreviewed change |
 | `x` / `Enter` | mark the change reviewed and go to the next unreviewed one |

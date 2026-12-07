@@ -346,6 +346,9 @@ func (view *CodeView) SetStatus(status string) { view.status = status }
 // FileIndex is the file on show, or -1 for a file outside the diff.
 func (view *CodeView) FileIndex() int { return view.fileIndex }
 
+// Current is the change in focus in the file on show, -1 for none.
+func (view *CodeView) Current() int { return view.current }
+
 // Refresh lays the file out again, keeping the scroll position, after
 // something the rows show has changed, such as a note.
 func (view *CodeView) Refresh() {
@@ -604,10 +607,10 @@ func (view *CodeView) step(direction int, unchecked bool) {
 	}
 }
 
-// toggleCurrent checks or unchecks the change in focus. Checked, it is
+// ToggleCurrent checks or unchecks the change in focus. Checked, it is
 // done with: on to the next unchecked change, as x goes. Unchecked, it
 // stays, to be looked at again.
-func (view *CodeView) toggleCurrent() {
+func (view *CodeView) ToggleCurrent() {
 	if view.current < 0 {
 		return
 	}
@@ -824,34 +827,31 @@ func (view *CodeView) handleKeys() {
 	case repeating(ebiten.KeyPageUp):
 		view.scrollTarget -= page
 	case inpututil.IsKeyJustPressed(ebiten.KeyHome):
-		view.scrollTarget = 0
+		view.ScrollToTop()
 	case inpututil.IsKeyJustPressed(ebiten.KeyEnd):
-		view.scrollTarget = float64(len(view.rows))
+		view.ScrollToEnd()
 	case repeating(ebiten.KeyH), repeating(ebiten.KeyArrowLeft):
 		view.scrollColumn -= 4
 	case repeating(ebiten.KeyL), repeating(ebiten.KeyArrowRight):
 		view.scrollColumn += 4
 	case repeating(ebiten.KeyN):
 		if shift {
-			view.step(-1, false)
+			view.StepChange(-1)
 		} else {
-			view.step(1, false)
+			view.StepChange(1)
 		}
 	case repeating(ebiten.KeyU):
-		view.step(1, true)
+		view.StepUnreviewed()
 	case shift && inpututil.IsKeyJustPressed(ebiten.KeySpace):
 		view.ToggleFile(view.file)
 	case inpututil.IsKeyJustPressed(ebiten.KeySpace):
-		view.toggleCurrent()
+		view.ToggleCurrent()
 	case inpututil.IsKeyJustPressed(ebiten.KeyX), inpututil.IsKeyJustPressed(ebiten.KeyEnter):
-		if view.current >= 0 {
-			view.setChecked(view.current, true)
-			view.step(1, true)
-		}
+		view.ReviewAndNext()
 	case inpututil.IsKeyJustPressed(ebiten.KeyE):
-		view.toggleAllFolds()
+		view.ToggleAllFolds()
 	case inpututil.IsKeyJustPressed(ebiten.KeyT):
-		view.toggleAllAnnotations()
+		view.ToggleAllAnnotations()
 	case inpututil.IsKeyJustPressed(ebiten.KeyS):
 		view.SetSplit(!view.split)
 	case inpututil.IsKeyJustPressed(ebiten.KeyM):
@@ -859,9 +859,9 @@ func (view *CodeView) handleKeys() {
 			view.OnExport()
 		}
 	case repeating(ebiten.KeyBracketRight):
-		view.stepFile(1)
+		view.StepFile(1)
 	case repeating(ebiten.KeyBracketLeft):
-		view.stepFile(-1)
+		view.StepFile(-1)
 	}
 }
 
@@ -1684,7 +1684,7 @@ type HelpKey struct {
 // help is the footer's keys, most useful first: those that don't fit the
 // width are left off the end.
 var help = []HelpKey{
-	{"n N", "change"}, {"u", "unreviewed"}, {"x", "review+next"}, {"space", "toggle+next"}, {"shift+space", "file"},
+	{"n N", "change"}, {"u", "unreviewed"}, {"x", "review+next"}, {"space", "toggle+next"}, {"shift shift", "anything"}, {"shift+space", "file"},
 	{"right-click", "menu"}, {"a", "ask AI"}, {"c", "note"},
 	{"/", "find"}, {"< >", "commit"}, {"ctrl+click", "definition"}, {"alt+←", "back"},
 	{"m", "export"}, {"e", "folds"}, {"s", "split"}, {"[ ]", "file"}, {"esc", "quit"},

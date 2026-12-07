@@ -1,0 +1,210 @@
+# Command line — Living Spec
+
+## Goal
+One place to find and do anything. Pressing Shift twice opens a search box in
+the middle of the window. Empty, it lists what was last used. Typing narrows
+one list that mixes everything that matches:
+
+- actions, with their keys;
+- files;
+- Go symbols;
+- text in the code;
+- settings.
+
+Enter runs the action, opens the file, goes to the symbol or line, or changes
+the setting. The reviewer needn't remember a key or where something is, and
+learns the keys from the list as they go.
+
+## Non-goals
+- Replacing the keys. Every action keeps its key; the command line shows it.
+- Writing settings to the YAML files. A setting changed here lasts until the
+  tool exits. The files stay the place for lasting settings.
+- Regular expressions or replace. Text search is plain, ignoring case.
+- Searching outside the repository, or in its history.
+- Fuzzy matching inside text in the code: text matches as typed.
+- Commands that take arguments ("go to line 40" is the one exception, see
+  open questions).
+
+## Assumptions & constraints
+- Double Shift means two presses of either Shift within 300 ms, with no
+  other key pressed or held between them, and neither press held longer than
+  300 ms. That way Shift+letter, Shift+click and selecting never open it.
+  Shift is matched by key, not character, so it works on every layout.
+- It opens over the code as a modal, about half the window's width, near
+  its top. The view underneath takes no keys or clicks while it is open.
+  Escape, a click outside it, or running an entry closes it.
+- Its list is built from what is in memory, plus two lists read once in the
+  background (repository files and text matches). It never blocks the
+  window. Results that come later are added under their section's heading.
+- A typed character arrives a tick after its key: opening happens on the
+  second Shift's release, so nothing leaks into the box.
+
+## Affected areas
+- `codeview/`: actions reachable by name. Today most live only inside key
+  handling: `toggleAllFolds`, `SetSplit`, `step`, `stepFile` and others.
+  Each gets an exported method, and the key handling calls the same
+  methods.
+- `cmd/goreview/`:
+  - `commandline.go`: the modal, double-Shift detection, the sections;
+  - `actions.go`: the action list, each with a name, its key, when it is
+    available, and what it runs.
+- A new package `palette/` (no ebiten), shareable later as `textedit` is:
+  - matching and ranking;
+  - the recent list;
+  - entry kinds.
+- `store/`: the recent list, per repository, in `.git/goreview/recent.json`.
+- `README.md`, the help footer ("shift shift: anything").
+
+## Phases
+- [x] **Phase 1 — The box, actions and recent**:
+  - Double Shift opens the modal.
+  - It lists every action, each with its key: the view's keys, the app's
+    (`p`, `i`, `d`, `.` `,`, Ctrl+S, `m`, …) and those only in menus
+    ("Copy as Markdown", "Resolve thread", …).
+  - An action not possible now (no pull request, no change in focus) is
+    left out.
+  - Typing filters by fuzzy match; ↑ ↓ pick, Enter runs, Escape closes.
+  - Empty, it shows recent entries first, then all actions.
+- [ ] **Phase 2 — Files and text**:
+  - Files: the review's files first, then the repository's
+    (`git ls-files`, read once in the background).
+  - Text: lines in the review's files whose text contains the query, at
+    least 3 characters. Then the repository's, through `git grep -F -i -n`
+    at the commit under review, capped at 200 matches.
+  - Enter goes there: in the review, or opened as navigation opens a file.
+- [ ] **Phase 3 — Symbols, notes and threads**:
+  - Go symbols from the navigation index: functions, types, methods,
+    constants and variables at package level, with their package.
+  - The review's notes and the pull request's threads, by their text.
+  - Enter goes to each.
+- [ ] **Phase 4 — Settings**:
+  - Every setting from the YAML, with its value and its comment from the
+    sample.
+  - Those the running tool can change (split view, tab width, fold
+    context, the AI agent, `github.markViewed`, …) change on Enter: a
+    switch flips, a number or a choice opens a small editor in the same box.
+  - The rest show where to set them, read-only.
+
+## Design notes
+
+### The box
+```
+┌──────────────────────────────────────────────────────────┐
+│ > fold                                                   │
+├──────────────────────────────────────────────────────────┤
+│ Actions                                                  │
+│   Open or close all folds                            e   │
+│   Fold settings: context lines                 setting   │
+│ Files                                                    │
+│   codeview/folds.go                            in review │
+│ Text                                                     │
+│   codeview/rows.go:212   view.folds = ...                │
+└──────────────────────────────────────────────────────────┘
+```
+- One input row, then the list.
+- Section headings are rows that can't be selected. A section shows at most
+  8 entries, with "… 23 more" at its end. Enter on "… more" shows all of
+  that section only. Backspace past the text goes back.
+- The right column is the key, or the kind ("in review", "setting", the
+  package for a symbol).
+- Matched characters are drawn bright, the rest dim.
+- Drawn by the app over the code, as the view draws its right-click menu,
+  rather than as an ebitenui `Window`: no window or focus to manage, and the
+  same theme. The text input is the editor's model in one line (no
+  wrapping), so editing keys behave as in notes.
+
+### Keys in the box
+- ↑ and ↓ move the selection through the entries, skipping section
+  headings, and wrap from the last entry to the first. The list scrolls to
+  keep the selection in sight. Page Up and Page Down move a page.
+- The first entry is selected when the box opens and each time the list
+  changes as you type, so Enter alone runs the best match.
+- Enter runs the selected entry and closes the box. A click runs the entry
+  under the mouse; hovering doesn't move the selection.
+- Escape closes the box and runs nothing. Every other key edits the query,
+  as in a note: ← → Home End, Ctrl+←/→, Ctrl+A, Ctrl+V.
+
+### Matching and ranking
+- Fuzzy for names (actions, files, symbols, settings):
+  - the query's characters in order, ignoring case;
+  - scored for matches at word starts (after `/`, `_`, `.`, a space, or a
+    lower-to-upper case change), runs of consecutive characters, and
+    shorter names;
+  - a file matches on its name first, then its path.
+- Plain substring for text in the code and notes.
+- Sections keep a fixed order: recent, actions, files, symbols, text,
+  settings. Ranking is within a section. A fixed order is predictable:
+  the same query lands in the same place.
+- Recent entries rank first within their own section too.
+
+### Recent
+- The last 20 entries run, newest first, with their kind and key (an
+  action's name, a path, a path and line). They are kept per repository and
+  survive restarts.
+- An entry that no longer exists (a file gone, an action not possible now)
+  is left out when shown, not deleted.
+- The query isn't kept: the box opens empty, showing recent entries.
+
+### Actions
+- An action is `{name, key, available func() bool, run func()}`. Its key is
+  shown as the help footer writes it.
+- The view's key handling and the action list call the same methods, so an
+  action never drifts from its key. A test checks that every key in the
+  help footer has an action.
+- Menu entries become actions only where they need no right-click target,
+  or use the change in focus ("Write note", "Copy as Markdown", "Explain
+  this change").
+
+### Built (phase 1)
+- `palette.Match`: fuzzy, ignoring case, by dynamic programming over the
+  query and the name. It gives the best score and the matched positions.
+  Runs weigh more than word starts, so "fold" finds "… folds" before
+  "Find one line, then done". Standard library only, checked by a test.
+- `store.Recent` (kind and ID), `Remember` (newest first, no copies, 20),
+  `ReadRecent` and `WriteRecent` (through a temporary file), at
+  `.git/goreview/recent.json`. A file that can't be read shows a problem
+  and starts empty.
+- `codeview.Action` and `CodeView.Actions()`: 35 actions, each left out
+  when not possible now. That means no file, no change in focus, no
+  selection, no host hook, or nothing searched yet for Find next. The keys
+  call the same exported methods (`StepChange`, `ReviewAndNext`,
+  `ToggleAllFolds`, …). A test checks every key in the help footer has
+  an action.
+- The app adds "Explain this change" (with a change in focus and an AI
+  agent) and "Quit goreview" (esc).
+- `doubleShift`: ticks at 60 a second, each press at most 18 ticks, the
+  second press within 18 of the first release. It fires on the second
+  release. A press must be fresh: Shift still held after a capital doesn't
+  start a tap. Another key or a mouse button spoils it, and so does typing
+  going to a text field.
+- The box is modal as loading is: while open, the app's update runs only
+  the box and the background reads; the UI waits. It is drawn after the
+  UI, over a dimmed window.
+- The query is the note editor in one line (`MaxLines` 1), driven by the
+  box: placed, updated and drawn by hand. The editor gains `Intercept`, a
+  hook that takes ↑ ↓ Page Up and Page Down for the list, and Backspace
+  past the text to leave a section shown in full.
+- A click runs an entry when pressed and released on it; a press outside
+  closes the box. The wheel scrolls.
+- Matched characters are drawn in the note blue, the rest in the text
+  colour, so labels stay readable.
+- **Differs from the plan:**
+  - Recent entries live in `store`, not `palette`: `palette` only matches.
+  - With only one section, it isn't cut to 8: the whole list shows.
+  - The footer shows "shift shift anything".
+
+## Open questions
+1. "Go to line": typing `:40` (or `a.go:40`) jumps to that line. That's
+   cheap and useful; add it to phase 2?
+2. Whether settings changed here should be offered "Save to repository
+   settings". This is left out for now (see non-goals).
+3. Whether Shift Shift should work while a text input has focus (a note
+   being written). The proposal is no: it would surprise someone writing a
+   capital letter twice.
+
+## Revision history
+- v1 (2026-12-07): draft. Four phases: actions and recent; files and text;
+  symbols, notes and threads; settings.
+- v2 (2026-12-07): the keys in the box spelled out: ↑ ↓ move the selection,
+  Enter runs it.
+- v3 (2026-12-07): phase 1 built.

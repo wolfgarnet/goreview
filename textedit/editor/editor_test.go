@@ -117,3 +117,22 @@ func TestMouse(t *testing.T) {
 	assert.Equal(t, 8, editor.Text().Caret(), "Shift+click extends")
 	assert.True(t, editor.Text().HasSelection())
 }
+
+func TestIntercept(t *testing.T) {
+	var taken []ebiten.Key
+	editor := newEditor(t, Options{Intercept: func(key ebiten.Key, shift bool, control bool) bool {
+		if key == ebiten.KeyUp || key == ebiten.KeyDown {
+			taken = append(taken, key)
+			return true
+		}
+		return false
+	}})
+	editor.Focus(true)
+	editor.Text().Type("ab")
+	editor.Key(ebiten.KeyLeft, false, false)
+	assert.True(t, editor.Key(ebiten.KeyUp, false, false))
+	assert.Equal(t, 1, editor.Text().Caret(), "Up taken: the caret stays")
+	assert.Equal(t, []ebiten.Key{ebiten.KeyUp}, taken)
+	editor.Key(ebiten.KeyBackspace, false, false)
+	assert.Equal(t, "b", editor.GetText(), "other keys still edit")
+}

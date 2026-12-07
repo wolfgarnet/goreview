@@ -241,7 +241,7 @@ func TestToggleCurrent(t *testing.T) {
 				view.review.Files[checked.file].Checked[checked.change] = true
 			}
 			view.goTo(testCase.start.file, testCase.start.change)
-			view.toggleCurrent()
+			view.ToggleCurrent()
 			assert.Equal(t, testCase.wantChecked, view.review.Files[testCase.start.file].Checked[testCase.start.change])
 			assert.Equal(t, testCase.want, position{view.fileIndex, view.current})
 		})

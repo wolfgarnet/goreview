@@ -74,8 +74,13 @@ func (app *app) newNoteEditor(face *text.Face, placeholder string, submit func(n
 // newTextEditor makes a multi-line text editor in the tool's style: Enter
 // submits, Shift+Enter breaks the line.
 func (app *app) newTextEditor(face *text.Face, placeholder string, submit func(text string)) *editor.Editor {
+	return editor.New(app.editorOptions(face, placeholder, submit))
+}
+
+// editorOptions are the tool's editor options, for a host to adjust.
+func (app *app) editorOptions(face *text.Face, placeholder string, submit func(text string)) editor.Options {
 	theme := codeview.DarkTheme
-	return editor.New(editor.Options{
+	return editor.Options{
 		Face: *face,
 		Colours: editor.Colours{
 			Background:  theme.Background,
@@ -91,7 +96,7 @@ func (app *app) newTextEditor(face *text.Face, placeholder string, submit func(t
 		Submit:      submit,
 		Copy:        app.copyText,
 		Paste:       app.pasteText,
-	})
+	}
 }
 
 func (editor *noteEditor) open(file *review.File, change int) {
