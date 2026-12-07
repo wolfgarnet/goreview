@@ -41,7 +41,7 @@ GitHub is a separate decision, not part of this plan yet.
 - `ask/`: the description and threads in the prompt (phase 3).
 
 ## Phases
-- [ ] **Phase 1 — Open a pull request**: `goreview pr <number|url>` reads
+- [x] **Phase 1 — Open a pull request**: `goreview pr <number|url>` reads
   the pull request through `gh`, fetches its head and base into
   `refs/goreview/`, and reviews `base...head`. `goreview pr` alone opens
   the current branch's pull request. A header shows number,
@@ -78,7 +78,7 @@ GitHub is a separate decision, not part of this plan yet.
 
 ### Reading the pull request (phase 1)
 - One call: `gh pr view <arg> --json number,title,url,author,body,state,
-  isDraft,baseRefName,headRefName,baseRefOid,headRefOid,
+  isDraft,baseRefName,headRefName,headRefOid,
   headRepositoryOwner,isCrossRepository`. Parsed into `github.Pull`.
 - The fetch uses the base repository's remote: the git remote whose URL
   matches the repository `gh` resolved. With no match, goreview stops and
@@ -88,7 +88,7 @@ GitHub is a separate decision, not part of this plan yet.
   `refs/pull/<n>/head` from the base repository for forks too, so forks
   need no extra remote. Own refs leave the reviewer's branches and working
   tree alone, and keep the commits safe from `git gc`.
-- After fetching, the refs must match `headRefOid` and `baseRefOid`. If a
+- After fetching, the head ref must match `headRefOid`. If a
   push lands between the two calls, goreview reads the pull request again,
   once.
 - The diff is `refs/goreview/pr/<n>/base...refs/goreview/pr/<n>/head`, which
@@ -137,6 +137,47 @@ GitHub is a separate decision, not part of this plan yet.
 - A selected commit that is gone after a force-push falls back to all
   commits, as the picker already does for a hash it cannot find.
 - No polling. goreview fetches only when the reviewer presses `r`.
+
+### Built (phase 1)
+- `github` package: `Client` runs `gh` (`Program` swaps in a fake for
+  tests), `Open` reads and fetches, `FindRemote` picks the remote,
+  `Worktree.Prepare` makes or moves the worktree, `Prune` cleans up.
+  `cmd/goreview/pull.go` has the header, description and reload.
+- **Merged pull requests** (not in the plan): once merged, the head is in
+  the base branch and `base...head` is empty. For a merged pull request the
+  base side is the merge commit's first parent, the base as it was when
+  merged. That holds for merge, squash and rebase merges. When that commit
+  can't be found, the current base is used.
+- **Remotes match by owner and name**, and the host only breaks ties: an SSH
+  host alias (`work-github:owner/repo`) renames the host. Planned: match by
+  URL.
+- **Push between reading and fetching**: read again once by number. If the
+  head still differs, the fetched commit is used. It is what the server has.
+- **Header**: a row above the code view, empty without a pull request, so
+  it takes no room. It ends with `i: description`. The description is shown
+  as plain text, Markdown unrendered.
+- **Navigation root**: when the root switches between checkout and
+  worktree, the index and the opened source files are dropped, since their
+  locations are under the old root. Changed Go files already come from the
+  diff (the index overlay), so the worktree matters for the files the diff
+  doesn't touch.
+- **Worktree in the background**: `navigator.prepare` runs before the index
+  is built, on the index's goroutine. The AI agent runs in the checkout until
+  the worktree exists.
+- **No `baseRefOid`**: older `gh` doesn't have the field, and asking for
+  it fails the whole call. The base comes from the fetched branch, so it
+  isn't needed. Found on the first real run.
+- **Errors** from `goreview pr` are gh's own words, with no timestamp or
+  exit status. For a branch with no pull request, goreview also suggests a
+  number, or `goreview origin/<default>...HEAD` to review the branch
+  without one.
+- **`-prune`** asks `gh` for each fetched pull request's state and keeps any
+  it can't read. It prints what it removed.
+- **`goreview -- pr`** reaches a revision named `pr`, as planned.
+- **Not tried against real `gh`**: it isn't installed where this was built.
+  Tests and an end-to-end run use a fake `gh` script and a local origin
+  serving `refs/pull/7/head`. The JSON field names come from `gh pr view
+  --json`'s documentation.
 
 ### Picker (phase 2)
 - `gh pr list --json number,title,author,isDraft,reviewRequests,updatedAt`
@@ -212,13 +253,8 @@ GitHub is a separate decision, not part of this plan yet.
   what would be posted.
 
 ## Open questions
-- `goreview pr <n>`, or a flag `-pr <n>`? The subcommand reads better and
-  matches `gh`; a flag can't clash with a revision. Proposed: subcommand.
-- When the checkout isn't at the head: worktree for navigation, or navigate
-  in the checkout and accept it may be on another branch? Proposed:
-  worktree.
 - Prune worktrees of closed pull requests automatically, on `goreview pr`
-  with no number? Proposed: only with `-prune` at first.
+  with no number? Only with `-prune` for now.
 - Does "last reviewed" mean the last check made, or the last time
   every change was checked? Proposed: last check made.
 - Phase 4 at all? Decide before phase 3 ends.
@@ -232,3 +268,9 @@ GitHub is a separate decision, not part of this plan yet.
   current branch's pull request (phase 1). The checkout is used when it is
   at the head (phase 1). Opt-in `github.detect` for plain `goreview`
   (phase 3). The picker moved to "no number and no branch pull request".
+- v3 (2026-12-07): phase 1: `goreview pr`, fetch into `refs/goreview/`,
+  header, `i` description, reload with "New push", checkout or worktree for
+  navigation, `-prune`. Merged pull requests compare from the merge
+  commit's first parent. Remotes match by owner and name. Subcommand and
+  worktree questions closed as proposed. Not tried against real `gh`.
+  `baseRefOid` dropped after the first real run: older `gh` lacks it.

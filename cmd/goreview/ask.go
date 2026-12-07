@@ -5,6 +5,7 @@ import (
 	"fmt"
 	stdimage "image"
 	"image/color"
+	"os"
 	"strings"
 	"time"
 
@@ -184,10 +185,13 @@ func (app *app) submitQuestion(question string) {
 	panel.events = ask.Run(ctx, panel.agent, app.agentDirectory(), panel.session, prompt)
 }
 
-// agentDirectory is where the agent runs: the repository's top folder.
+// agentDirectory is where the agent runs: the repository's top folder, or
+// a pull request's worktree once it is made.
 func (app *app) agentDirectory() string {
 	if app.navigator != nil && app.navigator.root != "" {
-		return app.navigator.root
+		if _, err := os.Stat(app.navigator.root); err == nil {
+			return app.navigator.root
+		}
 	}
 	return app.loader.Directory
 }

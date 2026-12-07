@@ -34,6 +34,9 @@ type navigator struct {
 	cancel  context.CancelFunc
 	// unavailable says why there is no index, once that is known.
 	unavailable string
+	// prepare, when set, makes root ready before indexing: the worktree of a
+	// pull request that is not checked out.
+	prepare func() error
 
 	history codeview.History
 	// sources keeps the files outside the diff that were opened, so going
@@ -116,11 +119,19 @@ func (app *app) startIndexing(reviewed *review.Review) {
 	navigator.cancel = cancel
 	results := make(chan indexResult, 1)
 	navigator.results = results
-	root := navigator.root
+	root, prepare := navigator.root, navigator.prepare
 	if navigator.index == nil {
 		app.view.SetStatus("indexing Go code…")
 	}
 	go func() {
+		if prepare != nil {
+			if err := prepare(); err != nil {
+				if ctx.Err() == nil {
+					results <- indexResult{err: err}
+				}
+				return
+			}
+		}
 		directory, err := navigate.ModuleDirectory(root)
 		if err != nil {
 			results <- indexResult{err: err}

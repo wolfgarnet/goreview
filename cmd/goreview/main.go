@@ -2,10 +2,15 @@
 // checkable as reviewed.
 //
 //	goreview [-C dir] [git diff arguments]
+//	goreview [-C dir] pr [-prune] [number | url | branch]
 //
 // The arguments go to git diff unchanged: none compares the working tree to
 // HEAD (staged work included), "master...HEAD" shows a branch, "HEAD~3" the
 // last three commits. Press r to run the diff again.
+//
+// pr reviews a GitHub pull request, read through the gh command and fetched
+// into refs/goreview/; with no number, the current branch's. A revision
+// named pr is reached with goreview -- pr.
 //
 // Checks are saved as they are made, in the repository's .git/goreview/,
 // keyed by each change's content: a change that is the same in a later
@@ -44,6 +49,7 @@ import (
 	"github.com/wolfgarnet/goreview/codeview"
 	"github.com/wolfgarnet/goreview/config"
 	"github.com/wolfgarnet/goreview/export"
+	"github.com/wolfgarnet/goreview/github"
 	"github.com/wolfgarnet/goreview/review"
 	"github.com/wolfgarnet/goreview/session"
 	"github.com/wolfgarnet/goreview/store"
@@ -55,6 +61,7 @@ func main() {
 	exportOnly := flag.Bool("export", false, "print the notes as Markdown and exit, without opening a window")
 	flag.Usage = func() {
 		fmt.Fprintln(os.Stderr, "usage: goreview [-C dir] [-fontsize n] [-export] [git diff arguments]")
+		fmt.Fprintln(os.Stderr, "       goreview [-C dir] [-fontsize n] [-export] pr [-prune] [number | url | branch]")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -86,13 +93,27 @@ func main() {
 		Checks:    checks,
 		Notes:     checks,
 	}
-	reviewed, _, err := loader.Load(nil)
-	if err != nil {
-		log.Fatal(err)
-	}
 	title := "HEAD"
 	if len(flag.Args()) > 0 {
 		title = strings.Join(flag.Args(), " ")
+	}
+	folder := filepath.Dir(checksPath)
+	var pull *github.Opened
+	if flag.NArg() > 0 && flag.Arg(0) == "pr" && !afterTerminator() {
+		opened, pruned, err := openPull(*directory, folder, flag.Args()[1:])
+		if err != nil {
+			failPull(*directory, err)
+		}
+		if pruned {
+			return
+		}
+		pull = &opened
+		loader.Arguments = opened.Arguments()
+		title = opened.Pull.Name()
+	}
+	reviewed, _, err := loader.Load(nil)
+	if err != nil {
+		log.Fatal(err)
 	}
 	if *exportOnly {
 		fmt.Print(export.Markdown(reviewed, title))
@@ -115,10 +136,10 @@ func main() {
 	app := newApp(reviewed, codeFace, &listFace, scale, viewSettings)
 	app.title, app.rangeTitle = title, title
 	app.loader = loader
-	app.exportPath = filepath.Join(filepath.Dir(checksPath), "notes.md")
+	app.exportPath = filepath.Join(folder, "notes.md")
 	app.view.OnReload = app.reload
 	app.newCommitPicker(&listFace)
-	commitRange, err := session.Commits(*directory, flag.Args())
+	commitRange, err := session.Commits(*directory, loader.Arguments)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -130,6 +151,9 @@ func main() {
 	app.clipboard = clip.Open()
 	app.view.OnCopy = app.copyToClipboard
 	app.newNavigator(*directory, &listFace)
+	if pull != nil {
+		app.usePull(*directory, folder, *pull, &listFace)
+	}
 	app.view.OnNavigate = app.navigate
 	app.view.OnBack = app.goBack
 	app.view.OnForward = app.goForward
@@ -158,6 +182,10 @@ type app struct {
 	navigator *navigator
 	// asker is the AI conversation panel.
 	asker *askPanel
+	// banner is the row above the code: the pull request's header, or empty.
+	banner *widget.Container
+	// pull is the pull request under review, or nil.
+	pull *pullRequest
 	// left holds the commit picker, when the range has one, and the files.
 	left   *widget.Container
 	picker *commitPicker
@@ -202,10 +230,15 @@ func newApp(reviewed *review.Review, codeFace *text.GoTextFace, listFace *text.F
 	result.right = widget.NewContainer(
 		widget.ContainerOpts.Layout(widget.NewGridLayout(
 			widget.GridLayoutOpts.Columns(1),
-			widget.GridLayoutOpts.Stretch([]bool{true}, []bool{true, false, false, false, false, false}),
+			widget.GridLayoutOpts.Stretch([]bool{true}, []bool{false, true, false, false, false, false, false}),
 		)),
 	)
-	result.right.AddChild(result.view)
+	// Empty, the banner takes no room; a pull request fills it.
+	result.banner = widget.NewContainer(widget.ContainerOpts.Layout(widget.NewGridLayout(
+		widget.GridLayoutOpts.Columns(1),
+		widget.GridLayoutOpts.Stretch([]bool{true}, []bool{true}),
+	)))
+	result.right.AddChild(result.banner, result.view)
 	result.editor = newNoteEditor(listFace, scale, func(note string) { result.finishNote(note, true) })
 	result.view.OnEditNote = result.editNote
 	result.search = newSearchBar(listFace, scale, result.view.SetSearch, result.view.StepMatch)
@@ -251,6 +284,8 @@ func (app *app) handleEscape() bool {
 		app.stopAsk()
 	case app.asker.open:
 		app.closeAsk()
+	case app.descriptionOpen():
+		app.closeDescription()
 	case app.navigator.panelOpen:
 		app.closeReferences()
 	case app.view.SearchActive():
@@ -286,6 +321,14 @@ func (app *app) setEntries(reviewed *review.Review) {
 // stays picked while it is in the range, else the whole range is reviewed.
 // A failed reload leaves the review as it was.
 func (app *app) reload() {
+	moved := ""
+	if app.pull != nil {
+		var err error
+		if moved, err = app.refreshPull(); err != nil {
+			app.view.SetProblem("Reload failed: " + err.Error())
+			return
+		}
+	}
 	commitRange, err := session.Commits(app.loader.Directory, app.loader.Arguments)
 	if err != nil {
 		app.view.SetProblem("Reload failed: " + err.Error())
@@ -304,11 +347,14 @@ func (app *app) reload() {
 	}
 	app.view.SetProblem("")
 	app.showReview(reviewed)
+	message := summary.String()
 	if changed {
-		app.view.Notify("The commit picked is no longer in the range: reviewing all of it")
-	} else {
-		app.view.Notify(summary.String())
+		message = "The commit picked is no longer in the range: reviewing all of it"
 	}
+	if moved != "" {
+		message = moved + " · " + message
+	}
+	app.view.Notify(message)
 }
 
 // showReview puts a freshly loaded review on show, keeping the reviewer's
@@ -447,4 +493,11 @@ func (app *app) Draw(screen *ebiten.Image) {
 
 func (app *app) Layout(outsideWidth int, outsideHeight int) (int, int) {
 	return int(float64(outsideWidth) * app.scale), int(float64(outsideHeight) * app.scale)
+}
+
+// afterTerminator says whether the arguments came after --, so a revision
+// named pr is not taken for the pr command.
+func afterTerminator() bool {
+	consumed := len(os.Args) - 1 - flag.NArg()
+	return consumed > 0 && os.Args[consumed] == "--"
 }

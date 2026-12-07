@@ -42,6 +42,29 @@ Untracked files are in no diff: `git add -N <file>` shows a new file without
 staging it. `-fontsize` sets the code size before HiDPI scaling, over the
 configuration's.
 
+## Pull requests
+
+```bash
+goreview -C ../some-repo pr 123      # a GitHub pull request
+goreview -C ../some-repo pr          # the current branch's pull request
+goreview -C ../some-repo pr -prune   # remove what closed pull requests left behind
+```
+
+`pr` needs the [`gh`](https://cli.github.com) command, signed in, and a git
+remote pointing at the pull request's repository. It takes a number, a URL
+or a branch, as `gh pr view` does. The pull request's commits are fetched into
+`refs/goreview/pr/<n>/`; your branches and working tree are left alone. The
+review is GitHub's comparison, from the merge base, and has the commit picker
+like any range. A line above the code shows the title, author, branches and
+state; `i` shows the description. `r` fetches again and says when the author
+has pushed. Nothing is written to GitHub.
+
+Go navigation and the AI agent work at the pull request's head: in your
+checkout when it is at that commit, otherwise in a worktree goreview keeps
+in `.git/goreview/pr/<n>/`. `pr -prune` removes the worktrees and refs of
+pull requests that are no longer open. A revision named `pr` is reached with
+`goreview -- pr`.
+
 ## Keys
 
 | Key | Does |
@@ -57,6 +80,7 @@ configuration's.
 | `c` | write or edit the note on the change (Enter or a click elsewhere saves, Escape cancels, empty removes) |
 | `m` | export every note as Markdown: copied, and written to `.git/goreview/notes.md` |
 | `a` | ask an AI agent about the change in focus (see below) |
+| `i` | show or hide the pull request's description |
 | `<` / `>` | review the previous / next commit of the range (see below) |
 | `/` or `Ctrl+F` | search this file: matches highlight as you type; Enter / Shift+Enter step through them |
 | `F3` / `Shift+F3` | next / previous match — also after the search is closed, bringing the last query back |
@@ -67,7 +91,7 @@ configuration's.
 | drag in the code | select text |
 | `Ctrl+C` | copy the selection, or with none the change in focus (its new lines) |
 | `Ctrl+Shift+C` | copy the change in focus as Markdown — location, diff and its note, as in the export |
-| `Escape` | close the first open thing: the note editor (dropping the edit), the search row, an AI answer under way, the AI panel, the references list, search highlights, the selection, then the tool — checks and notes are already saved |
+| `Escape` | close the first open thing: the note editor (dropping the edit), the search row, an AI answer under way, the AI panel, the description, the references list, search highlights, the selection, then the tool — checks and notes are already saved |
 | `j` `k`, arrows, PgUp/PgDn, Home/End, wheel | scroll |
 | `h` `l`, Shift+wheel | scroll sideways |
 

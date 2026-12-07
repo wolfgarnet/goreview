@@ -127,6 +127,9 @@ type CodeView struct {
 	hover   hoverMark
 	// pointer is set while the mouse cursor is the hand, to set it once.
 	pointer bool
+	// OnDescription fires on i, to show or hide what the review is about:
+	// the pull request's description.
+	OnDescription func()
 	// OnAsk fires when the reviewer asks the AI about the change in focus
 	// (a), with the selected text if any.
 	OnAsk func(file *review.File, change int, selection string)
@@ -614,6 +617,9 @@ func (view *CodeView) Update(updateObject *widget.UpdateObject) {
 	}
 	if !view.Suspended && inpututil.IsKeyJustPressed(ebiten.KeyR) && view.OnReload != nil {
 		view.OnReload()
+	}
+	if !view.Suspended && inpututil.IsKeyJustPressed(ebiten.KeyI) && !controlPressed() && view.OnDescription != nil {
+		view.OnDescription()
 	}
 	// < and > step commits here, before the check for a file: a commit
 	// with nothing to show must not trap the reviewer in it.

@@ -29,6 +29,7 @@ config/        YAML settings, user and repository
 export/        notes as Markdown
 navigate/      Go definitions and references (go/packages)
 ask/           AI agent profiles, runner and prompts
+github/        pull requests through gh: read, fetch, worktree
 syntax/        Go highlighting
 clip/          clipboard
 docs/          living specs
