@@ -81,6 +81,8 @@ func TestLoadRefuses(t *testing.T) {
 		{name: "unknown layout", files: map[string]string{"repo.yaml": "display:\n  layout: sideways\n"}},
 		{name: "unknown file type", files: map[string]string{"repo.yaml": "fileTypes:\n  \"*.x\": python\n"}},
 		{name: "bad pattern", files: map[string]string{"repo.yaml": "fileTypes:\n  \"[\": json\n"}},
+		{name: "bad generated pattern", files: map[string]string{"repo.yaml": "generated: [\"[\"]\n"}},
+		{name: "empty generated pattern", files: map[string]string{"repo.yaml": "generated: [\"\"]\n"}},
 		{name: "unknown agent", files: map[string]string{"repo.yaml": "ai:\n  agent: chatgpt\n"}},
 		{name: "empty agent command", files: map[string]string{"repo.yaml": "ai:\n  command: [\"\"]\n"}},
 		{name: "empty explain question", files: map[string]string{"repo.yaml": "ai:\n  explain:\n    change: \"\"\n"}},

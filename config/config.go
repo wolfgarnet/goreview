@@ -78,6 +78,11 @@ type Config struct {
 		Detect bool `yaml:"detect"`
 	} `yaml:"github"`
 
+	// Generated are file-name patterns of files a tool makes, marked as
+	// generated besides those that say so in their first lines or in
+	// .gitattributes (linguist-generated).
+	Generated []string `yaml:"generated"`
+
 	// FileTypes maps a file-name pattern to how its code units are found:
 	// go, json, indentation or lines. A pattern with a slash matches the
 	// path from the repository root, otherwise just the file name.
@@ -270,6 +275,11 @@ func (config Config) validate() error {
 	}
 	if !slices.Contains([]string{"unified", "split"}, config.Display.Layout) {
 		return fmt.Errorf("display.layout is %q; use unified or split", config.Display.Layout)
+	}
+	for _, pattern := range config.Generated {
+		if _, err := path.Match(pattern, ""); err != nil || pattern == "" {
+			return fmt.Errorf("generated: %q is not a valid pattern", pattern)
+		}
 	}
 	for pattern, kind := range config.FileTypes {
 		if _, err := path.Match(pattern, ""); err != nil {

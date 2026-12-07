@@ -169,12 +169,7 @@ func matchFileType(name string, fileTypes map[string]Kind) (Kind, bool) {
 	best := ""
 	var kind Kind
 	for pattern, patternKind := range fileTypes {
-		target := path.Base(name)
-		if strings.Contains(pattern, "/") {
-			target = name
-		}
-		matched, err := path.Match(pattern, target)
-		if err != nil || !matched {
+		if !Matches(pattern, name) {
 			continue
 		}
 		if len(pattern) > len(best) || (len(pattern) == len(best) && pattern < best) {
@@ -182,6 +177,18 @@ func matchFileType(name string, fileTypes map[string]Kind) (Kind, bool) {
 		}
 	}
 	return kind, best != ""
+}
+
+// Matches says whether a file-name pattern matches a path: a pattern with a
+// slash matches the path from the repository root, one without just the
+// file name.
+func Matches(pattern string, name string) bool {
+	target := path.Base(name)
+	if strings.Contains(pattern, "/") {
+		target = name
+	}
+	matched, err := path.Match(pattern, target)
+	return err == nil && matched
 }
 
 func looksLikeJSON(source string) bool {

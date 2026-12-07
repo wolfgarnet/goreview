@@ -59,6 +59,10 @@ type File struct {
 	// Nil means the fold settings' fixed lines either side of each change.
 	Keep []Range
 
+	// Generated says the file is made by a tool: its name ("go-swagger")
+	// when the file says, else "generated"; "" for a file written by hand.
+	Generated string
+
 	// Expanded holds the folds opened by the reviewer, keyed by the index of
 	// the fold's first line. It lives here so a file keeps its folds when the
 	// reviewer moves away and back.

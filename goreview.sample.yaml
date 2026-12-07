@@ -43,6 +43,12 @@ github:
   detect: false       # plain goreview looks up the branch's pull request
                       # through gh, for its header, threads and checks
 
+generated: []         # file-name patterns of files a tool makes, marked "gen".
+                      # Files are also marked when .gitattributes says
+                      # linguist-generated, or their first lines say so
+                      # ("Code generated ... DO NOT EDIT.", "@generated").
+                      # Example: ["api/*.yaml", "*.pb.go"]
+
 fileTypes: {}         # how code units are found per file: go, json, indentation
                       # or lines. A pattern without a slash matches the file
                       # name, with a slash the path from the repository root.

@@ -21,6 +21,9 @@ type Loader struct {
 	Scope    scope.Settings
 	Checks   review.Checks
 	Notes    review.Notes
+	// Generated are file-name patterns of files a tool makes, marked as
+	// such besides those that say so themselves.
+	Generated []string
 }
 
 // Summary says what a reload changed.
@@ -65,6 +68,7 @@ func (loader *Loader) Load(previous *review.Review) (*review.Review, Summary, er
 	for _, file := range reviewed.Files {
 		scope.Apply(file, loader.Scope)
 	}
+	markGenerated(loader.Directory, reviewed.Files, loader.Generated)
 	if loader.Checks != nil {
 		reviewed.UseChecks(loader.Checks)
 	}

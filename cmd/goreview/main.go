@@ -93,6 +93,7 @@ func main() {
 		Scope:     settings.Scope(),
 		Checks:    checks,
 		Notes:     checks,
+		Generated: settings.Generated,
 	}
 	title := "HEAD"
 	if len(flag.Args()) > 0 {
@@ -498,6 +499,9 @@ func fileLabel(file *review.File) string {
 	marker := " "
 	if file.FreshOpen() > 0 {
 		marker = "*"
+	}
+	if file.Generated != "" {
+		name += " · gen"
 	}
 	return fmt.Sprintf("%-5s%s %s %s", progress, marker, file.Diff.Status.Letter(), name)
 }

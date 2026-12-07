@@ -27,6 +27,9 @@ func TestSampleIsTheDefaults(t *testing.T) {
 	if len(loaded.AI.Quick) == 0 {
 		loaded.AI.Quick = nil
 	}
+	if len(loaded.Generated) == 0 {
+		loaded.Generated = nil
+	}
 	assert.Equal(t, Default(), loaded)
 }
 
