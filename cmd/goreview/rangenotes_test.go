@@ -112,14 +112,15 @@ func TestNotesInOtherFilesAreListed(t *testing.T) {
 	note := review.RangeNote{ID: "r1", Path: "other.go", Side: review.SideNew, First: 4, Last: 5, Text: "x\ny"}
 	application.saveRangeNote(note, "Look here")
 	require.Len(t, application.entries, 2)
-	listed, ok := application.entries[1].(otherNotes)
+	listed, ok := application.entries[1].(*otherNotes)
 	require.True(t, ok)
 	assert.Equal(t, "1 note in another file", listed.label())
-	assert.Equal(t, "Look here", listed[0].Note)
+	assert.Equal(t, "Look here", listed.notes[0].Note)
 
 	application.saveRangeNote(note, "Edited")
-	assert.Equal(t, "Edited", application.entries[1].(otherNotes)[0].Note, "listed again when edited")
+	assert.Equal(t, "Edited", application.entries[1].(*otherNotes).notes[0].Note, "listed again when edited")
 
+	application.list.SetSelectedEntry(listed) // the list compares entries: this panicked once
 	application.showOtherNotes(listed)
 	assert.Contains(t, application.view.Notice(), "other.go:4-5", "without navigation, said in the footer")
 

@@ -136,14 +136,17 @@ func rangeNotesBetween(file *review.File, first int, last int) string {
 }
 
 // otherNotes are the notes on selected lines of files outside the review,
-// listed last in the file list so they aren't forgotten.
-type otherNotes []review.RangeNote
+// listed last in the file list so they aren't forgotten. It is a pointer
+// in the list, which compares its entries.
+type otherNotes struct {
+	notes []review.RangeNote
+}
 
-func (notes otherNotes) label() string {
-	if len(notes) == 1 {
+func (other *otherNotes) label() string {
+	if len(other.notes) == 1 {
 		return "1 note in another file"
 	}
-	return fmt.Sprintf("%d notes in other files", len(notes))
+	return fmt.Sprintf("%d notes in other files", len(other.notes))
 }
 
 // selectShownFile selects the shown file in the file list again, without
@@ -158,13 +161,14 @@ func (app *app) selectShownFile() {
 
 // showOtherNotes lists the notes on files outside the review in the
 // references panel: a click goes to one.
-func (app *app) showOtherNotes(notes otherNotes) {
+func (app *app) showOtherNotes(other *otherNotes) {
+	notes := other.notes
 	navigator := app.navigator
 	if navigator == nil || navigator.panel == nil {
 		app.view.Notify("Notes in other files: " + strings.Join(otherWheres(notes), ", ") + " (m exports them)")
 		return
 	}
-	navigator.panelTitle.Label = notes.label() + " — click one to go there, Escape closes"
+	navigator.panelTitle.Label = other.label() + " — click one to go there, Escape closes"
 	entries := make([]any, len(notes))
 	for index, note := range notes {
 		where := navigate.Location{Path: note.Path, Line: note.First, Column: 1}
@@ -177,7 +181,7 @@ func (app *app) showOtherNotes(notes otherNotes) {
 	}
 }
 
-func otherWheres(notes otherNotes) []string {
+func otherWheres(notes []review.RangeNote) []string {
 	var wheres []string
 	for _, note := range notes {
 		wheres = append(wheres, export.RangeLocation(note))
@@ -191,7 +195,7 @@ func (app *app) refreshOtherNotes() {
 	reviewed := app.view.Review()
 	listed := false
 	if len(app.entries) > 0 {
-		_, listed = app.entries[len(app.entries)-1].(otherNotes)
+		_, listed = app.entries[len(app.entries)-1].(*otherNotes)
 	}
 	if !listed && len(export.Elsewhere(reviewed)) == 0 {
 		return

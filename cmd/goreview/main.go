@@ -368,7 +368,7 @@ func (app *app) setEntries(reviewed *review.Review) {
 		app.entries = append(app.entries, file)
 	}
 	if elsewhere := export.Elsewhere(reviewed); len(elsewhere) > 0 {
-		app.entries = append(app.entries, otherNotes(elsewhere))
+		app.entries = append(app.entries, &otherNotes{notes: elsewhere})
 	}
 	app.list.SetEntries(app.entries)
 }
@@ -444,7 +444,7 @@ func (app *app) newFileList(face *text.Face) *widget.List {
 	app.listCharacter = text.Advance("x", *face)
 	return app.newList(face, 0,
 		func(entry any) string {
-			if notes, ok := entry.(otherNotes); ok {
+			if notes, ok := entry.(*otherNotes); ok {
 				return notes.label()
 			}
 			return fileLabel(entry.(*review.File))
@@ -453,7 +453,7 @@ func (app *app) newFileList(face *text.Face) *widget.List {
 			if app.following {
 				return
 			}
-			if notes, ok := entry.(otherNotes); ok {
+			if notes, ok := entry.(*otherNotes); ok {
 				app.showOtherNotes(notes)
 				app.selectShownFile()
 				return
