@@ -2,10 +2,13 @@ package main
 
 import (
 	"fmt"
+	"hash/fnv"
+	"strings"
 
 	"github.com/wolfgarnet/goreview/ask"
 	"github.com/wolfgarnet/goreview/codeview"
 	"github.com/wolfgarnet/goreview/diff"
+	"github.com/wolfgarnet/goreview/navigate"
 	"github.com/wolfgarnet/goreview/review"
 	"github.com/wolfgarnet/goreview/scope"
 )
@@ -22,26 +25,65 @@ func (app *app) contextMenu(target codeview.Target) []codeview.MenuItem {
 	if app.pullListOpen() {
 		app.pull.list.input.Focus(false)
 	}
-	var ai, actions []codeview.MenuItem
-	// The quick questions ask about the most specific target.
-	var quickTarget *askTarget
+	var ai, navigation, actions []codeview.MenuItem
+	var change, unit, selection *askTarget
 	if target.File != nil && target.Change >= 0 && target.Change < len(target.File.Changes) {
-		change := app.changeTarget(target.File, target.Change, target.Selection)
-		ai = append(ai,
-			codeview.MenuItem{Label: "Explain this change", Action: func() { app.askNowAbout(change, app.explain.Change) }},
-			codeview.MenuItem{Label: "Ask about this change…", Hint: "a", Action: func() { app.startAskAbout(change) }},
-		)
-		quickTarget = &change
+		changed := app.changeTarget(target.File, target.Change, target.Selection)
+		change = &changed
 		actions = app.changeActions(target.File, target.Change)
 	}
-	if unit, ok := app.unitTarget(target); ok {
+	found, hasUnit := app.unitTarget(target)
+	if hasUnit {
+		unit = &found.askTarget
+	}
+	if target.Selection != "" {
+		selected := app.selectionTarget(target, firstOf(change, unit))
+		selection = &selected
 		ai = append(ai,
-			codeview.MenuItem{Label: "Explain " + unit.name, Action: func() { app.askNowAbout(unit.askTarget, app.explain.Unit) }},
-			codeview.MenuItem{Label: "Ask about " + unit.name + "…", Action: func() { app.startAskAbout(unit.askTarget) }},
+			codeview.MenuItem{Label: "Explain the selection", Action: func() { app.askNowAbout(selected, app.explain.Selection) }},
+			codeview.MenuItem{Label: "Ask about the selection…", Action: func() { app.startAskAbout(selected) }},
 		)
-		if quickTarget == nil {
-			quickTarget = &unit.askTarget
+		navigation = append(navigation, codeview.MenuItem{Label: "Copy selection", Hint: "Ctrl+C", Action: func() {
+			app.copyToClipboard(target.Selection, "selection")
+		}})
+	}
+	identifier, hasIdentifier := app.identifierTarget(target)
+	if hasIdentifier {
+		if identifier.declaration != nil && identifier.declaration.key != found.key {
+			declared := *identifier.declaration
+			ai = append(ai,
+				codeview.MenuItem{Label: "Explain " + identifier.name, Action: func() { app.askNowAbout(declared, app.explain.Identifier) }},
+				codeview.MenuItem{Label: "Ask about " + identifier.name + "…", Action: func() { app.startAskAbout(declared) }},
+			)
 		}
+		request := identifier.request
+		if identifier.declaration != nil && !identifier.isDeclaration {
+			navigation = append(navigation, codeview.MenuItem{Label: "Go to definition", Hint: "Ctrl+click", Action: func() { app.navigate(request) }})
+		}
+		references := request
+		references.References = true
+		navigation = append(navigation, codeview.MenuItem{Label: "Find references", Hint: "Ctrl+Shift+click", Action: func() { app.navigate(references) }})
+	}
+	if change != nil {
+		changed := *change
+		ai = append(ai,
+			codeview.MenuItem{Label: "Explain this change", Action: func() { app.askNowAbout(changed, app.explain.Change) }},
+			codeview.MenuItem{Label: "Ask about this change…", Hint: "a", Action: func() { app.startAskAbout(changed) }},
+		)
+	}
+	if unit != nil {
+		ai = append(ai,
+			codeview.MenuItem{Label: "Explain " + found.name, Action: func() { app.askNowAbout(found.askTarget, app.explain.Unit) }},
+			codeview.MenuItem{Label: "Ask about " + found.name + "…", Action: func() { app.startAskAbout(found.askTarget) }},
+		)
+	}
+	// Quick questions are about the review, so a change comes before an
+	// identifier in it; a selection, made on purpose, comes first.
+	var quickTarget *askTarget
+	if identifier.declaration != nil {
+		quickTarget = firstOf(selection, change, identifier.declaration, unit)
+	} else {
+		quickTarget = firstOf(selection, change, unit)
 	}
 	if quickTarget != nil {
 		asked := *quickTarget
@@ -49,14 +91,122 @@ func (app *app) contextMenu(target codeview.Target) []codeview.MenuItem {
 			ai = append(ai, codeview.MenuItem{Label: quick.Label, Action: func() { app.askNowAbout(asked, quick.Question) }})
 		}
 	}
-	items := ai
-	if len(actions) > 0 {
+	var items []codeview.MenuItem
+	for _, group := range [][]codeview.MenuItem{ai, navigation, actions} {
+		if len(group) == 0 {
+			continue
+		}
 		if len(items) > 0 {
 			items = append(items, codeview.MenuItem{Separator: true})
 		}
-		items = append(items, actions...)
+		items = append(items, group...)
 	}
 	return items
+}
+
+// firstOf is the first target given that is not nil.
+func firstOf(targets ...*askTarget) *askTarget {
+	for _, target := range targets {
+		if target != nil {
+			return target
+		}
+	}
+	return nil
+}
+
+// selectionTarget is the selection as a target, asked about with the
+// change or unit it is in, when there is one.
+func (app *app) selectionTarget(target codeview.Target, around *askTarget) askTarget {
+	path := target.File.Diff.Path()
+	hash := fnv.New64a()
+	hash.Write([]byte(target.Selection))
+	selected := askTarget{
+		key:     fmt.Sprintf("selection:%s:%x", path, hash.Sum64()),
+		about:   "the selection in " + path,
+		context: ask.Context{Reviewing: app.title, Subject: "the selected code in " + path},
+		file:    target.File,
+		change:  -1,
+	}
+	if around != nil {
+		selected.context, selected.file, selected.change = around.context, around.file, around.change
+	}
+	selected.context.Selection = target.Selection
+	return selected
+}
+
+// identifierAsk is a Go identifier under the mouse: where navigation asks
+// about it, and its declaration as a target when it has one in source.
+type identifierAsk struct {
+	name        string
+	request     codeview.Request
+	declaration *askTarget
+	// isDeclaration says the identifier clicked is where it is declared.
+	isDeclaration bool
+}
+
+// identifierTarget is the Go identifier under the mouse, once the index is
+// built. Its declaration is the unit it is declared in, read from the
+// review when the file is in it, else from the file itself, as navigation
+// opens it.
+func (app *app) identifierTarget(target codeview.Target) (identifierAsk, bool) {
+	navigator := app.navigator
+	if !target.HasIdentifier || navigator == nil || navigator.index == nil {
+		return identifierAsk{}, false
+	}
+	request := target.Identifier
+	start, _, defined, ok := navigator.index.Identifier(request.Path, request.Line, request.Column)
+	if !ok {
+		return identifierAsk{}, false
+	}
+	result := identifierAsk{request: request}
+	if !defined {
+		return result, true // a built-in: references only
+	}
+	location, name, ok := navigator.index.Definition(request.Path, request.Line, request.Column)
+	if !ok {
+		return result, true
+	}
+	result.name = name
+	result.isDeclaration = location.Path == request.Path && location.Line == request.Line && location.Column == start
+	file, line, err := app.declarationFile(location)
+	if err != nil {
+		return result, true
+	}
+	unit, ok := app.unitTarget(codeview.Target{File: file, Line: line, Change: -1, Selection: target.Selection})
+	if !ok {
+		return result, true
+	}
+	declared := unit.askTarget
+	used := strings.TrimSpace(target.File.Diff.Lines[target.Line].Text)
+	declared.context.Subject = fmt.Sprintf("%s, as used at %s:%d (%s); it is declared in %s",
+		name, request.Path, request.Line, used, declared.context.Subject)
+	declared.about = name + " (" + unit.name + ")"
+	result.declaration = &declared
+	return result, true
+}
+
+// declarationFile is the file a definition is in and the index of its line:
+// the review's file when the diff has it, so its changes go along, else the
+// file as navigation reads it.
+func (app *app) declarationFile(location navigate.Location) (*review.File, int, error) {
+	for _, file := range app.view.Review().Files {
+		if file.Diff.Status == diff.DeletedFile || file.Diff.NewPath != location.Path {
+			continue
+		}
+		_, newSide := file.Diff.Sides()
+		if location.Line < 1 || location.Line > len(newSide.Lines) {
+			break
+		}
+		return file, newSide.Lines[location.Line-1], nil
+	}
+	source, err := app.navigator.source(location.Path)
+	if err != nil {
+		return nil, 0, err
+	}
+	if location.Line < 1 || location.Line > len(source.Diff.Lines) {
+		return nil, 0, fmt.Errorf("line %d is past the end of %s", location.Line, location.Path)
+	}
+	return source, location.Line - 1, nil
 }
 
 // changeActions are what a change's keys do: mark, note, copy.

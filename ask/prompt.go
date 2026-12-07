@@ -194,7 +194,9 @@ func writeContext(builder *strings.Builder, context Context) {
 		if context.Old {
 			when = "as it was before the changes under review"
 		}
-		fmt.Fprintf(builder, "\nIts code, %s (line numbers on the left):\n%s", when, context.Code)
+		if context.Code != "" {
+			fmt.Fprintf(builder, "\nIts code, %s (line numbers on the left):\n%s", when, context.Code)
+		}
 		if context.Change != "" {
 			fmt.Fprintf(builder, "\nThe changes under review in it:\n%s", context.Change)
 		}

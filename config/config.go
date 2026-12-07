@@ -85,6 +85,10 @@ type Explain struct {
 	Change string `yaml:"change"`
 	// Unit is asked by Explain on a function, type or block.
 	Unit string `yaml:"unit"`
+	// Identifier is asked by Explain on a name, such as a function called.
+	Identifier string `yaml:"identifier"`
+	// Selection is asked by Explain the selection.
+	Selection string `yaml:"selection"`
 }
 
 // Quick is a question asked from the context menu: Label is the entry,
@@ -108,6 +112,8 @@ func Default() Config {
 	config.Display.Layout = "unified"
 	config.AI.Explain.Change = "Explain what this change does and why it might have been made. Point out anything that looks wrong."
 	config.AI.Explain.Unit = "Explain what this code does: its purpose, how it works, and what uses it. Point out anything surprising."
+	config.AI.Explain.Identifier = "Explain what this is and does, and what it does where it is used here."
+	config.AI.Explain.Selection = "Explain what the selected code does, in the context of the code around it."
 	config.FileTypes = map[string]string{}
 	return config
 }
@@ -238,7 +244,12 @@ func (config Config) validate() error {
 	if len(config.AI.Command) > 0 && config.AI.Command[0] == "" {
 		return errors.New("ai.command starts with an empty program name")
 	}
-	for key, question := range map[string]string{"change": config.AI.Explain.Change, "unit": config.AI.Explain.Unit} {
+	for key, question := range map[string]string{
+		"change":     config.AI.Explain.Change,
+		"unit":       config.AI.Explain.Unit,
+		"identifier": config.AI.Explain.Identifier,
+		"selection":  config.AI.Explain.Selection,
+	} {
 		if strings.TrimSpace(question) == "" {
 			return fmt.Errorf("ai.explain.%s is empty; leave it out for the built-in question", key)
 		}

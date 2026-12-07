@@ -91,7 +91,7 @@ pull requests that are no longer open. A revision named `pr` is reached with
 | `c` | write or edit the note on the change (Enter or a click elsewhere saves, Escape cancels, empty removes) |
 | `m` | export every note as Markdown: copied, and written to `.git/goreview/notes.md` |
 | `a` | ask an AI agent about the change in focus (see below) |
-| right-click, `Shift+F10` | the menu: explain or ask about the change, or the function or block around the line; mark, note, copy |
+| right-click, `Shift+F10` | the menu: explain or ask about the selection, the Go name, the change, or the function or block around the line; go to definition, references; mark, note, copy |
 | `i` | show or hide the pull request's description |
 | `p` | list open pull requests and open one (in `goreview pr`) |
 | `<` / `>` | review the previous / next commit of the range (see below) |
@@ -179,13 +179,17 @@ reviewed, note and copy. Right-click any line, changed or not, also in a file
 opened by Go to definition, to explain or ask about what it is in: **Explain
 func fetch**, **Explain type Pull**, a JSON object by its key (**Explain
 scripts.test**), or an indented block by its first line. The question goes
-with that unit's code and the changes under review in it. Shift+F10 or the
-menu key opens the menu for the change in focus. Questions you ask often go in the configuration, each becoming an
+with that unit's code and the changes under review in it. On a Go name, such
+as a function called in a change, **Explain helper** sends its declaration and
+where it is used, and the menu also offers go to definition and find
+references. Inside a selection, **Explain the selection** asks about just
+that, with the change or unit around it. Shift+F10 or the menu key opens the
+menu for the change in focus. Questions you ask often go in the configuration, each becoming an
 entry in the menu. The label is what the menu shows; the question can be as
 long as you like, over several lines with `|`. Quick questions ask about the
-change when you right-click one, else about the unit. `ai.explain.change`
-and `ai.explain.unit` reword what the two Explain entries ask, their labels
-staying the same:
+selection when you right-click inside one, else the change, else the name,
+else the unit. `ai.explain` rewords what each Explain entry asks, their
+labels staying the same:
 
 ```yaml
 ai:
@@ -194,6 +198,8 @@ ai:
       Explain what this change does and why it might have been made.
       Name the tests that cover it, and point out anything that looks wrong.
     unit: Explain what this code does, for someone new to the repository.
+    identifier: Explain what this does and why it is called here.
+    selection: Explain the selected code line by line.
   quick:
     - label: What could break?
       question: What could this change break elsewhere in the repository?
@@ -289,6 +295,8 @@ ai:
   explain:
     change: "Explain what this change does and why it might have been made. Point out anything that looks wrong."
     unit: "Explain what this code does: its purpose, how it works, and what uses it. Point out anything surprising."
+    identifier: "Explain what this is and does, and what it does where it is used here."
+    selection: "Explain what the selected code does, in the context of the code around it."
 fileTypes:            # override how units are found: go, json, indentation, lines
   "*.data": json      # a pattern without a slash matches the file name,
   "vendor/*": lines   # with a slash the path from the repository root

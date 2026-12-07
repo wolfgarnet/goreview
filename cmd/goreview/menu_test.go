@@ -1,6 +1,9 @@
 package main
 
 import (
+	"context"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -8,6 +11,9 @@ import (
 
 	"github.com/wolfgarnet/goreview/codeview"
 	"github.com/wolfgarnet/goreview/config"
+	"github.com/wolfgarnet/goreview/diff"
+	"github.com/wolfgarnet/goreview/navigate"
+	"github.com/wolfgarnet/goreview/review"
 )
 
 func labels(items []codeview.MenuItem) []string {
@@ -75,4 +81,113 @@ func TestExplainAUnit(t *testing.T) {
 
 	application.saveAnswerAsNote()
 	assert.Empty(t, file.Notes[0], "an answer about a unit is not saved as a change's note")
+}
+
+// moduleApp is an app reviewing main.go of a small module, whose changed
+// line calls helper, declared in helper.go, with the Go index built.
+func moduleApp(t *testing.T) *app {
+	t.Helper()
+	root := t.TempDir()
+	files := map[string]string{
+		"go.mod":    "module example.com/m\n\ngo 1.22\n",
+		"helper.go": "package main\n\n// helper gives one.\nfunc helper() int {\n\treturn 1\n}\n",
+		"main.go":   "package main\n\nfunc main() {\n\tprintln(helper())\n}\n",
+	}
+	for name, content := range files {
+		require.NoError(t, os.WriteFile(filepath.Join(root, name), []byte(content), 0o644))
+	}
+	application := askApp(t, echoAgent)
+	application.explain = config.Default().AI.Explain
+	mainFile := &diff.File{NewPath: "main.go", OldPath: "main.go", Lines: []diff.Line{
+		{Kind: diff.Context, Old: 1, New: 1, Text: "package main"},
+		{Kind: diff.Context, Old: 2, New: 2, Text: ""},
+		{Kind: diff.Context, Old: 3, New: 3, Text: "func main() {"},
+		{Kind: diff.Added, New: 4, Text: "\tprintln(helper())"},
+		{Kind: diff.Context, Old: 4, New: 5, Text: "}"},
+	}}
+	reviewed := review.New([]*diff.File{mainFile})
+	reviewed.UseNotes(memoryNotes{})
+	application.view.SetReview(reviewed)
+	index, err := navigate.Load(context.Background(), root, root, nil)
+	require.NoError(t, err)
+	application.navigator = &navigator{root: root, index: index, sources: map[string]*review.File{}}
+	return application
+}
+
+func TestIdentifierEntries(t *testing.T) {
+	application := moduleApp(t)
+	file := application.view.Review().Files[0]
+	// Column 10 is in "helper" in "\tprintln(helper())".
+	target := codeview.Target{File: file, Line: 3, Change: 0, Identifier: codeview.Request{Path: "main.go", Line: 4, Column: 10}, HasIdentifier: true}
+
+	assert.Equal(t, []string{
+		"Explain helper", "Ask about helper…",
+		"Explain this change", "Ask about this change…",
+		"Explain func main", "Ask about func main…",
+		"—", "Go to definition", "Find references",
+		"—", "Mark reviewed", "Write note", "Copy as Markdown",
+	}, labels(application.contextMenu(target)))
+
+	identifier, ok := application.identifierTarget(target)
+	require.True(t, ok)
+	require.NotNil(t, identifier.declaration)
+	context := identifier.declaration.context
+	assert.Contains(t, context.Subject, "helper, as used at main.go:4 (println(helper()))")
+	assert.Contains(t, context.Subject, "declared in func helper in helper.go, lines 3–6")
+	assert.Contains(t, context.Code, "    4  func helper() int {", "the declaration, read from its file")
+	assert.Contains(t, context.Code, "    3  // helper gives one.", "with its doc comment")
+}
+
+func TestIdentifierAtItsDeclaration(t *testing.T) {
+	application := moduleApp(t)
+	source, err := application.navigator.source("helper.go")
+	require.NoError(t, err)
+	// "helper" in "func helper() int {" on line 4.
+	target := codeview.Target{File: source, Line: 3, Change: -1, Identifier: codeview.Request{Path: "helper.go", Line: 4, Column: 6}, HasIdentifier: true}
+
+	assert.Equal(t, []string{
+		"Explain func helper", "Ask about func helper…",
+		"—", "Find references",
+	}, labels(application.contextMenu(target)), "no second Explain for the same unit, no going to where it already is")
+}
+
+func TestBuiltinHasReferencesOnly(t *testing.T) {
+	application := moduleApp(t)
+	file := application.view.Review().Files[0]
+	// "println" at column 1.
+	target := codeview.Target{File: file, Line: 3, Change: 0, Identifier: codeview.Request{Path: "main.go", Line: 4, Column: 1}, HasIdentifier: true}
+	items := labels(application.contextMenu(target))
+	assert.NotContains(t, items, "Go to definition")
+	assert.NotContains(t, items, "Explain println")
+	assert.Contains(t, items, "Find references")
+}
+
+func TestSelectionEntries(t *testing.T) {
+	application := askApp(t, echoAgent)
+	application.explain = config.Default().AI.Explain
+	application.quick = []config.Quick{{Label: "Risks", Question: "What could break?"}}
+	file := application.view.Review().Files[0]
+	target := codeview.Target{File: file, Line: 1, Change: 0, Selection: "x = 1"}
+
+	items := application.contextMenu(target)
+	assert.Equal(t, []string{
+		"Explain the selection", "Ask about the selection…",
+		"Explain this change", "Ask about this change…",
+		"Explain var x", "Ask about var x…",
+		"Risks",
+		"—", "Copy selection",
+		"—", "Mark reviewed", "Write note", "Copy as Markdown",
+	}, labels(items))
+
+	items[0].Action()
+	waitForAnswer(t, application)
+	prompt := application.asker.turns[0].Answer
+	assert.Contains(t, prompt, "selected this text:\nx = 1", "the selection")
+	assert.Contains(t, prompt, "+var x = 1", "with the change it is in")
+	assert.Contains(t, prompt, application.explain.Selection)
+	assert.Equal(t, 0, application.asker.target.change, "an answer about a selection in a change can be saved as its note")
+
+	items[6].Action() // Risks: a quick question about the selection
+	waitForAnswer(t, application)
+	assert.Contains(t, application.asker.target.key, "selection:")
 }

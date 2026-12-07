@@ -166,6 +166,8 @@ func TestLoadQuickQuestions(t *testing.T) {
 func TestLoadExplain(t *testing.T) {
 	assert.Contains(t, Default().AI.Explain.Change, "Explain what this change does", "built in")
 	assert.Contains(t, Default().AI.Explain.Unit, "Explain what this code does")
+	assert.NotEmpty(t, Default().AI.Explain.Identifier)
+	assert.NotEmpty(t, Default().AI.Explain.Selection)
 
 	directory := write(t, map[string]string{
 		"repo.yaml": "ai:\n  explain:\n    change: |\n      Explain this change for a newcomer.\n      Mention the tests that cover it.\n",

@@ -34,6 +34,10 @@ type Target struct {
 	Column int
 	// Selection is the selected text, when the menu was opened inside it.
 	Selection string
+	// Identifier is the place under the mouse as navigation asks for it,
+	// when HasIdentifier: the app finds out whether an identifier is there.
+	Identifier    Request
+	HasIdentifier bool
 }
 
 // menu is the open context menu, drawn over the code.
@@ -111,6 +115,7 @@ func (view *CodeView) targetAt(point image.Point) (Target, bool) {
 	if !view.selection.Empty() && view.selection.Right == right && contains(view.selection, Position{Row: row, Column: target.Column}) {
 		target.Selection = view.SelectedText()
 	}
+	target.Identifier, target.HasIdentifier = view.quietRequestAt(row, target.Column, right, false)
 	return target, true
 }
 

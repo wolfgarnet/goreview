@@ -51,7 +51,7 @@ definition, references), so they can be found without knowing the key.
   file opened by navigation, for Explain `func fetch` and Ask about `func
   fetch`…, about the unit the line is in: a Go declaration, a JSON object,
   an indented block. Ask AI works on any target, not only changes.
-- [ ] **Phase 3 — Identifiers and selections**: right-click a Go
+- [x] **Phase 3 — Identifiers and selections**: right-click a Go
   identifier for Explain `parseRemote`, which sends its declaration, and
   Go to definition and Find references. With a selection, Explain the
   selection, Ask about it…, and Copy.
@@ -206,6 +206,34 @@ definition, references), so they can be found without knowing the key.
   now", or "as it was before the changes" from a removed line), then the
   changes in it. A change's prompt is unchanged.
 
+### Built (phase 3)
+- **No `navigate.Index.Declaration`** (differs from the plan): the index
+  gives the definition's place, and the declaration around it comes from
+  `scope.Enclosing` on the file, read as navigation reads it. That covers
+  the standard library and module cache the same way, and needs nothing new
+  in `navigate`. When the file is in the review, its review file is used, so
+  changes in the declaration go along.
+- **The prompt for an identifier** names it, where it is used and that
+  line's text, then the declaration as a unit: code, doc comment included,
+  and changes in it.
+- **On the declaration itself** the identifier's Explain would repeat the
+  unit's, so only the unit's shows. Go to definition is left out there too.
+  A built-in (`len`, `println`) has Find references only.
+- **The index must be built**: until it is, identifiers have no entries,
+  rather than entries that say to wait.
+- **A selection** is asked about with the context of the change it is in,
+  else the unit, plus the selected text. An answer about a selection in a
+  change can be saved as that change's note.
+- **Groups**: AI entries (selection, identifier, change, unit, then quick
+  questions), then Copy selection, Go to definition, Find references, then
+  the change's actions.
+- **Quick questions** ask about the selection, else the change, else the
+  identifier, else the unit. The change comes before the identifier
+  (differs from "most specific first"): right-clicking a line of a change
+  often lands on a name, and quick questions are usually about the review.
+- `ai.explain.identifier` and `ai.explain.selection` word the two new
+  Explains.
+
 ## Open questions
 - None open for phase 2 yet.
 
@@ -219,3 +247,6 @@ definition, references), so they can be found without knowing the key.
 - v4 (2026-12-07): phase 2: code units in Go, JSON and indented files;
   the Ask panel on any target; `ai.explain.unit`. AI entries grouped at the
   top; quick questions once, about the most specific target.
+- v5 (2026-12-07): phase 3: identifiers through the index and `scope`, no
+  new `navigate` API; selections with the change or unit around them;
+  `ai.explain.identifier` and `.selection`. All phases done.
