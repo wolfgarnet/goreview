@@ -6,6 +6,7 @@ import (
 
 	"github.com/wolfgarnet/goreview/codeview"
 	"github.com/wolfgarnet/goreview/export"
+	"github.com/wolfgarnet/goreview/navigate"
 	"github.com/wolfgarnet/goreview/review"
 )
 
@@ -40,7 +41,7 @@ func (app *app) openRangeNote(file *review.File, note review.RangeNote) {
 		app.right.AddChild(app.editor.row)
 	}
 	app.editor.removePending = false
-	app.editor.file, app.editor.change, app.editor.rangeNote = file, -1, &note
+	app.editor.file, app.editor.change, app.editor.rangeNote, app.editor.oldNote = file, -1, &note, nil
 	app.editor.label.Label = "Note on " + export.RangeLocation(note)
 	app.editor.input.SetText(note.Note)
 	app.editor.focusPending = true
@@ -55,8 +56,46 @@ func (app *app) saveRangeNote(note review.RangeNote, text string) {
 		app.view.SetProblem("Not saved: " + err.Error())
 	}
 	app.placeSourceNotes()
+	app.refreshOtherNotes()
 	app.view.ClearSelection()
 	app.view.Refresh()
+}
+
+// editOldNote opens the editor on a note whose change is gone.
+func (app *app) editOldNote(file *review.File, index int) {
+	if index < 0 || index >= len(file.Old) {
+		return
+	}
+	note := file.Old[index]
+	if !app.editor.isOpen() && !app.editor.removePending {
+		app.right.AddChild(app.editor.row)
+	}
+	app.editor.removePending = false
+	app.editor.file, app.editor.change, app.editor.rangeNote, app.editor.oldNote = file, -1, nil, &note
+	app.editor.label.Label = "Note on " + note.Where + " (no longer in this diff)"
+	app.editor.input.SetText(note.Note)
+	app.editor.focusPending = true
+	app.view.Suspended = true
+}
+
+// saveOldNote keeps a note whose change is gone; "" deletes it.
+func (app *app) saveOldNote(note review.OldNote, text string) {
+	if err := app.view.Review().SetOldNote(note, strings.TrimSpace(text)); err != nil {
+		app.view.SetProblem("Not saved: " + err.Error())
+	}
+	app.view.Refresh()
+}
+
+// oldNoteItems are the context menu of a note whose change is gone.
+func (app *app) oldNoteItems(file *review.File, index int) []codeview.MenuItem {
+	if index >= len(file.Old) {
+		return nil
+	}
+	note := file.Old[index]
+	return []codeview.MenuItem{
+		{Label: "Edit note", Action: func() { app.editOldNote(file, index) }},
+		{Label: "Delete note", Action: func() { app.saveOldNote(note, "") }},
+	}
 }
 
 // placeSourceNotes places the notes on selected lines again on the files
@@ -94,4 +133,69 @@ func rangeNotesBetween(file *review.File, first int, last int) string {
 		notes = append(notes, fmt.Sprintf("On %s:\n%s", export.RangeLocation(placed.RangeNote), placed.Note))
 	}
 	return capText(strings.Join(notes, "\n\n"), maxThreads)
+}
+
+// otherNotes are the notes on selected lines of files outside the review,
+// listed last in the file list so they aren't forgotten.
+type otherNotes []review.RangeNote
+
+func (notes otherNotes) label() string {
+	if len(notes) == 1 {
+		return "1 note in another file"
+	}
+	return fmt.Sprintf("%d notes in other files", len(notes))
+}
+
+// selectShownFile selects the shown file in the file list again, without
+// showing it anew.
+func (app *app) selectShownFile() {
+	app.following = true
+	if index := app.view.FileIndex(); index >= 0 && index < len(app.entries) {
+		app.list.SetSelectedEntry(app.entries[index])
+	}
+	app.following = false
+}
+
+// showOtherNotes lists the notes on files outside the review in the
+// references panel: a click goes to one.
+func (app *app) showOtherNotes(notes otherNotes) {
+	navigator := app.navigator
+	if navigator == nil || navigator.panel == nil {
+		app.view.Notify("Notes in other files: " + strings.Join(otherWheres(notes), ", ") + " (m exports them)")
+		return
+	}
+	navigator.panelTitle.Label = notes.label() + " — click one to go there, Escape closes"
+	entries := make([]any, len(notes))
+	for index, note := range notes {
+		where := navigate.Location{Path: note.Path, Line: note.First, Column: 1}
+		entries[index] = navigate.Reference{Location: where, Text: firstLine(note.Note)}
+	}
+	navigator.list.SetEntries(entries)
+	if !navigator.panelOpen {
+		app.right.AddChild(navigator.panel)
+		navigator.panelOpen = true
+	}
+}
+
+func otherWheres(notes otherNotes) []string {
+	var wheres []string
+	for _, note := range notes {
+		wheres = append(wheres, export.RangeLocation(note))
+	}
+	return wheres
+}
+
+// refreshOtherNotes lists the notes in other files again, when there are
+// or were some, keeping the shown file selected.
+func (app *app) refreshOtherNotes() {
+	reviewed := app.view.Review()
+	listed := false
+	if len(app.entries) > 0 {
+		_, listed = app.entries[len(app.entries)-1].(otherNotes)
+	}
+	if !listed && len(export.Elsewhere(reviewed)) == 0 {
+		return
+	}
+	app.setEntries(reviewed)
+	app.selectShownFile()
 }

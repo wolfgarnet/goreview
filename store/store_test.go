@@ -45,8 +45,9 @@ func TestOpen(t *testing.T) {
 		{name: "corrupt file is refused, not emptied", contents: pointer(`{"version":1,"rev`), wantErr: true},
 		{name: "version 1 without notes", contents: pointer(`{"version":1,"reviewed":{"aaa":"2026-12-06T09:30:15Z"}}`)},
 		{name: "version 2 with notes", contents: pointer(`{"version":2,"reviewed":{},"notes":{"aaa":"why?"}}`)},
-		{name: "current version with range notes", contents: pointer(`{"version":3,"reviewed":{},"ranges":[{"id":"r1","path":"a.go","side":"new","first":1,"last":2,"text":"x\ny","note":"why?"}]}`)},
-		{name: "newer format is refused", contents: pointer(`{"version":4,"reviewed":{}}`), wantErr: true},
+		{name: "version 3 with range notes", contents: pointer(`{"version":3,"reviewed":{},"ranges":[{"id":"r1","path":"a.go","side":"new","first":1,"last":2,"text":"x\ny","note":"why?"}]}`)},
+		{name: "current version with records", contents: pointer(`{"version":4,"reviewed":{},"notes":{"aaa":"why?"},"records":{"aaa":{"path":"a.go","where":"a.go:3","diff":"+x"}}}`)},
+		{name: "newer format is refused", contents: pointer(`{"version":5,"reviewed":{}}`), wantErr: true},
 	}
 
 	for _, testCase := range testCases {
@@ -149,4 +150,18 @@ func TestRangeNotes(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, again.RangeNotes(), 1)
 	assert.Equal(t, "r2", again.RangeNotes()[0].ID)
+}
+
+func TestNoteRecords(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "goreview", "checks.json")
+	store, err := Open(path)
+	require.NoError(t, err)
+	record := review.NoteRecord{Path: "a.go", Where: "a.go:3", Diff: "+x"}
+	require.NoError(t, store.SetNoteRecord("aaa", record))
+	require.NoError(t, store.SetNoteRecord("bbb", record))
+	require.NoError(t, store.SetNoteRecord("bbb", review.NoteRecord{}))
+
+	reopened, err := Open(path)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]review.NoteRecord{"aaa": record}, reopened.NoteRecords(), "a zero record forgets")
 }

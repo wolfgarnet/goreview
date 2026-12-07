@@ -82,6 +82,9 @@ type CodeView struct {
 	// OnEditRangeNote fires on a click on a note on selected lines: the
 	// file and the index of the note in its Placed.
 	OnEditRangeNote func(file *review.File, index int)
+	// OnEditOldNote fires on a click on a note whose change is gone: the
+	// file and the index of the note in its Old.
+	OnEditOldNote func(file *review.File, index int)
 	// OnNoteSelection fires on c with a selection, to note its lines.
 	OnNoteSelection func()
 	// OnExport fires when the reviewer asks to export the notes.
@@ -266,6 +269,9 @@ func (view *CodeView) showFile(file *review.File) {
 // Review is the review on show.
 func (view *CodeView) Review() *review.Review { return view.review }
 
+// Notice is the message in the footer, or "".
+func (view *CodeView) Notice() string { return view.notice }
+
 // File is the file shown, or nil.
 func (view *CodeView) File() *review.File { return view.file }
 
@@ -367,6 +373,7 @@ func (view *CodeView) rebuildRows() {
 		view.rows = SplitRows(view.rows, view.file.Diff.Lines)
 	}
 	view.rows = AddRangeNotes(view.rows, view.file.Placed, view.noteColumns, view.splitRows, view.rangeStates)
+	view.rows = AddOldNotes(view.rows, view.file.Old, view.noteColumns)
 	view.rows = AddAnnotations(view.rows, annotations, view.isOpen, view.noteColumns, view.splitRows)
 	view.changeRow = make([]int, len(view.file.Changes))
 	for index, change := range view.file.Changes {
@@ -1180,6 +1187,12 @@ func (view *CodeView) click(cursor image.Point, geometry layout) {
 		}
 		return
 	}
+	if row.Kind == RowOldNote {
+		if view.OnEditOldNote != nil {
+			view.OnEditOldNote(view.file, row.OldNote)
+		}
+		return
+	}
 	if row.Change < 0 {
 		return
 	}
@@ -1266,7 +1279,7 @@ func (view *CodeView) drawBody(screen *ebiten.Image, geometry layout) {
 			view.drawText(body, row.Note, geometry.codeX, top, theme.Text, text.AlignStart)
 		case row.Kind == RowAnnotation:
 			view.drawAnnotationRow(body, geometry, row, left, top, width)
-		case row.Kind == RowRangeNote:
+		case row.Kind == RowRangeNote, row.Kind == RowOldNote:
 			view.drawRangeNoteRow(body, geometry, row, left, top, width)
 		case geometry.split:
 			view.drawSplitRow(screen, body, geometry, index, row, top)

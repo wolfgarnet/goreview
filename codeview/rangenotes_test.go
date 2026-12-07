@@ -125,3 +125,23 @@ func TestClickEditsARangeNote(t *testing.T) {
 	assert.True(t, view.covered(0, ""), "the bar's line")
 	assert.False(t, view.covered(1, ""))
 }
+
+func TestOldNotesShowOnTop(t *testing.T) {
+	view := newTestView(t, "..+")
+	view.SetLocation(image.Rect(0, 0, 800, 600))
+	view.scroll, view.scrollTarget = 0, 0
+	view.file.Old = []review.OldNote{{ID: "a", Note: "why", NoteRecord: review.NoteRecord{Where: "a.go:7"}}}
+	view.rebuildRows()
+	require.Equal(t, RowOldNote, view.rows[0].Kind)
+	assert.Equal(t, "(on a.go:7, no longer in this diff) why", view.rows[0].Note)
+
+	edited := -1
+	view.OnEditOldNote = func(_ *review.File, index int) { edited = index }
+	geometry := view.layout()
+	point := image.Pt(int(geometry.codeX)+5, geometry.body.Min.Y+int(0.5*view.lineHeight))
+	view.click(point, geometry)
+	assert.Equal(t, 0, edited)
+	target, ok := view.targetAt(point)
+	require.True(t, ok)
+	assert.True(t, target.HasOldNote)
+}

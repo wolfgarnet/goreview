@@ -63,6 +63,10 @@ type File struct {
 	// when the file says, else "generated"; "" for a file written by hand.
 	Generated string
 
+	// Old are the notes on changes of this file that the diff no longer
+	// has (see OldNote).
+	Old []OldNote
+
 	// Placed are the notes on selected lines of this file (see RangeNote),
 	// in the order they were kept.
 	Placed []PlacedNote
@@ -78,6 +82,7 @@ type Review struct {
 	Files      []*File
 	checks     Checks
 	notes      Notes
+	records    NoteRecords
 	rangeNotes RangeNotes
 }
 
@@ -196,6 +201,10 @@ func (review *Review) UseNotes(notes Notes) {
 			file.Notes[index] = notes.Note(change.ID)
 		}
 	}
+	if records, ok := notes.(NoteRecords); ok {
+		review.records = records
+		review.placeOld()
+	}
 }
 
 // SetNote sets the note on a change and records it; "" removes it. Like
@@ -208,12 +217,23 @@ func (review *Review) SetNote(file *File, index int, note string) error {
 	if review.notes == nil {
 		return nil
 	}
-	return review.notes.SetNote(file.Changes[index].ID, note)
+	id := file.Changes[index].ID
+	if err := review.notes.SetNote(id, note); err != nil {
+		return err
+	}
+	if review.records == nil {
+		return nil
+	}
+	record := NoteRecord{}
+	if note != "" {
+		record = recordOf(file.Diff, file.Changes[index])
+	}
+	return review.records.SetNoteRecord(id, record)
 }
 
 // NoteCount counts the notes: on changes, and on selected lines.
 func (file *File) NoteCount() int {
-	count := len(file.Placed)
+	count := len(file.Placed) + len(file.Old)
 	for _, note := range file.Notes {
 		if note != "" {
 			count++

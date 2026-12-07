@@ -134,3 +134,15 @@ func TestMarkdownWithRangeNotes(t *testing.T) {
 		"\n### z.go:7 (old line numbers)\n\n```\nfunc z() {}\n```\n\n> Elsewhere\n"
 	assert.Equal(t, want, Markdown(reviewed, "HEAD"))
 }
+
+func TestMarkdownWithOldNotes(t *testing.T) {
+	reviewed := review.New([]*diff.File{fileOf("a.go", " one", "+two")})
+	reviewed.Files[0].Notes[0] = "Current"
+	reviewed.Files[0].Old = []review.OldNote{{ID: "x", Note: "Was here", NoteRecord: review.NoteRecord{Path: "a.go", Where: "a.go:5", Diff: "-old\n+new"}}}
+
+	want := "# Review notes: HEAD\n" +
+		"\n## a.go\n" +
+		"\n### a.go:5 (no longer in this diff)\n\n```diff\n-old\n+new\n```\n\n> Was here\n" +
+		"\n### a.go:2\n\n```diff\n+two\n```\n\n> Current\n"
+	assert.Equal(t, want, Markdown(reviewed, "HEAD"))
+}

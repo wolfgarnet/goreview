@@ -285,6 +285,7 @@ func newApp(reviewed *review.Review, codeFace *text.GoTextFace, listFace *text.F
 	result.editor = newNoteEditor(listFace, scale, notePlaceholder, func(note string) { result.finishNote(note, true) })
 	result.view.OnEditNote = result.editNote
 	result.view.OnEditRangeNote = result.editRangeNote
+	result.view.OnEditOldNote = result.editOldNote
 	result.view.OnNoteSelection = result.noteSelection
 	result.search = newSearchBar(listFace, scale, result.view.SetSearch, result.view.StepMatch)
 	result.view.OnFind = result.find
@@ -366,6 +367,9 @@ func (app *app) setEntries(reviewed *review.Review) {
 	for _, file := range reviewed.Files {
 		app.entries = append(app.entries, file)
 	}
+	if elsewhere := export.Elsewhere(reviewed); len(elsewhere) > 0 {
+		app.entries = append(app.entries, otherNotes(elsewhere))
+	}
 	app.list.SetEntries(app.entries)
 }
 
@@ -439,19 +443,25 @@ func (app *app) showReview(reviewed *review.Review) {
 func (app *app) newFileList(face *text.Face) *widget.List {
 	app.listCharacter = text.Advance("x", *face)
 	return app.newList(face, 0,
-		func(entry any) string { return fileLabel(entry.(*review.File)) },
+		func(entry any) string {
+			if notes, ok := entry.(otherNotes); ok {
+				return notes.label()
+			}
+			return fileLabel(entry.(*review.File))
+		},
 		func(entry any) {
 			if app.following {
+				return
+			}
+			if notes, ok := entry.(otherNotes); ok {
+				app.showOtherNotes(notes)
+				app.selectShownFile()
 				return
 			}
 			file := entry.(*review.File)
 			if app.onFileBox() {
 				app.view.ToggleFile(file)
-				app.following = true
-				if index := app.view.FileIndex(); index >= 0 && index < len(app.entries) {
-					app.list.SetSelectedEntry(app.entries[index]) // the box only checks
-				}
-				app.following = false
+				app.selectShownFile() // the box only checks
 				return
 			}
 			for index, reviewed := range app.view.Review().Files {

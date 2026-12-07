@@ -42,6 +42,9 @@ func Markdown(reviewed *review.Review, title string) string {
 		for _, placed := range file.Placed {
 			entries = append(entries, entry{placed.First, Range(placed.RangeNote)})
 		}
+		for _, old := range file.Old {
+			entries = append(entries, entry{-1, Old(old)})
+		}
 		sort.SliceStable(entries, func(first int, second int) bool { return entries[first].line < entries[second].line })
 		for _, item := range entries {
 			count++
@@ -121,6 +124,22 @@ func Range(note review.RangeNote) string {
 	return builder.String()
 }
 
+// Old is a note whose change is gone in the export's shape: where it was,
+// the change as it was, and the note quoted.
+func Old(note review.OldNote) string {
+	var builder strings.Builder
+	fmt.Fprintf(&builder, "### %s (no longer in this diff)\n\n", note.Where)
+	fence := "```"
+	for strings.Contains(note.Diff, fence) {
+		fence += "`"
+	}
+	builder.WriteString(fence + "diff\n" + note.Diff + "\n" + fence + "\n\n")
+	for _, line := range strings.Split(note.Note, "\n") {
+		fmt.Fprintf(&builder, "> %s\n", line)
+	}
+	return builder.String()
+}
+
 // Change is one change in the export's shape: a heading with its location,
 // the change as a diff, and its note quoted when it has one.
 func Change(file *review.File, index int) string {
@@ -140,37 +159,7 @@ func Change(file *review.File, index int) string {
 // Location names a change's lines as path:first-last in the new file, or in
 // the old file for a change that only removes lines.
 func Location(file *diff.File, change review.Change) string {
-	first, last, side := 0, 0, ""
-	for _, line := range file.Lines[change.First : change.Last+1] {
-		if line.Kind == diff.Added {
-			if first == 0 {
-				first = line.New
-			}
-			last = line.New
-		}
-	}
-	if first == 0 {
-		path := file.OldPath
-		if path == "" {
-			path = file.Path()
-		}
-		for _, line := range file.Lines[change.First : change.Last+1] {
-			if first == 0 {
-				first = line.Old
-			}
-			last = line.Old
-		}
-		side = " (removed; old line numbers)"
-		return fmt.Sprintf("%s%s%s", path, lineRange(first, last), side)
-	}
-	return fmt.Sprintf("%s%s", file.Path(), lineRange(first, last))
-}
-
-func lineRange(first int, last int) string {
-	if first == last {
-		return fmt.Sprintf(":%d", first)
-	}
-	return fmt.Sprintf(":%d-%d", first, last)
+	return review.Location(file, change)
 }
 
 // writeSnippet quotes the change's lines as a diff block. The fence is

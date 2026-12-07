@@ -75,6 +75,11 @@ func planReview(full *review.Review, shown *review.Review, posted github.Posted)
 				plan.unplaced = append(plan.unplaced, export.Location(file.Diff, change))
 			}
 		}
+		for _, old := range file.Old {
+			if !inFull[old.ID] && !posted.Has(old.ID, old.Note) {
+				plan.unplaced = append(plan.unplaced, old.Where+" (no longer in the diff)")
+			}
+		}
 	}
 	return plan
 }

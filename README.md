@@ -178,7 +178,12 @@ says how many arrived and went.
 
 Notes show under their change and can be clicked to edit. Like checks, they
 are saved at once and keyed by the change's content: a note stays on a change
-that moves, and stays behind when the change is reworked.
+that moves. When the change is reworked, or isn't in the range you're
+reviewing, its note shows at the top of its file, saying where it was ("on
+a.go:10-12, no longer in this diff"): click it to edit, empty it or
+right-click to delete. The export lists it with the change as it was, and
+the send panel among the notes not posted. (Only notes written since goreview
+started recording where notes are; older ones stay in the store, unshown.)
 
 To note other lines — unchanged code, removed lines, or a file opened by Go to
 definition — select them and press `c`, or right-click the selection and
@@ -190,7 +195,9 @@ reload or a push, up to 40 lines away; if they're gone it shows at the top of
 the file, saying where it was. Click it to edit, or right-click it to edit or
 delete. Notes on selections go into the export, in line order with change
 notes (notes in files outside the review under "Other files"), and into what
-the AI is told about those lines. Ctrl+S sends them too (see below).
+the AI is told about those lines. Ctrl+S sends them too (see below). Notes on
+files outside the review are listed at the end of the file list ("2 notes in
+other files"); click it to list them, and one of them to go there.
 
 `goreview -C ../some-repo -export [range]` prints the notes as Markdown
 without opening a window — each with its `path:lines`, the change as a diff,

@@ -1,12 +1,18 @@
 package main
 
 import (
+	"bytes"
+	"path/filepath"
 	"testing"
+
+	"github.com/hajimehoshi/ebiten/v2/text/v2"
+	"golang.org/x/image/font/gofont/gomono"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/wolfgarnet/goreview/review"
+	"github.com/wolfgarnet/goreview/store"
 )
 
 // memoryRangeNotes keeps notes on selected lines in memory.
@@ -90,4 +96,58 @@ func TestRangeNotesOnNavigatedFiles(t *testing.T) {
 
 	application.saveRangeNote(source.Placed[0].RangeNote, "")
 	assert.Empty(t, source.Placed, "placed again once deleted")
+}
+
+func TestNotesInOtherFilesAreListed(t *testing.T) {
+	application := askApp(t, echoAgent)
+	source, err := text.NewGoTextFaceSource(bytes.NewReader(gomono.TTF))
+	require.NoError(t, err)
+	face := text.Face(&text.GoTextFace{Source: source, Size: 12})
+	application.list = application.newFileList(&face)
+	reviewed := application.view.Review()
+	reviewed.UseRangeNotes(&memoryRangeNotes{})
+	application.setEntries(reviewed)
+	require.Len(t, application.entries, 1, "no notes elsewhere: just the file")
+
+	note := review.RangeNote{ID: "r1", Path: "other.go", Side: review.SideNew, First: 4, Last: 5, Text: "x\ny"}
+	application.saveRangeNote(note, "Look here")
+	require.Len(t, application.entries, 2)
+	listed, ok := application.entries[1].(otherNotes)
+	require.True(t, ok)
+	assert.Equal(t, "1 note in another file", listed.label())
+	assert.Equal(t, "Look here", listed[0].Note)
+
+	application.saveRangeNote(note, "Edited")
+	assert.Equal(t, "Edited", application.entries[1].(otherNotes)[0].Note, "listed again when edited")
+
+	application.showOtherNotes(listed)
+	assert.Contains(t, application.view.Notice(), "other.go:4-5", "without navigation, said in the footer")
+
+	application.saveRangeNote(note, "")
+	assert.Len(t, application.entries, 1, "gone once deleted")
+}
+
+func TestOldNoteIsEditedAndDeleted(t *testing.T) {
+	application := askApp(t, echoAgent)
+	reviewed := application.view.Review()
+	file := reviewed.Files[0]
+	kept, err := store.Open(filepath.Join(t.TempDir(), "checks.json"))
+	require.NoError(t, err)
+	require.NoError(t, kept.SetNote("gone", "Was here"))
+	require.NoError(t, kept.SetNoteRecord("gone", review.NoteRecord{Path: "a.go", Where: "a.go:9", Diff: "+x"}))
+	reviewed.UseNotes(kept)
+	require.Len(t, file.Old, 1)
+
+	application.editOldNote(file, 0)
+	assert.Equal(t, "Note on a.go:9 (no longer in this diff)", application.editor.label.Label)
+	assert.Equal(t, "Was here", application.editor.input.GetText())
+	application.finishNote("Edited", true)
+	assert.Equal(t, "Edited", kept.Note("gone"))
+
+	items := application.oldNoteItems(file, 0)
+	require.Len(t, items, 2)
+	items[1].Action()
+	assert.Empty(t, kept.Note("gone"))
+	assert.Empty(t, kept.NoteRecords())
+	assert.Empty(t, file.Old)
 }

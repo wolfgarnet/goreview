@@ -55,6 +55,19 @@ func rangeLines(file *review.File) []int {
 	return lines
 }
 
+// AddOldNotes puts the notes whose change is gone at the top, each saying
+// where it was, wrapped to columns.
+func AddOldNotes(rows []Row, old []review.OldNote, columns int) []Row {
+	var top []Row
+	for index, note := range old {
+		text := fmt.Sprintf("(on %s, no longer in this diff) %s", note.Where, note.Note)
+		for wrapped, part := range Wrap(text, columns) {
+			top = append(top, Row{Kind: RowOldNote, Line: 0, Right: 0, Change: -1, OldNote: index, Note: part, NoteFirst: wrapped == 0})
+		}
+	}
+	return append(top, rows...)
+}
+
 // RangeNoteState is what became of a note on selected lines on GitHub.
 type RangeNoteState int
 

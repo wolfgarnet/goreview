@@ -31,6 +31,9 @@ func (app *app) contextMenu(target codeview.Target) []codeview.MenuItem {
 	if target.HasRangeNote && target.File != nil {
 		return app.rangeNoteItems(target.File, target.RangeNote)
 	}
+	if target.HasOldNote && target.File != nil {
+		return app.oldNoteItems(target.File, target.OldNote)
+	}
 	var ai, navigation, actions []codeview.MenuItem
 	var change, unit, selection *askTarget
 	if target.File != nil && target.Change >= 0 && target.Change < len(target.File.Changes) {

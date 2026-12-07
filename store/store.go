@@ -19,8 +19,9 @@ import (
 
 // formatVersion is written into the file; a file of a newer version is
 // refused rather than rewritten in the old shape. Version 2 added notes,
-// version 3 notes on selected lines; older files read as having none.
-const formatVersion = 3
+// version 3 notes on selected lines, version 4 records of where change notes
+// were written; older files read as having none.
+const formatVersion = 4
 
 // Store is the reviewed change ids and the notes of one repository. Every
 // change writes the file straight away, so there is nothing to save on exit.
@@ -29,6 +30,7 @@ type Store struct {
 	reviewed map[string]time.Time
 	notes    map[string]string
 	ranges   []review.RangeNote
+	records  map[string]review.NoteRecord
 	now      func() time.Time
 }
 
@@ -42,6 +44,8 @@ type document struct {
 	Notes map[string]string `json:"notes,omitempty"`
 	// Ranges are the notes on selected lines.
 	Ranges []review.RangeNote `json:"ranges,omitempty"`
+	// Records say where each change note was written.
+	Records map[string]review.NoteRecord `json:"records,omitempty"`
 }
 
 // Locate is where checks for the repository at directory are kept:
@@ -62,7 +66,7 @@ func Locate(directory string) (string, error) {
 // cannot be read is an error, never an empty set: starting empty would wipe
 // every check on the next Mark.
 func Open(path string) (*Store, error) {
-	store := &Store{path: path, reviewed: map[string]time.Time{}, notes: map[string]string{}, now: time.Now}
+	store := &Store{path: path, reviewed: map[string]time.Time{}, notes: map[string]string{}, records: map[string]review.NoteRecord{}, now: time.Now}
 	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return store, nil
@@ -84,6 +88,9 @@ func Open(path string) (*Store, error) {
 		store.notes = stored.Notes
 	}
 	store.ranges = stored.Ranges
+	if stored.Records != nil {
+		store.records = stored.Records
+	}
 	return store, nil
 }
 
@@ -126,6 +133,29 @@ func (store *Store) SetNote(id string, note string) error {
 	return store.write()
 }
 
+// NoteRecords are where change notes were written, by change id.
+func (store *Store) NoteRecords() map[string]review.NoteRecord {
+	records := make(map[string]review.NoteRecord, len(store.records))
+	for id, record := range store.records {
+		records[id] = record
+	}
+	return records
+}
+
+// SetNoteRecord records where a change note was written, a zero record
+// forgetting it, and writes the file.
+func (store *Store) SetNoteRecord(id string, record review.NoteRecord) error {
+	if store.records[id] == record {
+		return nil
+	}
+	if record == (review.NoteRecord{}) {
+		delete(store.records, id)
+	} else {
+		store.records[id] = record
+	}
+	return store.write()
+}
+
 // RangeNotes is every note on selected lines.
 func (store *Store) RangeNotes() []review.RangeNote {
 	return append([]review.RangeNote(nil), store.ranges...)
@@ -158,7 +188,7 @@ func (store *Store) DeleteRangeNote(id string) error {
 // write replaces the file through a temporary one, so a crash mid-write
 // leaves the old checks rather than half a file.
 func (store *Store) write() error {
-	data, err := json.MarshalIndent(document{Version: formatVersion, Reviewed: store.reviewed, Notes: store.notes, Ranges: store.ranges}, "", "\t")
+	data, err := json.MarshalIndent(document{Version: formatVersion, Reviewed: store.reviewed, Notes: store.notes, Ranges: store.ranges, Records: store.records}, "", "\t")
 	if err != nil {
 		return err
 	}

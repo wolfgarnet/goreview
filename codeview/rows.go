@@ -23,6 +23,8 @@ const (
 	RowAnnotation
 	// RowRangeNote shows a row of a note on selected lines (review.Placed).
 	RowRangeNote
+	// RowOldNote shows a row of a note whose change is gone (review.Old).
+	RowOldNote
 )
 
 // Row is one visible row. For RowLine, Line indexes the file's lines; for
@@ -48,6 +50,8 @@ type Row struct {
 	// Posted says it was posted.
 	RangeNote int
 	Posted    bool
+	// OldNote indexes the file's Old notes for a RowOldNote row.
+	OldNote int
 }
 
 // FoldSettings decide how much unchanged code stays around a change.

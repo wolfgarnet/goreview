@@ -184,9 +184,6 @@ link to those lines, which GitHub shows as a code snippet.
     line comment whose thread isn't read yet is labelled `posted` too.
 
 ## Open questions
-- Notes in files outside the review are easy to forget, and there's no
-  count of them in the window yet. Show one in the header, or in the send
-  panel in phase 2?
 - 40 lines as the furthest a note's lines may move, as threads use. Revisit
   together.
 
@@ -198,3 +195,5 @@ link to those lines, which GitHub shows as a code snippet.
   No footer count of notes elsewhere; the export lists them.
 - v3 (2026-12-07): phase 2 built. Hunks from the loaded diff; notes on
   untouched files only go with their own pull request.
+- v4 (2026-12-07): notes in files outside the review are listed at the end
+  of the file list; a click lists them in the references panel.

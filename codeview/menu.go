@@ -44,6 +44,10 @@ type Target struct {
 	// right-clicked, when HasRangeNote.
 	RangeNote    int
 	HasRangeNote bool
+	// OldNote is the index in File.Old of the note right-clicked, when
+	// HasOldNote.
+	OldNote    int
+	HasOldNote bool
 }
 
 // menu is the open context menu, drawn over the code.
@@ -127,6 +131,9 @@ func (view *CodeView) targetAt(point image.Point) (Target, bool) {
 	}
 	if view.rows[row].Kind == RowRangeNote {
 		target.RangeNote, target.HasRangeNote = view.rows[row].RangeNote, true
+	}
+	if view.rows[row].Kind == RowOldNote {
+		target.OldNote, target.HasOldNote = view.rows[row].OldNote, true
 	}
 	return target, true
 }

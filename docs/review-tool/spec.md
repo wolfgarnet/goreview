@@ -465,8 +465,6 @@ git repository.
   question). Markdown in answers is shown as plain text.
 
 ## Open questions
-- Show or export notes whose change is no longer in the diff (it was
-  reworked)? Today they stay in the store, invisible.
 - A multi-line note editor (the fork's `TextInput` is single-line).
 - Show untracked files without `git add -N`?
 - A Markdown finder (the enclosing heading's section)? Prose files get only
@@ -521,3 +519,6 @@ git repository.
   `.git/goreview/` store, `~/.config/goreview/` and `.goreview.yaml`
   config). No migration code: the one existing store was moved by hand.
 - v14 (2026-12-07) — phase 10 moved to its own spec, `docs/github/spec.md`.
+- v15 (2026-12-07) — notes whose change is no longer in the diff show at the
+  top of their file, and in the export and send panel. The store (format 4)
+  records each change note's path, location and diff when it is written.
