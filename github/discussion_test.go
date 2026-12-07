@@ -24,9 +24,11 @@ const discussionJSON = `{"data": {"repository": {"pullRequest": {
   ]},
   "commits": {"nodes": [{"commit": {"statusCheckRollup": {"contexts": {"nodes": [
     {"__typename": "CheckRun", "name": "test", "status": "COMPLETED", "conclusion": "FAILURE", "detailsUrl": "https://ci/1",
+     "title": "2 failed", "summary": "Summary", "text": "Log", "startedAt": "2026-12-01T10:00:00Z", "completedAt": "2026-12-01T10:03:00Z",
+     "checkSuite": {"app": {"name": "GitHub Actions"}, "workflowRun": {"workflow": {"name": "CI"}}},
      "annotations": {"nodes": [{"path": "main.go", "annotationLevel": "FAILURE", "title": "vet", "message": "unused result", "location": {"start": {"line": 4}}}]}},
     {"__typename": "CheckRun", "name": "lint", "status": "IN_PROGRESS", "conclusion": null, "detailsUrl": "", "annotations": {"nodes": []}},
-    {"__typename": "StatusContext", "context": "deploy", "state": "SUCCESS", "targetUrl": "https://deploy"}
+    {"__typename": "StatusContext", "context": "deploy", "state": "SUCCESS", "targetUrl": "https://deploy", "description": "Deployed", "createdAt": "2026-12-01T10:05:00Z"}
   ]}}}}]}
 }}}}`
 
@@ -48,9 +50,14 @@ func TestDiscussion(t *testing.T) {
 	assert.Empty(t, discussion.Threads[1].Text, "a hunk with no lines")
 
 	assert.Equal(t, []Check{
-		{Name: "test", State: CheckFailed, Link: "https://ci/1"},
+		{
+			Name: "test", State: CheckFailed, Link: "https://ci/1", App: "GitHub Actions", Workflow: "CI",
+			Title: "2 failed", Summary: "Summary", Text: "Log",
+			Started:   time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC),
+			Completed: time.Date(2026, 12, 1, 10, 3, 0, 0, time.UTC),
+		},
 		{Name: "lint", State: CheckPending},
-		{Name: "deploy", State: CheckPassed, Link: "https://deploy"},
+		{Name: "deploy", State: CheckPassed, Link: "https://deploy", Summary: "Deployed", Started: time.Date(2026, 12, 1, 10, 5, 0, 0, time.UTC)},
 	}, discussion.Checks)
 	assert.Equal(t, []Annotation{{Check: "test", Path: "main.go", Line: 4, Level: "failure", Title: "vet", Message: "unused result"}}, discussion.Annotations)
 	assert.Equal(t, "checks: 1 failed, 1 running, 1 passed", discussion.Summary())

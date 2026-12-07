@@ -82,6 +82,17 @@ type Check struct {
 	Name  string
 	State CheckState
 	Link  string
+	// App is the app that ran it, Workflow its workflow when it is one.
+	App      string
+	Workflow string
+	// Title, Summary and Text are its output, as Markdown; a status has a
+	// Summary only, its description.
+	Title   string
+	Summary string
+	Text    string
+	// Started and Completed are zero when unknown or not yet.
+	Started   time.Time
+	Completed time.Time
 }
 
 // Annotation is a check's message on a line of the head.
@@ -135,12 +146,13 @@ const discussionQuery = `query($owner: String!, $name: String!, $number: Int!) {
         nodes { commit { statusCheckRollup { contexts(first: 100) { nodes {
           __typename
           ... on CheckRun {
-            name status conclusion detailsUrl
+            name status conclusion detailsUrl title summary text startedAt completedAt
+            checkSuite { app { name } workflowRun { workflow { name } } }
             annotations(first: 50) { nodes {
               path annotationLevel title message location { start { line } }
             } }
           }
-          ... on StatusContext { context state targetUrl }
+          ... on StatusContext { context state targetUrl description createdAt }
         } } } } }
       }
     }
@@ -230,9 +242,26 @@ type checkContext struct {
 			} `json:"location"`
 		} `json:"nodes"`
 	} `json:"annotations"`
-	Context   string `json:"context"`
-	State     string `json:"state"`
-	TargetURL string `json:"targetUrl"`
+	Title       string     `json:"title"`
+	Summary     string     `json:"summary"`
+	Text        string     `json:"text"`
+	StartedAt   *time.Time `json:"startedAt"`
+	CompletedAt *time.Time `json:"completedAt"`
+	CheckSuite  *struct {
+		App *struct {
+			Name string `json:"name"`
+		} `json:"app"`
+		WorkflowRun *struct {
+			Workflow struct {
+				Name string `json:"name"`
+			} `json:"workflow"`
+		} `json:"workflowRun"`
+	} `json:"checkSuite"`
+	Context     string     `json:"context"`
+	State       string     `json:"state"`
+	TargetURL   string     `json:"targetUrl"`
+	Description string     `json:"description"`
+	CreatedAt   *time.Time `json:"createdAt"`
 }
 
 // Discussion reads a pull request's review threads, and its head's checks
@@ -304,10 +333,32 @@ func parseDiscussion(output []byte) (Discussion, error) {
 		}
 		for _, context := range rollup.Contexts.Nodes {
 			if context.Typename == "StatusContext" {
-				discussion.Checks = append(discussion.Checks, Check{Name: context.Context, State: statusState(context.State), Link: context.TargetURL})
+				check := Check{Name: context.Context, State: statusState(context.State), Link: context.TargetURL, Summary: context.Description}
+				if context.CreatedAt != nil {
+					check.Started = *context.CreatedAt
+				}
+				discussion.Checks = append(discussion.Checks, check)
 				continue
 			}
-			discussion.Checks = append(discussion.Checks, Check{Name: context.Name, State: runState(context.Status, context.Conclusion), Link: context.DetailsURL})
+			check := Check{
+				Name: context.Name, State: runState(context.Status, context.Conclusion), Link: context.DetailsURL,
+				Title: context.Title, Summary: context.Summary, Text: context.Text,
+			}
+			if context.StartedAt != nil {
+				check.Started = *context.StartedAt
+			}
+			if context.CompletedAt != nil {
+				check.Completed = *context.CompletedAt
+			}
+			if suite := context.CheckSuite; suite != nil {
+				if suite.App != nil {
+					check.App = suite.App.Name
+				}
+				if suite.WorkflowRun != nil {
+					check.Workflow = suite.WorkflowRun.Workflow.Name
+				}
+			}
+			discussion.Checks = append(discussion.Checks, check)
 			for _, annotation := range context.Annotations.Nodes {
 				discussion.Annotations = append(discussion.Annotations, Annotation{
 					Check:   context.Name,

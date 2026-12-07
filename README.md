@@ -83,6 +83,10 @@ oldest first: the comments in its conversation, each review with its state
 and message, and every review thread with its file, line and state, wherever
 it is. Click one to read it in full; a thread also takes you to its line,
 opening its file at the pull request's head when it isn't in the review.
+After them come the checks on the pull request's head, failing ones on top,
+each with what ran it, how it went and how long it took, and how many
+messages on lines it left. A check selected shows its output and a link to
+its page, and lists its messages under it; a click on one goes to its line.
 Bots are marked "(bot)". The header counts threads, unresolved ones and
 comments. A bar beside the code marks the lines each thread is about (all of them, for
 a comment on several lines), dim once resolved or outdated; an open thread,

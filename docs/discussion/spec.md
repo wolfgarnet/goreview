@@ -55,7 +55,7 @@ lines; the rest is never read.
   thread covers (all its lines for a comment on several), dimmed when
   resolved or outdated; a box around those lines while the thread is open
   or picked in the panel.
-- [ ] **Phase 4 — Checks**: the checks on the head commit head the list,
+- [x] **Phase 4 — Checks**: the checks on the head commit head the list,
   failing ones first: name, app or workflow, state and time taken. Selected,
   a check shows its output (title, summary and text, as Markdown), its
   messages on lines, each jumpable, and a link to its page.
@@ -166,6 +166,34 @@ lines; the rest is never read.
 - A check's page link is in the detail; Ctrl+C copies it with the rest.
 - The header's checks summary stays as it is.
 
+### Built (phase 4)
+- `github.Check` gains `App`, `Workflow`, `Title`, `Summary`, `Text`,
+  `Started` and `Completed`; a status's description is its `Summary`.
+- `cmd/goreview/checks.go`: checks follow the discussion in the list, so
+  threads stay on top; failing, then running or waiting, then passed, then
+  skipped:
+  - `× test · GitHub Actions / CI · failed after 3 m`
+  - `● lint · GitHub Actions / CI · running for 40 s`
+  - `√ coverage · passed in 1 m`, `– fmt · skipped`
+- A check's line counts its messages ("· 4 messages"). Selecting the
+  check lists them under it, indented, and folds the last one's, so the
+  list stays short and the threads below stay in reach:
+  `    a.go:12 · warning · title`. Selecting one shows it in full and goes
+  to its line: in a review file when its line is in the diff (else the
+  file's top, saying so), else the file at the head through navigation.
+- A check's detail: name, source and progress; its output as Markdown
+  (title, summary, text), cut at 64 kB saying so; its page's link.
+- **Differs from the plan:**
+  - The code font has no ✓ or ✗: the marks are × ● √ –.
+  - Messages are list entries, not lines in the detail: the detail is a
+    text area and can't be clicked.
+  - No "Checks on abc1234" heading line: the marks set checks apart.
+  - Checks come after the discussion, not before it: threads first, on
+    request.
+  - Ctrl+C copies nothing, as in phase 1.
+- The detail, the selected entry in full, has a lighter background than
+  the list, to set it apart.
+
 ### The header (phase 1)
 - After the checks summary: "· 5 threads, 2 unresolved · 3 comments". No
   threads and no comments adds nothing.
@@ -186,3 +214,4 @@ lines; the rest is never read.
   checks are phase 3, filters and stepping phase 4.
 - v5 (2026-12-07): phase 3 is a thread's scope, bar and box; checks move
   to phase 4, filters and stepping to phase 5.
+- v6 (2026-12-07): phase 4 built: checks with their output and messages.

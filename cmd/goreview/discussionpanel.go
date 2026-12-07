@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	stdimage "image"
+	"image/color"
 	"sort"
 	"strings"
 	"time"
@@ -28,6 +29,11 @@ type discussionEntry struct {
 	comment *github.Comment
 	review  *github.PostedReview
 	thread  *github.Thread
+	// check is a check on the head; message one of its messages on a line,
+	// listed under it.
+	check    *github.Check
+	messages int
+	message  *github.Annotation
 }
 
 // discussionPanel lists everything said on the pull request, under the
@@ -40,6 +46,8 @@ type discussionPanel struct {
 	open  bool
 	// entries are the list's, kept to find the one selected again.
 	entries []any
+	// expanded is the check whose messages are listed under it.
+	expanded *github.Check
 }
 
 func (app *app) newDiscussionPanel(face *text.Face) {
@@ -64,9 +72,12 @@ func (app *app) newDiscussionPanel(face *text.Face) {
 		height: int(140 * scale),
 	}
 	listBox.AddChild(panel.list)
+	// The entry read in full sits on a lighter background, set apart from
+	// the list above it.
+	detail := image.NewNineSliceColor(color.NRGBA{0x1d, 0x23, 0x2b, 0xff})
 	panel.area = widget.NewTextArea(
 		widget.TextAreaOpts.ContainerOpts(widget.ContainerOpts.WidgetOpts(widget.WidgetOpts.MinSize(0, int(60*scale)))),
-		widget.TextAreaOpts.ScrollContainerImage(&widget.ScrollContainerImage{Idle: background, Disabled: background, Mask: background}),
+		widget.TextAreaOpts.ScrollContainerImage(&widget.ScrollContainerImage{Idle: detail, Disabled: detail, Mask: detail}),
 		widget.TextAreaOpts.SliderParams(app.sliderParams()),
 		widget.TextAreaOpts.ShowVerticalScrollbar(),
 		widget.TextAreaOpts.VerticalScrollMode(widget.ScrollBeginning),
@@ -120,14 +131,14 @@ func (app *app) discussionOpen() bool { return app.discussion != nil && app.disc
 // selection when its entry is still there.
 func (app *app) fillDiscussion() {
 	panel, discussion := app.discussion, app.pull.discussion
-	entries := discussionEntries(discussion)
+	entries := append(discussionEntries(discussion), checkEntries(discussion, panel.expanded)...)
 	panel.entries = make([]any, len(entries))
 	for index, entry := range entries {
 		panel.entries[index] = entry
 	}
 	panel.list.SetEntries(panel.entries)
 	panel.title.Label = discussionTitle(discussion, len(entries))
-	panel.area.SetText(markdown.Text("Click an entry to read it; a thread also goes to its line. Escape closes.", hexColour(codeview.DarkTheme.Dim)))
+	panel.area.SetText(markdown.Text("Click an entry to read it; a thread or a check's message also goes to its line. Escape closes.", hexColour(codeview.DarkTheme.Dim)))
 }
 
 // discussionTitle heads the panel, saying when GitHub has more than were
@@ -222,6 +233,10 @@ func threadStates(thread *github.Thread) []string {
 // line is the entry's line in the list.
 func (entry *discussionEntry) line(now time.Time) string {
 	switch {
+	case entry.check != nil:
+		return checkLine(entry.check, entry.messages, now)
+	case entry.message != nil:
+		return "    " + messageLine(entry.message)
 	case entry.comment != nil:
 		comment := entry.comment
 		return strings.Join([]string{authorLabel(comment.Author, comment.Bot), when(comment.At, now), firstLine(comment.Body)}, " · ")
@@ -260,6 +275,10 @@ func (entry *discussionEntry) detail(now time.Time) string {
 		return fmt.Sprintf("**%s**, %s:", authorLabel(author, bot), when(at, now))
 	}
 	switch {
+	case entry.check != nil:
+		return entry.checkDetail(now)
+	case entry.message != nil:
+		return messageDetail(entry.message)
 	case entry.comment != nil:
 		comment := entry.comment
 		return heading(comment.Author, comment.Bot, comment.At) + "\n\n" + strings.TrimSpace(comment.Body)
@@ -285,9 +304,24 @@ func (entry *discussionEntry) detail(now time.Time) string {
 
 // selectDiscussion shows an entry in full, and goes to a thread's line.
 func (app *app) selectDiscussion(entry *discussionEntry) {
+	if panel := app.discussion; entry.check != nil && panel.expanded != entry.check {
+		// Show this check's messages only, so the list stays short. The
+		// list selects its new entry for the check a tick later, which
+		// comes back here with nothing to refill.
+		panel.expanded = entry.check
+		app.fillDiscussion()
+		for _, filled := range panel.entries {
+			if filled.(*discussionEntry).check == entry.check {
+				panel.list.SetSelectedEntry(filled)
+			}
+		}
+	}
 	app.discussion.area.SetText(markdown.Render(entry.detail(time.Now()), markdownStyle))
-	if entry.thread != nil {
+	switch {
+	case entry.thread != nil:
 		app.goToThread(entry.thread)
+	case entry.message != nil:
+		app.goToMessage(entry.message)
 	}
 }
 
