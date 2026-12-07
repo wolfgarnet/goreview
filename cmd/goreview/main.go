@@ -237,13 +237,15 @@ type app struct {
 	rangeTitle string
 	exportPath string
 	clipboard  *clip.Clipboard
+	// tabWidth is the columns between tab stops, for editors.
+	tabWidth int
 	// following is set while the list is being moved to match the view, so
 	// its selection handler does not send the view back.
 	following bool
 }
 
 func newApp(reviewed *review.Review, codeFace *text.GoTextFace, listFace *text.Face, scale float64, viewSettings codeview.Settings) *app {
-	result := &app{scale: scale}
+	result := &app{scale: scale, tabWidth: viewSettings.TabWidth}
 
 	root := widget.NewContainer(
 		widget.ContainerOpts.BackgroundImage(image.NewNineSliceColor(codeview.DarkTheme.Background)),
@@ -282,7 +284,7 @@ func newApp(reviewed *review.Review, codeFace *text.GoTextFace, listFace *text.F
 		widget.GridLayoutOpts.Stretch([]bool{true}, []bool{true}),
 	)))
 	result.right.AddChild(result.banner, result.view)
-	result.editor = newNoteEditor(listFace, scale, notePlaceholder, func(note string) { result.finishNote(note, true) })
+	result.editor = result.newNoteEditor(listFace, notePlaceholder, func(note string) { result.finishNote(note, true) })
 	result.view.OnEditNote = result.editNote
 	result.view.OnEditRangeNote = result.editRangeNote
 	result.view.OnEditOldNote = result.editOldNote

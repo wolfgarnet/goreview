@@ -210,8 +210,14 @@ code too (opening the fold it jumps into), and follows you to the next file.
 Clicking into the code gives the keys back to the view with the matches still
 highlighted; `/` returns to the search.
 
-In the note editor, `Ctrl+A`, `Ctrl+X`, `Ctrl+C` and `Ctrl+V` select, cut,
-copy and paste; a pasted line break becomes a space. On Linux the clipboard
+Notes and replies can span lines: `Shift+Enter` starts a new line, `Enter`
+saves (or sends a reply). The editor grows to six lines, then scrolls. It
+moves by word with `Ctrl+Left` and `Ctrl+Right`, by row with the arrows,
+`Home` and `End` (with `Ctrl`, the whole text), selects with `Shift` or the
+mouse (double-click for a word), and `Tab` types spaces to the next tab
+stop. `Ctrl+A`, `Ctrl+X`, `Ctrl+C` and `Ctrl+V` select all, cut, copy and
+paste, a paste keeping its line breaks; `Ctrl+Z` undoes, `Ctrl+Shift+Z` or
+`Ctrl+Y` redoes. On Linux the clipboard
 goes through X11 (Wayland via XWayland). Text copied on X11 is served by the
 tool, so it is gone when the tool exits unless a clipboard manager keeps it.
 If the clipboard cannot be reached, copying says so in the footer.

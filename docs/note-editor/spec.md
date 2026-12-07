@@ -33,7 +33,7 @@ written shows as written: under the change, in the export, and on GitHub.
 - The clipboard goes through `clip`, as the inputs' shortcuts do now.
 
 ## Affected areas
-- New package `textedit/`: the text model. New package `textedit/widget/`:
+- New package `textedit/`: the text model. New package `textedit/editor/`:
   the widget.
 - `cmd/goreview/`: the note editor, the reply editor and the send panel's
   message use it; editorShortcuts' paste stops flattening line breaks there.
@@ -46,7 +46,7 @@ written shows as written: under the change, in the export, and on GitHub.
   and wrapped row, select by moving with Shift, select all, cut, copy,
   paste, undo and redo. Wrapping to a width in columns, and the caret's row
   and column on screen. Fully tested; nothing visible yet.
-- [ ] **Phase 2 — The widget, in the note editor**: draws the wrapped text,
+- [x] **Phase 2 — The widget, in the note editor**: draws the wrapped text,
   caret and selection, and a placeholder while empty. It takes keys with
   repeat, typed text and the mouse (click, drag, double-click for a word),
   and grows from one line to 6, then scrolls. The note editor uses it for
@@ -61,8 +61,8 @@ written shows as written: under the change, in the export, and on GitHub.
 
 ### Made to be shared
 - The model (`textedit`) is a candidate for a small repository of its own;
-  the widget (`textedit/widget`) for a pull request to ebitenui.
-- So `textedit` imports only the standard library, and `textedit/widget`
+  the widget (`textedit/editor`) for a pull request to ebitenui.
+- So `textedit` imports only the standard library, and `textedit/editor`
   only the standard library, ebiten and ebitenui. Neither imports goreview.
   A test checks both.
 - Anything goreview decides comes in from outside: the tab width, colours,
@@ -119,6 +119,28 @@ written shows as written: under the change, in the export, and on GitHub.
   with it, so the code view gives up the space.
 - The same colours and padding as the inputs now.
 
+### Built (phase 2)
+- `textedit/editor.Editor` is an ebitenui widget: `GetWidget`,
+  `SetLocation`, `PreferredSize`, `Validate`, `Update`, `Render`, and the
+  `Focuser` methods (out of Tab's order: Tab types). Options give the face,
+  colours, padding, placeholder, `MaxLines`, tab width, and `Submit`,
+  `Copy` and `Paste` callbacks.
+- Its key and mouse handling are methods (`Key`, `Press`, `Drag`,
+  `Scroll`), which `Update` calls from ebiten's input, so tests drive them
+  without a window. Held keys repeat by ticks: after 24, every 2.
+- When its height changes it sets `RelayoutRequested`, so the row grows.
+- It assumes a monospaced face: a column is the advance of "x".
+- The note editor (change notes, notes on selections, old notes) uses it;
+  so does the reply editor, which is a note editor. Its label sits at the
+  top of the row. The app's editorShortcuts no longer applies to either.
+- **Differs from the plan:**
+  - The package is `textedit/editor`, not `textedit/widget`, so it doesn't
+    clash with ebitenui's `widget`.
+  - Replies use it already in phase 2, since the reply editor is a note
+    editor. Phase 3 leaves the send panel's message and shown notes.
+  - Clicking into the editor focuses it itself: ebitenui's own focus on a
+    click needs a field only its widgets can set.
+
 ### Shown notes (phase 3)
 - Today a note's rows are wrapped by words, so runs of spaces collapse.
   Lines that start with spaces keep them, and a line is wrapped at the
@@ -136,3 +158,4 @@ written shows as written: under the change, in the export, and on GitHub.
   model only uses the standard library, the widget only ebiten and
   ebitenui.
 - v3 (2026-12-07): phase 1 built.
+- v4 (2026-12-07): phase 2 built; the reply editor uses it too.

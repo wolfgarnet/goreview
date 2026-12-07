@@ -52,7 +52,7 @@ func askApp(t *testing.T, agent ask.Agent) *app {
 	result.right = widget.NewContainer()
 	result.loader = &session.Loader{Directory: t.TempDir()}
 	result.newAskPanel(&face, agent, nil)
-	result.editor = newNoteEditor(&face, 1, notePlaceholder, func(string) {})
+	result.editor = result.newNoteEditor(&face, notePlaceholder, func(string) {})
 	result.search = newSearchBar(&face, 1, func(string) {}, func(int) {})
 	return result
 }

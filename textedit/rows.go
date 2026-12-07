@@ -137,3 +137,31 @@ func (edited *Text) OffsetAt(row int, column int) int {
 	}
 	return end
 }
+
+// ColumnIn is an offset's column in a row, the offset between the row's
+// start and end. Unlike PositionOf, the end of a wrapped row counts as in
+// it, for drawing a selection to there.
+func (edited *Text) ColumnIn(row Row, offset int) int {
+	return edited.columns(row.Start, min(max(offset, row.Start), row.End))
+}
+
+// ShownText is a row's text as drawn in a monospaced face: tabs as spaces
+// to the next tab stop.
+func (edited *Text) ShownText(row Row) string {
+	value := edited.text[row.Start:row.End]
+	if !strings.Contains(value, "\t") {
+		return value
+	}
+	var builder strings.Builder
+	column := 0
+	for _, character := range value {
+		width := edited.runeWidth(character, column)
+		if character == '\t' {
+			builder.WriteString(strings.Repeat(" ", width))
+		} else {
+			builder.WriteRune(character)
+		}
+		column += width
+	}
+	return builder.String()
+}

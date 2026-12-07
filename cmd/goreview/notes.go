@@ -14,6 +14,7 @@ import (
 	"github.com/wolfgarnet/goreview/codeview"
 	"github.com/wolfgarnet/goreview/export"
 	"github.com/wolfgarnet/goreview/review"
+	"github.com/wolfgarnet/goreview/textedit/editor"
 )
 
 // noteEditor is the row under the code view where a note is written. It is
@@ -21,7 +22,7 @@ import (
 type noteEditor struct {
 	row   *widget.Container
 	label *widget.Text
-	input *widget.TextInput
+	input *editor.Editor
 
 	// file and change are the note being edited; file is nil when closed.
 	file   *review.File
@@ -42,12 +43,16 @@ type noteEditor struct {
 }
 
 // notePlaceholder is what the note editor says while empty.
-const notePlaceholder = "Write a note — Enter or a click elsewhere saves, Escape cancels, empty removes"
+const notePlaceholder = "Write a note — Enter or a click elsewhere saves, Shift+Enter adds a line, Escape cancels, empty removes"
 
-func newNoteEditor(face *text.Face, scale float64, placeholder string, submit func(note string)) *noteEditor {
+// noteLines is how high a note editor grows before it scrolls.
+const noteLines = 6
+
+func (app *app) newNoteEditor(face *text.Face, placeholder string, submit func(note string)) *noteEditor {
 	theme := codeview.DarkTheme
-	editor := &noteEditor{}
-	editor.row = widget.NewContainer(
+	scale := app.scale
+	result := &noteEditor{}
+	result.row = widget.NewContainer(
 		widget.ContainerOpts.BackgroundImage(image.NewNineSliceColor(theme.NoteBackground)),
 		widget.ContainerOpts.Layout(widget.NewGridLayout(
 			widget.GridLayoutOpts.Columns(2),
@@ -56,31 +61,30 @@ func newNoteEditor(face *text.Face, scale float64, placeholder string, submit fu
 			widget.GridLayoutOpts.Padding(widget.NewInsetsSimple(int(8*scale))),
 		)),
 	)
-	editor.label = widget.NewText(
+	result.label = widget.NewText(
 		widget.TextOpts.Text("", face, theme.Note),
-		widget.TextOpts.Position(widget.TextPositionStart, widget.TextPositionCenter),
+		widget.TextOpts.Position(widget.TextPositionStart, widget.TextPositionStart),
+		widget.TextOpts.Padding(&widget.Insets{Top: int(6 * scale)}),
 	)
-	editor.input = widget.NewTextInput(
-		widget.TextInputOpts.Face(face),
-		widget.TextInputOpts.Color(&widget.TextInputColor{
-			Idle:          theme.Text,
-			Disabled:      theme.Dim,
-			Caret:         theme.Text,
-			DisabledCaret: theme.Dim,
-		}),
-		widget.TextInputOpts.Image(&widget.TextInputImage{
-			Idle:     image.NewNineSliceColor(theme.Background),
-			Disabled: image.NewNineSliceColor(theme.Background),
-		}),
-		widget.TextInputOpts.Padding(widget.NewInsetsSimple(int(6*scale))),
-		widget.TextInputOpts.Placeholder(placeholder),
-		widget.TextInputOpts.SubmitOnEnter(true),
-		widget.TextInputOpts.SubmitHandler(func(args *widget.TextInputChangedEventArgs) {
-			submit(args.InputText)
-		}),
-	)
-	editor.row.AddChild(editor.label, editor.input)
-	return editor
+	result.input = editor.New(editor.Options{
+		Face: *face,
+		Colours: editor.Colours{
+			Background:  theme.Background,
+			Text:        theme.Text,
+			Placeholder: theme.Dim,
+			Caret:       theme.Text,
+			Selection:   theme.Selection,
+		},
+		Padding:     int(6 * scale),
+		Placeholder: placeholder,
+		MaxLines:    noteLines,
+		TabWidth:    app.tabWidth,
+		Submit:      submit,
+		Copy:        app.copyText,
+		Paste:       app.pasteText,
+	})
+	result.row.AddChild(result.label, result.input)
+	return result
 }
 
 func (editor *noteEditor) open(file *review.File, change int) {
@@ -144,7 +148,6 @@ func (app *app) updateEditor() {
 		app.editor.input.Focus(true)
 		app.editor.focusPending = false
 	}
-	app.editorShortcuts(app.editor.input)
 	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
 		cursor := stdimage.Pt(ebiten.CursorPosition())
 		if app.clickKeepsEditor(cursor) {
@@ -212,4 +215,27 @@ func (app *app) exportNotes() {
 		return
 	}
 	app.view.Notify("Notes copied, and written to " + app.exportPath)
+}
+
+// copyText puts text on the clipboard for an editor, saying when it can't.
+func (app *app) copyText(value string) {
+	if app.clipboard == nil {
+		return
+	}
+	if err := app.clipboard.Write(value); err != nil {
+		app.view.SetProblem(err.Error())
+	}
+}
+
+// pasteText reads the clipboard for an editor, saying when it can't.
+func (app *app) pasteText() string {
+	if app.clipboard == nil {
+		return ""
+	}
+	pasted, err := app.clipboard.Read()
+	if err != nil {
+		app.view.SetProblem(err.Error())
+		return ""
+	}
+	return pasted
 }

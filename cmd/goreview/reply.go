@@ -13,7 +13,7 @@ import (
 
 // replyPlaceholder is what the reply row says while empty. Unlike a note,
 // a click elsewhere doesn't send: what is sent is public.
-const replyPlaceholder = "Write a reply — Enter sends it to GitHub, Escape cancels"
+const replyPlaceholder = "Write a reply — Enter sends it to GitHub, Shift+Enter adds a line, Escape cancels"
 
 // replyEditor is the row under the code where a reply to a thread is
 // written; replyTo is the thread, nil while closed.
@@ -24,7 +24,7 @@ type replyEditor struct {
 
 func (app *app) newReplyEditor(face *text.Face) {
 	app.replier = &replyEditor{}
-	app.replier.noteEditor = newNoteEditor(face, app.scale, replyPlaceholder, func(reply string) { app.finishReply(reply, true) })
+	app.replier.noteEditor = app.newNoteEditor(face, replyPlaceholder, func(reply string) { app.finishReply(reply, true) })
 }
 
 // threadItems are the entries for a thread's row: reply, and resolve or
@@ -110,7 +110,6 @@ func (app *app) updateReply() {
 		replier.input.Focus(true)
 		replier.focusPending = false
 	}
-	app.editorShortcuts(replier.input)
 	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
 		inside := stdimage.Pt(ebiten.CursorPosition()).In(replier.row.GetWidget().Rect)
 		replier.input.Focus(inside)

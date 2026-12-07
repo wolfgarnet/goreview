@@ -244,7 +244,7 @@ func TestUndo(t *testing.T) {
 func TestImportsStayShareable(t *testing.T) {
 	allowed := map[string]func(path string) bool{
 		".": func(path string) bool { return !strings.Contains(strings.Split(path, "/")[0], ".") },
-		"widget": func(path string) bool {
+		"editor": func(path string) bool {
 			return !strings.Contains(strings.Split(path, "/")[0], ".") ||
 				strings.HasPrefix(path, "github.com/hajimehoshi/ebiten/") ||
 				strings.HasPrefix(path, "github.com/ebitenui/ebitenui/") ||
@@ -301,4 +301,16 @@ func TestEdges(t *testing.T) {
 	assert.Equal(t, "", pasted.String(), "pasting nothing over a selection removes it")
 	pasted.Type("")
 	assert.False(t, pasted.Redo())
+}
+
+func TestShownRows(t *testing.T) {
+	edited := New("a\tb cd")
+	edited.SetWidth(6) // "a\tb |cd"
+	rows := edited.Rows()
+	require.Len(t, rows, 2)
+	assert.Equal(t, "a   b ", edited.ShownText(rows[0]), "the tab to the next stop")
+	assert.Equal(t, "cd", edited.ShownText(rows[1]))
+	assert.Equal(t, 4, edited.ColumnIn(rows[0], 2), "after the tab")
+	assert.Equal(t, 6, edited.ColumnIn(rows[0], rows[0].End), "a wrapped row's end is in it")
+	assert.Equal(t, 0, edited.ColumnIn(rows[1], 0), "clamped to the row")
 }
