@@ -278,9 +278,17 @@ learns the keys from the list as they go.
 - **Differs from the plan:** "Show all settings" and the line under the
   list were added, so the comments have somewhere to show.
 
+### Go to line (after phase 4)
+- A query `:40` is line 40 of the file on show; `path:40` names a file by
+  its path, else by the end of its path (`rows.go:40`), else by the best
+  fuzzy matches. Up to 5 are offered, the review's files first among
+  equals.
+- They show in a "Go to" section first, so Enter goes there. The rest of
+  the list still shows for the query.
+- Enter jumps as navigation does, and the line is kept as recent.
+
 ## Open questions
-1. "Go to line": typing `:40` (or `a.go:40`) jumps to that line. That's
-   cheap and useful; add it to phase 2?
+1. ~~"Go to line"~~: built after phase 4, see below.
 2. Whether settings changed here should be offered "Save to repository
    settings". This is left out for now (see non-goals); the comments in
    the files would have to be kept.
@@ -299,3 +307,4 @@ learns the keys from the list as they go.
 - v6 (2026-12-07): phase 4 built; every phase done.
 - v7 (2026-12-07): the box closes once a setting is set, and opens with the
   query last run.
+- v8 (2026-12-07): go to line.

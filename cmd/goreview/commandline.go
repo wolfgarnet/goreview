@@ -30,6 +30,7 @@ const (
 
 // Section headings, in the order sections show.
 const (
+	sectionGoTo     = "Go to"
 	sectionRecent   = "Recent"
 	sectionActions  = "Actions"
 	sectionFiles    = "Files"
@@ -107,7 +108,7 @@ func (app *app) newCommandLine(face *text.Face, recentPath string) {
 		}
 		line.recent = recent
 	}
-	options := app.editorOptions(face, "Find an action, file, symbol, text, note or thread — ↑ ↓ pick, Enter runs, Escape closes", func(string) { app.runCommand() })
+	options := app.editorOptions(face, "Find an action, file, symbol, text, note, thread or setting; :40 goes to a line — Enter runs, Escape closes", func(string) { app.runCommand() })
 	options.MaxLines, options.Intercept = 1, app.commandKey
 	line.input = editor.New(options)
 	app.commands = line
@@ -247,6 +248,7 @@ func (app *app) buildCommands() {
 		name    string
 		entries []*commandEntry
 	}{
+		{sectionGoTo, app.goToEntries(query)},
 		{sectionRecent, recent},
 		{sectionActions, listed},
 		{sectionFiles, files},
