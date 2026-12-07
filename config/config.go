@@ -76,6 +76,9 @@ type Config struct {
 		// Detect looks up the pull request of the branch reviewed with plain
 		// goreview, to show its header, threads and checks.
 		Detect bool `yaml:"detect"`
+		// MarkViewed marks a file viewed on GitHub when every change in it
+		// is checked, and unmarks it when one is unchecked.
+		MarkViewed bool `yaml:"markViewed"`
 	} `yaml:"github"`
 
 	// Generated are file-name patterns of files a tool makes, marked as

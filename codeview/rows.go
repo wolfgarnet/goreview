@@ -110,8 +110,8 @@ func BuildRows(file *review.File, settings FoldSettings, show ...int) []Row {
 }
 
 // AddNotes inserts the rows of each change's note after its last line,
-// wrapped to columns.
-func AddNotes(file *review.File, rows []Row, columns int) []Row {
+// wrapped to columns, except the notes of the changes in hidden.
+func AddNotes(file *review.File, rows []Row, columns int, hidden map[int]bool) []Row {
 	if file.NoteCount() == 0 {
 		return rows
 	}
@@ -122,7 +122,7 @@ func AddNotes(file *review.File, rows []Row, columns int) []Row {
 			continue
 		}
 		note := file.Notes[row.Change]
-		if note == "" {
+		if note == "" || hidden[row.Change] {
 			continue
 		}
 		for index, line := range Wrap(note, columns) {

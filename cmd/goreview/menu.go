@@ -17,13 +17,16 @@ import (
 // The menu takes the keys from a text input that has them, except the note
 // editor's, which it leaves alone.
 func (app *app) contextMenu(target codeview.Target) []codeview.MenuItem {
-	if app.editor.isOpen() {
+	if app.editor.isOpen() || app.replyOpen() {
 		return nil
 	}
 	app.asker.input.Focus(false)
 	app.search.input.Focus(false)
 	if app.pullListOpen() {
 		app.pull.list.input.Focus(false)
+	}
+	if target.Annotation != "" {
+		return app.threadItems(target.Annotation)
 	}
 	var ai, navigation, actions []codeview.MenuItem
 	var change, unit, selection *askTarget

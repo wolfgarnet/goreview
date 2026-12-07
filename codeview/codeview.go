@@ -131,6 +131,8 @@ type CodeView struct {
 	// the ones the reviewer opened or closed, by key.
 	annotations map[*review.File][]Annotation
 	opened      map[string]bool
+	// hiddenNotes are notes an annotation already shows, by file and change.
+	hiddenNotes map[*review.File]map[int]bool
 	// ExtraHelp are keys the app adds to the footer's help line.
 	ExtraHelp []HelpKey
 	// OnContextMenu gives the entries for a right-click on a target; none
@@ -138,6 +140,8 @@ type CodeView struct {
 	OnContextMenu func(target Target) []MenuItem
 	// menu is the context menu while it is open.
 	menu *menu
+	// OnSendReview fires on Ctrl+S, to send the notes as a review.
+	OnSendReview func()
 	// OnPullList fires when p is released, to list pull requests.
 	OnPullList func()
 	// OnDescription fires on i, to show or hide what the review is about:
@@ -347,7 +351,7 @@ func (view *CodeView) rebuildRows() {
 	view.splitRows = view.wantSplit()
 	view.noteColumns = view.wrapColumns()
 	annotations := view.annotations[view.file]
-	view.rows = AddNotes(view.file, BuildRows(view.file, view.folds, annotatedLines(annotations)...), view.noteColumns)
+	view.rows = AddNotes(view.file, BuildRows(view.file, view.folds, annotatedLines(annotations)...), view.noteColumns, view.hiddenNotes[view.file])
 	if view.splitRows {
 		view.rows = SplitRows(view.rows, view.file.Diff.Lines)
 	}
@@ -740,6 +744,9 @@ func (view *CodeView) handleKeys() {
 	if controlPressed() {
 		if inpututil.IsKeyJustPressed(ebiten.KeyF) && view.OnFind != nil {
 			view.OnFind()
+		}
+		if inpututil.IsKeyJustPressed(ebiten.KeyS) && view.OnSendReview != nil {
+			view.OnSendReview()
 		}
 		if inpututil.IsKeyJustPressed(ebiten.KeyC) {
 			if shift {

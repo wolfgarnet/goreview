@@ -16,6 +16,8 @@ type Comment struct {
 
 // Thread is a review thread on a line of a pull request.
 type Thread struct {
+	// ID is the thread's GraphQL node id, for replying and resolving.
+	ID   string
 	Path string
 	// Line is on the head's file for Side RIGHT, the base's for LEFT; 0 when
 	// the thread is outdated and its line gone.
@@ -75,7 +77,7 @@ const discussionQuery = `query($owner: String!, $name: String!, $number: Int!) {
     pullRequest(number: $number) {
       reviewThreads(first: 100) {
         nodes {
-          path line diffSide isResolved isOutdated
+          id path line diffSide isResolved isOutdated
           comments(first: 50) { nodes { author { login } body createdAt diffHunk } }
         }
       }
@@ -101,6 +103,7 @@ type discussionResponse struct {
 			PullRequest struct {
 				ReviewThreads struct {
 					Nodes []struct {
+						ID         string `json:"id"`
 						Path       string `json:"path"`
 						Line       int    `json:"line"`
 						DiffSide   string `json:"diffSide"`
@@ -185,7 +188,7 @@ func parseDiscussion(output []byte) (Discussion, error) {
 	pullRequest := response.Data.Repository.PullRequest
 	var discussion Discussion
 	for _, node := range pullRequest.ReviewThreads.Nodes {
-		thread := Thread{Path: node.Path, Line: node.Line, Side: node.DiffSide, Resolved: node.IsResolved, Outdated: node.IsOutdated}
+		thread := Thread{ID: node.ID, Path: node.Path, Line: node.Line, Side: node.DiffSide, Resolved: node.IsResolved, Outdated: node.IsOutdated}
 		for index, comment := range node.Comments.Nodes {
 			author := "ghost" // GitHub's name for a deleted account
 			if comment.Author != nil {

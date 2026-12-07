@@ -32,10 +32,13 @@ type Annotation struct {
 	// the file, for one whose line is not in the diff.
 	Line int
 	// Label shows in the line-number column of its first row.
-	Label   string
-	Tone    Tone
-	Summary string
-	Body    string
+	Label string
+	Tone  Tone
+	// Summary is its one row while closed; OpenSummary, when set, heads the
+	// body instead while open, so the body needn't repeat the summary.
+	Summary     string
+	OpenSummary string
+	Body        string
 	// Open says it starts open.
 	Open bool
 }
@@ -55,9 +58,22 @@ func (view *CodeView) SetAnnotations(file *review.File, annotations []Annotation
 	}
 }
 
-// ClearAnnotations removes every file's annotations.
+// HideNotes hides the notes of a file's changes that an annotation already
+// shows, such as a note posted as a thread's comment.
+func (view *CodeView) HideNotes(file *review.File, changes map[int]bool) {
+	if view.hiddenNotes == nil {
+		view.hiddenNotes = map[*review.File]map[int]bool{}
+	}
+	view.hiddenNotes[file] = changes
+	if file == view.file {
+		view.relayout()
+	}
+}
+
+// ClearAnnotations removes every file's annotations, and shows every note.
 func (view *CodeView) ClearAnnotations() {
 	view.annotations = nil
+	view.hiddenNotes = nil
 	if view.file != nil {
 		view.relayout()
 	}
@@ -123,7 +139,11 @@ func AddAnnotations(rows []Row, annotations []Annotation, open func(Annotation) 
 	}
 	rowsOf := func(index int, line int) []Row {
 		annotation := annotations[index]
-		result := []Row{{Kind: RowAnnotation, Line: line, Right: line, Change: -1, Annotation: index, Note: annotation.Summary, NoteFirst: true}}
+		summary := annotation.Summary
+		if open(annotation) && annotation.OpenSummary != "" {
+			summary = annotation.OpenSummary
+		}
+		result := []Row{{Kind: RowAnnotation, Line: line, Right: line, Change: -1, Annotation: index, Note: summary, NoteFirst: true}}
 		if open(annotation) {
 			for _, text := range Wrap(annotation.Body, columns) {
 				result = append(result, Row{Kind: RowAnnotation, Line: line, Right: line, Change: -1, Annotation: index, Note: text})

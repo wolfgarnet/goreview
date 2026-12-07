@@ -153,7 +153,7 @@ func (app *app) closePullList() {
 }
 
 func (app *app) pullListOpen() bool {
-	return app.pull != nil && app.pull.list.open
+	return app.pull != nil && app.pull.list != nil && app.pull.list.open
 }
 
 // pullListHasKeys reports whether typing goes to the filter.

@@ -11,6 +11,7 @@ import (
 	"github.com/wolfgarnet/goreview/codeview"
 	"github.com/wolfgarnet/goreview/diff"
 	"github.com/wolfgarnet/goreview/github"
+	"github.com/wolfgarnet/goreview/review"
 )
 
 // movedFile is old "a b c" becoming "a x b c": b and c moved down one line.
@@ -57,7 +58,8 @@ func TestThreadAnnotation(t *testing.T) {
 	assert.Equal(t, "ana: Why here? … (1 reply)", open.Summary)
 	assert.True(t, open.Open, "under discussion: open")
 	assert.Equal(t, codeview.ToneComment, open.Tone)
-	assert.Equal(t, "ana, 2 h ago:\nWhy here?\nIt was fine.\n\nbo, 1 h ago:\nBecause.", open.Body)
+	assert.Equal(t, "ana, 2 h ago:", open.OpenSummary, "open, the author heads it")
+	assert.Equal(t, "Why here?\nIt was fine.\n\nbo, 1 h ago:\nBecause.", open.Body, "the first comment once, under its author")
 
 	thread.Resolved = true
 	resolved := threadAnnotation(thread, 1, now)
@@ -115,4 +117,24 @@ func TestDiscussionInQuestions(t *testing.T) {
 func TestCapText(t *testing.T) {
 	assert.Equal(t, "short", capText("short", 10))
 	assert.Equal(t, "æ\n(cut)", capText("ææ", 3), "never inside a rune")
+}
+
+func TestPostedNotesAreHidden(t *testing.T) {
+	reviewed := review.New([]*diff.File{sendFile()})
+	reviewed.UseNotes(memoryNotes{})
+	file := reviewed.Files[0]
+	require.NoError(t, reviewed.SetNote(file, 0, "Why two?"))
+	require.NoError(t, reviewed.SetNote(file, 1, "Not posted"))
+	require.NoError(t, reviewed.SetNote(file, 2, "Posted, thread not read"))
+	posted := github.Posted{
+		file.Changes[0].ID: github.NoteHash("Why two?"),
+		file.Changes[2].ID: github.NoteHash("Posted, thread not read"),
+	}
+	thread := github.Thread{Comments: []github.Comment{{Author: "me", Body: "Why two?\n"}, {Author: "ana", Body: "Because."}}}
+	threads := []placedThread{{line: 2, thread: thread}} // line 2 is in change 0
+
+	assert.Equal(t, map[int]bool{0: true}, postedNotes(file, threads, posted), "only the posted note its thread shows")
+
+	require.NoError(t, reviewed.SetNote(file, 0, "Why two? Edited"))
+	assert.Empty(t, postedNotes(file, threads, posted), "edited since: shown again")
 }

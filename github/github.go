@@ -32,11 +32,13 @@ func (failure *commandError) Unwrap() error { return failure.err }
 
 // fields are what gh pr view is asked for. Older gh lacks some fields
 // (baseRefOid), so only those every version has are asked for.
-const fields = "number,title,url,author,body,state,isDraft,baseRefName,headRefName," +
+const fields = "id,number,title,url,author,body,state,isDraft,baseRefName,headRefName," +
 	"headRefOid,isCrossRepository,headRepositoryOwner,mergeCommit"
 
 // Pull is a pull request as gh reports it.
 type Pull struct {
+	// ID is the pull request's GraphQL node id, for writing to it.
+	ID     string `json:"id"`
 	Number int    `json:"number"`
 	Title  string `json:"title"`
 	URL    string `json:"url"`
@@ -151,12 +153,20 @@ func (client Client) State(number int) (string, error) {
 // run runs gh and gives its output; a failure carries what gh printed, which
 // says what to do (no pull request for the branch, gh auth login, ...).
 func (client Client) run(arguments ...string) ([]byte, error) {
+	return client.runInput(nil, arguments...)
+}
+
+// runInput is run with input on gh's standard input, for a request body.
+func (client Client) runInput(input []byte, arguments ...string) ([]byte, error) {
 	program := client.Program
 	if program == "" {
 		program = "gh"
 	}
 	command := exec.Command(program, arguments...)
 	command.Dir = client.Directory
+	if input != nil {
+		command.Stdin = bytes.NewReader(input)
+	}
 	var stderr bytes.Buffer
 	command.Stderr = &stderr
 	output, err := command.Output()
@@ -169,9 +179,25 @@ func (client Client) run(arguments ...string) ([]byte, error) {
 		case strings.HasPrefix(message, "no pull requests found"):
 			return nil, &commandError{message: message, err: ErrNoPull}
 		case message == "":
-			return nil, fmt.Errorf("gh %s: %w", strings.Join(arguments[:2], " "), err)
+			return nil, fmt.Errorf("%s: %w", commandName(arguments), err)
 		}
-		return nil, &commandError{message: "gh " + strings.Join(arguments[:2], " ") + ": " + message, err: err}
+		return nil, &commandError{message: commandName(arguments) + ": " + message, err: err}
 	}
 	return output, nil
+}
+
+// commandName names a gh call by its command and subcommand, "gh pr view",
+// "gh api graphql", leaving flags out.
+func commandName(arguments []string) string {
+	words := []string{"gh"}
+	for index := 0; index < len(arguments) && len(words) < 3; index++ {
+		argument := arguments[index]
+		switch {
+		case argument == "--method" || argument == "-X" || argument == "--input" || argument == "--json":
+			index++ // its value
+		case !strings.HasPrefix(argument, "-"):
+			words = append(words, argument)
+		}
+	}
+	return strings.Join(words, " ")
 }

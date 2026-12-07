@@ -101,10 +101,15 @@ func (app *app) placeDiscussion() {
 	}
 	app.view.ClearAnnotations()
 	pull.placed = map[*review.File][]placedThread{}
+	pull.threads = map[string]github.Thread{}
 	if !pull.hasDiscussion {
 		return
 	}
 	now := time.Now()
+	posted, err := github.ReadPosted(pull.folder, pull.opened.Pull.Number)
+	if err != nil {
+		posted = github.Posted{} // then every note shows: nothing is lost
+	}
 	for _, file := range app.view.Review().Files {
 		path := file.Diff.Path()
 		var annotations []codeview.Annotation
@@ -114,7 +119,9 @@ func (app *app) placeDiscussion() {
 			}
 			line := placeThread(file.Diff, thread)
 			pull.placed[file] = append(pull.placed[file], placedThread{line: line, thread: thread})
-			annotations = append(annotations, threadAnnotation(thread, line, now))
+			annotation := threadAnnotation(thread, line, now)
+			pull.threads[annotation.Key] = thread
+			annotations = append(annotations, annotation)
 		}
 		for _, message := range pull.discussion.Annotations {
 			if message.Path != path {
@@ -126,7 +133,34 @@ func (app *app) placeDiscussion() {
 		if len(annotations) > 0 {
 			app.view.SetAnnotations(file, annotations)
 		}
+		if hidden := postedNotes(file, pull.placed[file], posted); len(hidden) > 0 {
+			app.view.HideNotes(file, hidden)
+		}
 	}
+}
+
+// postedNotes are the changes whose note was posted and is now a comment in
+// a thread on the change's lines: the thread shows it, so the note needn't.
+// A note edited since it was posted, or whose thread isn't read yet, stays.
+func postedNotes(file *review.File, threads []placedThread, posted github.Posted) map[int]bool {
+	hidden := map[int]bool{}
+	for index, change := range file.Changes {
+		note := strings.TrimSpace(file.Notes[index])
+		if note == "" || !posted.Has(change.ID, file.Notes[index]) {
+			continue
+		}
+		for _, placed := range threads {
+			if placed.line < change.First || placed.line > change.Last {
+				continue
+			}
+			for _, comment := range placed.thread.Comments {
+				if strings.TrimSpace(comment.Body) == note {
+					hidden[index] = true
+				}
+			}
+		}
+	}
+	return hidden
 }
 
 // placeThread finds a thread's line in a review file, or -1.
@@ -200,9 +234,20 @@ func threadAnnotation(thread github.Thread, line int, now time.Time) codeview.An
 		annotation.Open = false
 	}
 	annotation.Summary = summary.String()
+	// Open, the first comment's author heads it and every comment follows
+	// in full, so nothing shows twice.
 	var body []string
-	for _, comment := range thread.Comments {
-		body = append(body, fmt.Sprintf("%s, %s:\n%s", comment.Author, when(comment.At, now), strings.TrimSpace(comment.Body)))
+	for index, comment := range thread.Comments {
+		heading := fmt.Sprintf("%s, %s:", comment.Author, when(comment.At, now))
+		if index == 0 {
+			annotation.OpenSummary = heading
+			if len(state) > 0 {
+				annotation.OpenSummary += " · " + strings.Join(state, ", ")
+			}
+			body = append(body, strings.TrimSpace(comment.Body))
+			continue
+		}
+		body = append(body, heading+"\n"+strings.TrimSpace(comment.Body))
 	}
 	annotation.Body = strings.Join(body, "\n\n")
 	return annotation

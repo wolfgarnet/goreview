@@ -155,7 +155,7 @@ func TestAddNotes(t *testing.T) {
 	file.Notes[0] = "first note is long"
 	settings := FoldSettings{Context: 1, Minimum: 3}
 
-	rows := AddNotes(file, BuildRows(file, settings), 10)
+	rows := AddNotes(file, BuildRows(file, settings), 10, nil)
 
 	var kinds []string
 	for _, row := range rows {
@@ -170,6 +170,7 @@ func TestAddNotes(t *testing.T) {
 	}
 	assert.Equal(t, []string{"+", "-", "note:first note", "note:is long", ".", "fold", ".", "+"}, kinds,
 		"the note follows its change's last line, wrapped")
+	assert.Len(t, AddNotes(file, BuildRows(file, settings), 10, map[int]bool{0: true}), len(rows)-2, "a hidden note has no rows")
 	assert.True(t, rows[2].NoteFirst)
 	assert.False(t, rows[3].NoteFirst)
 	assert.Equal(t, 0, rows[2].Change)
@@ -201,7 +202,7 @@ func TestSplitRows(t *testing.T) {
 			if testCase.note {
 				file.Notes[0] = "why"
 			}
-			rows := AddNotes(file, BuildRows(file, FoldSettings{Context: 2, Minimum: 3}), 40)
+			rows := AddNotes(file, BuildRows(file, FoldSettings{Context: 2, Minimum: 3}), 40, nil)
 			var got []string
 			for _, row := range SplitRows(rows, file.Diff.Lines) {
 				switch row.Kind {

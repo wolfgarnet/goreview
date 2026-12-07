@@ -60,8 +60,7 @@ state; `i` shows the description, with its Markdown in colour: headings,
 emphasis, code, links, lists, task lists, quotes and tables. `r` fetches again and says when the author
 has pushed. While a pull request is fetched, on `r` or when opening
 another, the window is dimmed and takes no input, so nothing you click
-meanwhile lands when it is done; Escape cancels. Nothing is written to
-GitHub.
+meanwhile lands when it is done; Escape cancels.
 
 `p` lists the open pull requests, those asking for your review first. Type to
 filter, ↑ ↓ to move, Enter to open one in place. Going back to one reopens the
@@ -77,6 +76,21 @@ top of its file. The line above the code counts the checks (`checks: 1
 failed, 12 passed`), and the messages checks leave on lines (a linter's,
 a test's) show under them like threads. Ask AI gets the pull request's
 title and description, and the threads on what you ask about.
+
+**Sending your review.** Ctrl+S opens a panel that lists exactly what will
+be posted: each note as a line comment (file and lines), the notes that
+can't go because their change isn't in the pull request's diff, and how many
+were posted before. Write an overall message if you like, pick comment,
+approve or request changes with ↑ ↓, and Enter sends it all as one review.
+Escape closes the panel and sends nothing. A note goes on its change's added
+lines, or its removed lines when it only removes, and is found on the pull
+request's whole diff by its content, so notes written while reviewing one
+commit, or since your last review, land on the right lines. A note is posted
+once; edit it and it goes again as a new comment. Right-click a thread to
+reply to it (Enter sends) or resolve it. With `github.markViewed: true`, a
+file is marked viewed on GitHub when you check its last change, and unmarked
+when you uncheck one. Nothing else is written to GitHub, and nothing at all
+without you asking.
 
 With `github.detect: true` in your configuration, plain `goreview` looks up
 the current branch's pull request in the background and, when there is one,
@@ -115,6 +129,7 @@ pull requests that are no longer open. A revision named `pr` is reached with
 | `i` | show or hide the pull request's description |
 | `p` | list open pull requests and open one (in `goreview pr`) |
 | `t` | open or close every thread and check message in the file |
+| `Ctrl+S` | send your notes to the pull request as a review (in `goreview pr`) |
 | `<` / `>` | review the previous / next commit of the range (see below) |
 | `/` or `Ctrl+F` | search this file: matches highlight as you type; Enter / Shift+Enter step through them |
 | `F3` / `Shift+F3` | next / previous match — also after the search is closed, bringing the last query back |

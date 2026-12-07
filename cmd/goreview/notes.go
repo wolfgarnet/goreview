@@ -36,7 +36,10 @@ type noteEditor struct {
 	removePending bool
 }
 
-func newNoteEditor(face *text.Face, scale float64, submit func(note string)) *noteEditor {
+// notePlaceholder is what the note editor says while empty.
+const notePlaceholder = "Write a note — Enter or a click elsewhere saves, Escape cancels, empty removes"
+
+func newNoteEditor(face *text.Face, scale float64, placeholder string, submit func(note string)) *noteEditor {
 	theme := codeview.DarkTheme
 	editor := &noteEditor{}
 	editor.row = widget.NewContainer(
@@ -65,7 +68,7 @@ func newNoteEditor(face *text.Face, scale float64, submit func(note string)) *no
 			Disabled: image.NewNineSliceColor(theme.Background),
 		}),
 		widget.TextInputOpts.Padding(widget.NewInsetsSimple(int(6*scale))),
-		widget.TextInputOpts.Placeholder("Write a note — Enter or a click elsewhere saves, Escape cancels, empty removes"),
+		widget.TextInputOpts.Placeholder(placeholder),
 		widget.TextInputOpts.SubmitOnEnter(true),
 		widget.TextInputOpts.SubmitHandler(func(args *widget.TextInputChangedEventArgs) {
 			submit(args.InputText)
@@ -131,7 +134,7 @@ func (app *app) updateEditor() {
 		app.editor.input.Focus(true)
 		app.editor.focusPending = false
 	}
-	app.editorShortcuts()
+	app.editorShortcuts(app.editor.input)
 	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
 		cursor := stdimage.Pt(ebiten.CursorPosition())
 		if app.clickKeepsEditor(cursor) {
@@ -141,14 +144,13 @@ func (app *app) updateEditor() {
 	}
 }
 
-// editorShortcuts gives the note input select all, cut, copy and paste,
+// editorShortcuts gives a one-line input select all, cut, copy and paste,
 // which the fork's TextInput leaves to its host. A pasted line break becomes
 // a space, since the input holds one line.
-func (app *app) editorShortcuts() {
+func (app *app) editorShortcuts(input *widget.TextInput) {
 	if !ebiten.IsKeyPressed(ebiten.KeyControl) && !ebiten.IsKeyPressed(ebiten.KeyMeta) {
 		return
 	}
-	input := app.editor.input
 	switch {
 	case inpututil.IsKeyJustPressed(ebiten.KeyA):
 		input.SelectAll()

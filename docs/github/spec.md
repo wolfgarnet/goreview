@@ -7,13 +7,15 @@ pushes, notes, the commit picker, code navigation and Ask AI.
 `goreview pr <number>` fetches the pull request's commits, shows what it is
 about, and reloads when the author pushes. In a checkout of a branch with a
 pull request, `goreview pr` finds it without a number. Later phases show what is already
-on GitHub (review threads, CI results) beside the code. Writing back to
-GitHub is a separate decision, not part of this plan yet.
+on GitHub (review threads, CI results) beside the code. Phase 4 writes
+back: notes as a review, replies, resolving, viewed files.
 
 ## Non-goals
-- Writing to GitHub in phases 1–3: no comments, approvals or "viewed"
-  marks. Phase 4 is proposed only. It would reverse a non-goal of the review
-  tool spec, so it needs its own decision.
+- Writing to GitHub in phases 1–3. Phase 4 writes, decided after phase 3,
+  and never without the reviewer asking, except viewed marks, which are
+  opt-in.
+- Merging, editing or deleting comments, and starting a thread on a line
+  without a note.
 - Hosts other than GitHub (GitLab, Gitea, Bitbucket).
 - Reviewing without a local clone. Navigation, scope and whole files need
   the repository on disk.
@@ -63,10 +65,13 @@ GitHub is a separate decision, not part of this plan yet.
   `github.detect`, a plain `goreview` looks up the branch's pull request
   in the background and shows its header, threads and CI beside the local
   diff.
-- [ ] **Phase 4 — Write back (deferred)**: notes posted as a
-  pending review with line comments, sent as comment, approval or change
-  request; replying to and resolving threads; files marked viewed when every
-  change is checked.
+- [x] **Phase 4 — Write back**: Ctrl+S opens a panel listing the notes
+  that will be posted as line comments, and those that can't be. An overall
+  message and the kind (comment, approve, request changes) go with it, and
+  Enter sends it as one review. Notes already posted are not posted again.
+  Right-click a thread to reply to it or resolve it. With
+  `github.markViewed`, a file is marked viewed on GitHub when every change in
+  it is checked.
 
 ## Design notes
 
@@ -350,23 +355,87 @@ GitHub is a separate decision, not part of this plan yet.
   into `goreview pr`. `r` looks the pull request up again.
 - `goreview.sample.yaml` has `github.detect`.
 
-### Write back (phase 4, proposed)
-- A note becomes a line comment on the change's last line, new side, or old
-  side for a removal. A pending review collects them. The reviewer sends it
-  from a small dialog: comment, approve or request changes, with an overall
-  body.
-- Posted notes remember their comment id in the store, so posting twice
-  doesn't duplicate them.
-- Needs: a confirmation before anything is sent, and a dry run that shows
-  what would be posted.
+### Write back (phase 4)
+- **Only in `goreview pr`.** With `github.detect` the diff is local and may
+  not be the pull request's, so sending says to open it with `goreview pr`.
+  Replies, resolving and viewed files work in both: they name a thread or a
+  path, not a line.
+- **Where a note goes**: the pull request's whole diff (`base...head`) is
+  loaded again, and each note finds its change there by the change's
+  content id, as checks do. So a note written while reviewing one commit, or
+  "since last review", still lands on GitHub's line. A change with added
+  lines gets the comment on the new side, over its added lines; one that
+  only removes, on the old side, over its removed lines. A note whose change
+  isn't in the pull request's diff (a commit's change undone later) is
+  listed as not postable.
+- **The panel is the dry run and the confirmation**: it lists each comment
+  (path, lines, first line of the note), the notes it can't post, and those
+  already posted. An input takes the overall message. Tab switches between
+  comment, approve and request changes. Enter sends; Escape closes it and
+  nothing is sent. A comment with no notes and no message is refused, as
+  GitHub would.
+- **One call**: `POST repos/{owner}/{repo}/pulls/{n}/reviews` with the head
+  commit, the kind, the message and every comment. The review is submitted
+  at once, never left pending.
+- **Posted once**: each posted note is remembered by its change id and the
+  note's text, in `.git/goreview/posted/<n>.json`. Sending again skips it.
+  An edited note is new text, and is posted again.
+- **Threads**: right-click a thread's row for Reply… (the note editor's row
+  takes the reply; Enter sends) and Resolve or Unresolve. GraphQL
+  `addPullRequestReviewThreadReply`, `resolveReviewThread`,
+  `unresolveReviewThread`. The threads are read again after.
+- **Viewed files**: `github.markViewed: true` marks a file viewed when its
+  last change is checked and unmarks it when one is unchecked (GraphQL
+  `markFileAsViewed`, `unmarkFileAsViewed`). Only you see GitHub's viewed
+  marks, so this sends without asking. Off by default.
+- **Sending blocks the window**, as fetching does, but Escape doesn't
+  cancel: what is sent may already be on GitHub.
+
+### Built (phase 4)
+- `github.Client`: `SendReview` (REST, the body on gh's standard input),
+  `Reply`, `Resolve` and `MarkViewed` (GraphQL mutations). Pull requests
+  now read `id`, and threads their node id. gh's errors name the call
+  without its flags.
+- `github.Posted` in `.git/goreview/posted/<n>.json`: change id to a hash
+  of the note's text. Unreadable is an error, so nothing is posted twice.
+- `planReview` (cmd) loads the whole diff with the store's notes, so notes
+  from every range of the pull request are found, not only the one on
+  show. A change with added lines is commented over them on the new side
+  (multi-line with `start_line`), else over its removed lines on the old
+  side.
+- **The panel**: title with the kind (`[comment] · approve · request
+  changes`, ↑ ↓ to step; Tab was left alone, the UI may use it for focus),
+  the preview, the message. Refused before sending: a comment with no notes
+  and no message, and request changes with neither. GitHub may refuse more
+  (approving your own pull request); its message shows in the footer and the
+  panel stays open.
+- **Background work**: `runBlocked` runs a send, reply or resolve with the
+  window blocked and no Escape, then reads the threads again.
+- **Replies** get their own row, like the note editor's, with its own
+  placeholder. A click elsewhere only takes the keys away; only Enter sends,
+  since a reply is public (differs from notes, which save on a click
+  elsewhere). Empty sends nothing.
+- **Viewed** marks go in the background without blocking; a failure is a
+  notice. goreview unmarks only files it marked, so a file marked viewed on
+  GitHub by hand stays so (not in the plan).
+- `goreview.sample.yaml` has `github.markViewed`.
+- **A posted note hides** once its thread is read back and holds a comment
+  with the same text on the change's lines: the thread shows it. Edited
+  since, or its thread not read yet, it shows (found on first use).
+- **An open thread** is headed by its first comment's author and age, with
+  every comment in full under it; closed, it is one row with the first
+  line (found on first use: the first comment showed twice).
 
 ## Open questions
 - Prune worktrees of closed pull requests automatically, on `goreview pr`
   with no number? Only with `-prune` for now.
 - Does "last reviewed" mean the last check made, or the last time
   every change was checked? Proposed: last check made.
-- Phase 4: deferred after phase 3. Checks and notes stay local; `m`
-  exports notes as Markdown to paste into GitHub. Revisit when wanted.
+- Comments on lines outside GitHub's diff context aren't possible; every
+  note is on a changed line, so this shouldn't arise. Check against real
+  pull requests.
+- Does GitHub take a comment review with line comments and no message?
+  Allowed here; check.
 - Placing threads by content: 40 lines for now. Check against real pull
   requests.
 
@@ -395,3 +464,9 @@ GitHub is a separate decision, not part of this plan yet.
   `github.detect`. One GraphQL call for all of it; threads placed by text
   within 40 lines. Phase 4 still undecided.
 - v8 (2026-12-07): phase 4 deferred; nothing is written to GitHub.
+- v9 (2026-12-07): phase 4 back on, designed: one review per send,
+  placed by change id on the whole diff, posted notes remembered, thread
+  replies and resolving, opt-in viewed files.
+- v10 (2026-12-07): phase 4: Ctrl+S sends notes as one review from a panel
+  that shows what will be posted; replies and resolving from a thread's
+  menu; `github.markViewed`. Not yet tried against real GitHub.

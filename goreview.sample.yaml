@@ -42,6 +42,8 @@ ai:
 github:
   detect: false       # plain goreview looks up the branch's pull request
                       # through gh, for its header, threads and checks
+  markViewed: false   # mark a file viewed on GitHub once every change in it
+                      # is checked, unmark it when one is unchecked
 
 generated: []         # file-name patterns of files a tool makes, marked "gen".
                       # Files are also marked when .gitattributes says

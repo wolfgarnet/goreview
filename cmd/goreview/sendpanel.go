@@ -1,0 +1,244 @@
+package main
+
+import (
+	"fmt"
+	stdimage "image"
+	"strings"
+
+	"github.com/ebitenui/ebitenui/image"
+	"github.com/ebitenui/ebitenui/widget"
+	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2/inpututil"
+	"github.com/hajimehoshi/ebiten/v2/text/v2"
+
+	"github.com/wolfgarnet/goreview/codeview"
+	"github.com/wolfgarnet/goreview/github"
+	"github.com/wolfgarnet/goreview/markdown"
+)
+
+// kinds are what ↑ and ↓ step through in the send panel.
+var kinds = []github.Kind{github.KindComment, github.KindApprove, github.KindRequestChanges}
+
+// sendPanel is the panel under the code that sends the notes as a review.
+// It shows exactly what will be posted before anything is.
+type sendPanel struct {
+	panel *fixedHeight
+	title *widget.Text
+	area  *widget.TextArea
+	input *widget.TextInput
+	open  bool
+	// focusPending focuses the message on the next update.
+	focusPending bool
+
+	kind int
+	plan reviewPlan
+	// head is the commit the plan's lines are on.
+	head string
+}
+
+func (app *app) newSendPanel(face *text.Face) {
+	theme := codeview.DarkTheme
+	scale := app.scale
+	panel := &sendPanel{}
+	app.sender = panel
+
+	panel.title = widget.NewText(
+		widget.TextOpts.Text("", face, theme.Text),
+		widget.TextOpts.Padding(&widget.Insets{Left: int(10 * scale), Top: int(4 * scale), Bottom: int(4 * scale)}),
+	)
+	background := image.NewNineSliceColor(theme.Background)
+	panel.input = widget.NewTextInput(
+		widget.TextInputOpts.Face(face),
+		widget.TextInputOpts.Color(&widget.TextInputColor{
+			Idle: theme.Text, Disabled: theme.Dim, Caret: theme.Text, DisabledCaret: theme.Dim,
+		}),
+		widget.TextInputOpts.Image(&widget.TextInputImage{Idle: background, Disabled: background}),
+		widget.TextInputOpts.Padding(widget.NewInsetsSimple(int(6*scale))),
+		widget.TextInputOpts.Placeholder("Overall message (optional) — ↑ ↓ comment, approve or request changes, Enter sends, Escape closes"),
+		widget.TextInputOpts.SubmitOnEnter(true),
+		widget.TextInputOpts.SubmitHandler(func(args *widget.TextInputChangedEventArgs) {
+			app.sendReview(args.InputText)
+		}),
+	)
+	row := widget.NewContainer(
+		widget.ContainerOpts.Layout(widget.NewGridLayout(
+			widget.GridLayoutOpts.Columns(1),
+			widget.GridLayoutOpts.Stretch([]bool{true}, []bool{true}),
+			widget.GridLayoutOpts.Padding(&widget.Insets{Left: int(8 * scale), Right: int(8 * scale), Bottom: int(4 * scale)}),
+		)),
+	)
+	row.AddChild(panel.input)
+	panel.area = widget.NewTextArea(
+		widget.TextAreaOpts.ContainerOpts(widget.ContainerOpts.WidgetOpts(widget.WidgetOpts.MinSize(0, int(60*scale)))),
+		widget.TextAreaOpts.ScrollContainerImage(&widget.ScrollContainerImage{Idle: background, Disabled: background, Mask: background}),
+		widget.TextAreaOpts.SliderParams(app.sliderParams()),
+		widget.TextAreaOpts.ShowVerticalScrollbar(),
+		widget.TextAreaOpts.VerticalScrollMode(widget.ScrollBeginning),
+		widget.TextAreaOpts.FontFace(face),
+		widget.TextAreaOpts.FontColor(theme.Text),
+		widget.TextAreaOpts.TextPadding(widget.Insets{Left: int(10 * scale), Right: int(10 * scale), Top: int(6 * scale), Bottom: int(6 * scale)}),
+		widget.TextAreaOpts.ProcessBBCode(true),
+	)
+	container := widget.NewContainer(
+		widget.ContainerOpts.BackgroundImage(image.NewNineSliceColor(theme.HeaderBackground)),
+		widget.ContainerOpts.Layout(widget.NewGridLayout(
+			widget.GridLayoutOpts.Columns(1),
+			widget.GridLayoutOpts.Stretch([]bool{true}, []bool{false, true, false}),
+		)),
+	)
+	container.AddChild(panel.title, panel.area, row)
+	panel.panel = newResizable(container, int(280*scale), scale)
+}
+
+// openSend plans the review on the pull request's whole diff and opens the
+// panel on it. Nothing is sent until Enter.
+func (app *app) openSend() {
+	pull := app.pull
+	switch {
+	case pull == nil || pull.opened.Pull.Number == 0:
+		app.view.Notify("Ctrl+S sends a review in goreview pr")
+		return
+	case pull.detected:
+		app.view.Notify(fmt.Sprintf("Open it with goreview pr %d to send a review: this diff is local", pull.opened.Pull.Number))
+		return
+	}
+	panel := app.sender
+	posted, err := github.ReadPosted(pull.folder, pull.opened.Pull.Number)
+	if err != nil {
+		app.view.SetProblem(err.Error())
+		return
+	}
+	whole := *app.loader
+	whole.Arguments, whole.Selected = pull.opened.Arguments(), nil
+	full, _, err := whole.Load(nil)
+	if err != nil {
+		app.view.SetProblem("Planning the review failed: " + err.Error())
+		return
+	}
+	panel.plan = planReview(full, app.view.Review(), posted)
+	panel.head = pull.opened.Head
+	panel.area.SetText(panel.plan.preview())
+	app.showSendTitle()
+	panel.focusPending = true
+	if !panel.open {
+		app.right.AddChild(panel.panel)
+		panel.open = true
+	}
+}
+
+func (app *app) showSendTitle() {
+	panel := app.sender
+	var choices []string
+	for index, kind := range kinds {
+		if index == panel.kind {
+			choices = append(choices, "["+kind.Label()+"]")
+		} else {
+			choices = append(choices, kind.Label())
+		}
+	}
+	panel.title.Label = fmt.Sprintf("Send review to #%d as %s", app.pull.opened.Pull.Number, strings.Join(choices, " · "))
+}
+
+// preview lists what sending posts, and what it leaves.
+func (plan reviewPlan) preview() string {
+	dim := hexColour(codeview.DarkTheme.Dim)
+	note := hexColour(codeview.DarkTheme.Note)
+	var builder strings.Builder
+	switch count := len(plan.comments); count {
+	case 0:
+		builder.WriteString(markdown.Text("No notes to post.", dim) + "\n")
+	case 1:
+		builder.WriteString("1 note becomes a line comment:\n")
+	default:
+		fmt.Fprintf(&builder, "%d notes become line comments:\n", count)
+	}
+	for _, planned := range plan.comments {
+		builder.WriteString("  " + markdown.Text(planned.where, note) + "  " + markdown.Text(firstLine(planned.note), "") + "\n")
+	}
+	if len(plan.unplaced) > 0 {
+		builder.WriteString("\n" + markdown.Text("Not posted — their changes aren't in the pull request's diff:", dim) + "\n")
+		for _, where := range plan.unplaced {
+			builder.WriteString("  " + markdown.Text(where, dim) + "\n")
+		}
+	}
+	if plan.posted > 0 {
+		builder.WriteString("\n" + markdown.Text(fmt.Sprintf("Already posted, unchanged: %d", plan.posted), dim) + "\n")
+	}
+	return builder.String()
+}
+
+// sendReview sends the planned review with the message, blocking the window
+// until it is on GitHub.
+func (app *app) sendReview(message string) {
+	panel, pull := app.sender, app.pull
+	kind := kinds[panel.kind]
+	if refusal := panel.plan.refusal(kind, message); refusal != "" {
+		app.view.Notify(refusal)
+		return
+	}
+	plan, client, opened, folder := panel.plan, pull.client, pull.opened, pull.folder
+	sent := plan.review(panel.head, kind, message)
+	app.runBlocked(fmt.Sprintf("Sending the review to #%d", opened.Pull.Number),
+		func() error { return client.SendReview(opened.Pull, sent) },
+		func(err error) {
+			if err != nil {
+				app.view.SetProblem("Sending failed: " + err.Error())
+				return
+			}
+			if err := github.AddPosted(folder, opened.Pull.Number, plan.sentNotes()); err != nil {
+				app.view.SetProblem("Sent, but not remembered as sent: " + err.Error())
+			}
+			app.closeSend()
+			app.view.Notify(fmt.Sprintf("Review sent to #%d as %s, with %d comments", opened.Pull.Number, kind.Label(), len(sent.Comments)))
+			app.readDiscussion()
+		})
+}
+
+func (app *app) closeSend() {
+	panel := app.sender
+	if panel == nil || !panel.open {
+		return
+	}
+	panel.input.Focus(false)
+	panel.input.SetText("")
+	app.right.RemoveChild(panel.panel)
+	panel.open = false
+}
+
+func (app *app) sendOpen() bool { return app.sender != nil && app.sender.open }
+
+// sendHasKeys reports whether typing goes to the message.
+func (app *app) sendHasKeys() bool {
+	return app.sendOpen() && (app.sender.focusPending || app.sender.input.IsFocused())
+}
+
+// updateSend runs before the UI each tick: it focuses the message, steps
+// the kind on ↑ and ↓, and gives the keys back on a click outside.
+func (app *app) updateSend() {
+	if !app.sendOpen() {
+		return
+	}
+	panel := app.sender
+	if panel.focusPending {
+		panel.input.Focus(true)
+		panel.focusPending = false
+	}
+	if app.sendHasKeys() {
+		switch {
+		case inpututil.IsKeyJustPressed(ebiten.KeyArrowDown):
+			panel.kind = (panel.kind + 1) % len(kinds)
+			app.showSendTitle()
+		case inpututil.IsKeyJustPressed(ebiten.KeyArrowUp):
+			panel.kind = (panel.kind + len(kinds) - 1) % len(kinds)
+			app.showSendTitle()
+		}
+	}
+	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
+		cursor := stdimage.Pt(ebiten.CursorPosition())
+		if !cursor.In(panel.panel.GetWidget().Rect) {
+			panel.input.Focus(false)
+		} else if !panel.input.IsFocused() {
+			panel.focusPending = true
+		}
+	}
+}

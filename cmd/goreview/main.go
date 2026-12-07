@@ -161,6 +161,7 @@ func main() {
 	}
 	app.view.OnPullList = app.openPullList
 	app.quick, app.explain = settings.AI.Quick, settings.AI.Explain
+	app.markViewed = settings.GitHub.MarkViewed
 	app.view.OnContextMenu = app.contextMenu
 	// After usePull, so a pull request's picker offers since last review.
 	commitRange, err := session.Commits(*directory, loader.Arguments)
@@ -202,11 +203,22 @@ type app struct {
 	// blockedAt; "" when it takes input. face draws it.
 	blocked   string
 	blockedAt time.Time
-	face      *text.Face
+	// blockedFixed says Escape can't cancel it; working is the work it
+	// waits for, when it isn't a fetch.
+	blockedFixed bool
+	working      *work
+	face         *text.Face
 	// listCharacter is the width of a character in the lists' font.
 	listCharacter float64
 	// pull is the pull request under review, or nil.
 	pull *pullRequest
+	// sender is the panel that sends notes as a review, once a pull
+	// request is in use.
+	sender *sendPanel
+	// markViewed marks files viewed on GitHub as they are checked.
+	markViewed bool
+	// replier is the row where a reply to a thread is written.
+	replier *replyEditor
 	// detecting is the branch's pull request being looked up, for
 	// github.detect.
 	detecting *detecting
@@ -254,6 +266,7 @@ func newApp(reviewed *review.Review, codeFace *text.GoTextFace, listFace *text.F
 	result.view.OnProgress = func(file *review.File) {
 		result.list.UpdateEntry(file)
 		result.markSeen()
+		result.syncViewed(file)
 	}
 
 	result.right = widget.NewContainer(
@@ -268,7 +281,7 @@ func newApp(reviewed *review.Review, codeFace *text.GoTextFace, listFace *text.F
 		widget.GridLayoutOpts.Stretch([]bool{true}, []bool{true}),
 	)))
 	result.right.AddChild(result.banner, result.view)
-	result.editor = newNoteEditor(listFace, scale, func(note string) { result.finishNote(note, true) })
+	result.editor = newNoteEditor(listFace, scale, notePlaceholder, func(note string) { result.finishNote(note, true) })
 	result.view.OnEditNote = result.editNote
 	result.search = newSearchBar(listFace, scale, result.view.SetSearch, result.view.StepMatch)
 	result.view.OnFind = result.find
@@ -309,6 +322,8 @@ func (app *app) handleEscape() bool {
 		app.view.CloseMenu()
 	case app.editor.isOpen():
 		app.finishNote("", false)
+	case app.replyOpen():
+		app.finishReply("", false)
 	case app.search.open:
 		app.closeSearch()
 	case app.asker.running:
@@ -317,6 +332,8 @@ func (app *app) handleEscape() bool {
 		app.closeAsk()
 	case app.pullListOpen():
 		app.closePullList()
+	case app.sendOpen():
+		app.closeSend()
 	case app.descriptionOpen():
 		app.closeDescription()
 	case app.navigator.panelOpen:
@@ -556,12 +573,13 @@ func (app *app) Update() error {
 	if app.blocked != "" {
 		// Loading: the window takes no input, so nothing the reviewer does
 		// meanwhile lands when it is done. Escape cancels.
-		if inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
+		if !app.blockedFixed && inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
 			app.cancelFetch()
 			app.unblock()
 			app.view.Notify("Cancelled")
 		}
 		app.pollPull()
+		app.pollWork()
 		return nil
 	}
 	if app.handleEscape() {
@@ -571,13 +589,16 @@ func (app *app) Update() error {
 	app.pollPull()
 	app.pollDiscussion()
 	app.pollDetect()
+	app.pollViewed()
 	app.updatePullList()
+	app.updateSend()
+	app.updateReply()
 	app.updateEditor()
 	app.updateSearch()
 	app.updateAsk()
 	// The view's keys pause while typing goes to the note editor, the search
 	// or the question.
-	app.view.Suspended = app.editor.isOpen() || app.searchHasKeys() || app.askHasKeys() || app.pullListHasKeys()
+	app.view.Suspended = app.editor.isOpen() || app.searchHasKeys() || app.askHasKeys() || app.pullListHasKeys() || app.sendHasKeys() || app.replyHasKeys()
 	app.ui.Update()
 	return nil
 }

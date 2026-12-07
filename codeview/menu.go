@@ -38,6 +38,8 @@ type Target struct {
 	// when HasIdentifier: the app finds out whether an identifier is there.
 	Identifier    Request
 	HasIdentifier bool
+	// Annotation is the key of the annotation right-clicked, or "".
+	Annotation string
 }
 
 // menu is the open context menu, drawn over the code.
@@ -116,6 +118,9 @@ func (view *CodeView) targetAt(point image.Point) (Target, bool) {
 		target.Selection = view.SelectedText()
 	}
 	target.Identifier, target.HasIdentifier = view.quietRequestAt(row, target.Column, right, false)
+	if view.rows[row].Kind == RowAnnotation {
+		target.Annotation = view.annotations[view.file][view.rows[row].Annotation].Key
+	}
 	return target, true
 }
 

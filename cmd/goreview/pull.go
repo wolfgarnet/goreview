@@ -48,6 +48,12 @@ type pullRequest struct {
 	hasDiscussion bool
 	reading       chan discussionResult
 	placed        map[*review.File][]placedThread
+	// threads are the threads on show, by their annotation's key.
+	threads map[string]github.Thread
+	// viewed holds the files goreview marked viewed on GitHub; viewing
+	// delivers the marks' errors.
+	viewed  map[string]bool
+	viewing chan error
 
 	banner      *widget.Text
 	description *fixedHeight
@@ -165,8 +171,11 @@ func (app *app) usePull(directory string, folder string, opened github.Opened, d
 	pull.description = newResizable(container, int(320*scale), scale)
 
 	app.newPullList(face)
+	app.newSendPanel(face)
+	app.newReplyEditor(face)
+	app.view.OnSendReview = app.openSend
 	app.view.OnDescription = app.toggleDescription
-	app.view.ExtraHelp = []codeview.HelpKey{{Key: "p", Label: "pull requests"}, {Key: "i", Label: "description"}, {Key: "t", Label: "threads"}}
+	app.view.ExtraHelp = []codeview.HelpKey{{Key: "p", Label: "pull requests"}, {Key: "i", Label: "description"}, {Key: "t", Label: "threads"}, {Key: "ctrl+s", Label: "send review"}}
 	app.showPull()
 	if opened.Pull.Number == 0 {
 		app.openPullList()
