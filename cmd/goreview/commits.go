@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/ebitenui/ebitenui/widget"
 	"github.com/hajimehoshi/ebiten/v2"
@@ -86,13 +87,18 @@ func (app *app) setRange(commitRange session.Range) bool {
 			all = fmt.Sprintf("All commits (%d) and uncommitted", len(commitRange.Commits))
 		}
 		picker.entries = append(picker.entries, &pickerEntry{label: all, title: app.rangeTitle})
+		now := time.Now()
 		for _, commit := range commitRange.Commits {
 			subject := commit.Subject
-			if len(subject) > 44 {
-				subject = subject[:43] + "…"
+			if runes := []rune(subject); len(runes) > 36 {
+				subject = string(runes[:35]) + "…"
+			}
+			label := commit.Short + " " + subject
+			if !commit.Time.IsZero() {
+				label += " · " + when(commit.Time, now)
 			}
 			picker.entries = append(picker.entries, &pickerEntry{
-				label: commit.Short + " " + subject,
+				label: label,
 				short: commit.Short,
 				title: commit.Short + " " + commit.Subject,
 			})
@@ -219,4 +225,25 @@ func (app *app) applyChoice() {
 	}
 	app.view.SetScope(short)
 	ebiten.SetWindowTitle("goreview " + strings.TrimSpace(app.title))
+}
+
+// when says how long ago a commit was written, the way a person would: by
+// minutes and hours today, by days this week, then by date.
+func when(then time.Time, now time.Time) string {
+	age := now.Sub(then)
+	switch {
+	case age < time.Minute:
+		return "just now"
+	case age < time.Hour:
+		return fmt.Sprintf("%d min ago", int(age/time.Minute))
+	case age < 24*time.Hour:
+		return fmt.Sprintf("%d h ago", int(age/time.Hour))
+	case age < 48*time.Hour:
+		return "yesterday"
+	case age < 7*24*time.Hour:
+		return fmt.Sprintf("%d days ago", int(age/(24*time.Hour)))
+	case then.Year() == now.Year():
+		return then.Format("2 Jan")
+	}
+	return then.Format("2 Jan 2006")
 }

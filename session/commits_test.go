@@ -4,6 +4,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -69,6 +70,16 @@ func TestCommits(t *testing.T) {
 			assert.Equal(t, testCase.want, subjects(commitRange))
 			assert.Equal(t, testCase.wantUncommitted, commitRange.Uncommitted)
 		})
+	}
+}
+
+func TestCommitsHaveTimes(t *testing.T) {
+	repository := branchRepository(t)
+	commitRange, err := Commits(repository, []string{"master...feature"})
+	require.NoError(t, err)
+	require.Len(t, commitRange.Commits, 2)
+	for _, commit := range commitRange.Commits {
+		assert.WithinDuration(t, time.Now(), commit.Time, time.Minute)
 	}
 }
 

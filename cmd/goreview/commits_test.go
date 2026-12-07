@@ -2,6 +2,7 @@ package main
 
 import (
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 
@@ -33,4 +34,26 @@ func TestKeepChoice(t *testing.T) {
 	assert.Equal(t, 3, keepChoice(keys, uncommittedKey))
 	assert.Equal(t, 0, keepChoice(keys, "gone"), "a commit no longer in the range falls back to all")
 	assert.Equal(t, 0, keepChoice(nil, "a"), "no picker: all")
+}
+
+func TestWhen(t *testing.T) {
+	now := time.Date(2026, 12, 7, 12, 0, 0, 0, time.Local)
+	tests := []struct {
+		age  time.Duration
+		want string
+	}{
+		{10 * time.Second, "just now"},
+		{5 * time.Minute, "5 min ago"},
+		{3*time.Hour + 20*time.Minute, "3 h ago"},
+		{30 * time.Hour, "yesterday"},
+		{4 * 24 * time.Hour, "4 days ago"},
+		{30 * 24 * time.Hour, "7 Nov"},
+		{400 * 24 * time.Hour, "2 Nov 2025"},
+		{-time.Hour, "just now"}, // a clock ahead of this one
+	}
+	for _, test := range tests {
+		t.Run(test.want, func(t *testing.T) {
+			assert.Equal(t, test.want, when(now.Add(-test.age), now))
+		})
+	}
 }

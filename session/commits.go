@@ -3,7 +3,9 @@ package session
 import (
 	"bytes"
 	"os/exec"
+	"strconv"
 	"strings"
+	"time"
 )
 
 // Commit is one commit of the reviewed range.
@@ -11,6 +13,8 @@ type Commit struct {
 	Hash    string
 	Short   string
 	Subject string
+	// Time is when the commit was written: its author date.
+	Time time.Time
 }
 
 // Range is what the review's arguments cover, commit by commit: the commits
@@ -60,17 +64,21 @@ func Commits(directory string, arguments []string) (Range, error) {
 	if !isCommit(directory, from) || !isCommit(directory, to) {
 		return Range{}, nil // a path, or something git diff reads its own way
 	}
-	output, ok := gitOutput(directory, "log", "--reverse", "--format=%H%x1f%h%x1f%s", from+".."+to)
+	output, ok := gitOutput(directory, "log", "--reverse", "--format=%H%x1f%h%x1f%at%x1f%s", from+".."+to)
 	if !ok {
 		return Range{}, nil
 	}
 	var commitRange Range
 	for _, line := range strings.Split(output, "\n") {
-		fields := strings.Split(line, "\x1f")
-		if len(fields) != 3 {
+		fields := strings.SplitN(line, "\x1f", 4)
+		if len(fields) != 4 {
 			continue
 		}
-		commitRange.Commits = append(commitRange.Commits, Commit{Hash: fields[0], Short: fields[1], Subject: fields[2]})
+		commit := Commit{Hash: fields[0], Short: fields[1], Subject: fields[3]}
+		if seconds, err := strconv.ParseInt(fields[2], 10, 64); err == nil {
+			commit.Time = time.Unix(seconds, 0)
+		}
+		commitRange.Commits = append(commitRange.Commits, commit)
 	}
 	commitRange.Uncommitted = uncommitted && hasUncommitted(directory)
 	return commitRange, nil

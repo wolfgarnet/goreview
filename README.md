@@ -138,7 +138,8 @@ If the clipboard cannot be reached, copying says so in the footer.
 When the range spans several commits — `HEAD~3`, `master..feature`,
 `master...HEAD` — a list above the files picks what to review: all of it,
 one commit (against its parent), or the uncommitted changes when the range
-reaches the working tree. `<` and `>` step through it. Other arguments
+reaches the working tree. Each commit shows when it was written ("3 h ago",
+"yesterday", then the date). `<` and `>` step through it. Other arguments
 (paths, flags, two revisions) review the diff as given, with no list.
 
 Checks and notes are kept by content, so a change that is the same in one
