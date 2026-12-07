@@ -83,6 +83,8 @@ type Config struct {
 type Explain struct {
 	// Change is asked by Explain this change.
 	Change string `yaml:"change"`
+	// Unit is asked by Explain on a function, type or block.
+	Unit string `yaml:"unit"`
 }
 
 // Quick is a question asked from the context menu: Label is the entry,
@@ -105,6 +107,7 @@ func Default() Config {
 	config.Display.FontSize = 14
 	config.Display.Layout = "unified"
 	config.AI.Explain.Change = "Explain what this change does and why it might have been made. Point out anything that looks wrong."
+	config.AI.Explain.Unit = "Explain what this code does: its purpose, how it works, and what uses it. Point out anything surprising."
 	config.FileTypes = map[string]string{}
 	return config
 }
@@ -235,8 +238,10 @@ func (config Config) validate() error {
 	if len(config.AI.Command) > 0 && config.AI.Command[0] == "" {
 		return errors.New("ai.command starts with an empty program name")
 	}
-	if strings.TrimSpace(config.AI.Explain.Change) == "" {
-		return errors.New("ai.explain.change is empty; leave it out for the built-in question")
+	for key, question := range map[string]string{"change": config.AI.Explain.Change, "unit": config.AI.Explain.Unit} {
+		if strings.TrimSpace(question) == "" {
+			return fmt.Errorf("ai.explain.%s is empty; leave it out for the built-in question", key)
+		}
 	}
 	for index, quick := range config.AI.Quick {
 		if strings.TrimSpace(quick.Label) == "" || strings.TrimSpace(quick.Question) == "" {

@@ -22,7 +22,7 @@ import (
 	"github.com/wolfgarnet/goreview/review"
 )
 
-// askPanel is the AI conversation about one change: a panel under the code
+// askPanel is the AI conversation about one target: a panel under the code
 // showing the questions and streamed answers, and a question row below it.
 type askPanel struct {
 	agent    ask.Agent
@@ -37,11 +37,9 @@ type askPanel struct {
 	// focusPending focuses the question input on the next update.
 	focusPending bool
 
-	// The conversation: the change it is about and what was sent with the
-	// first question, the agent's session for following up, and the turns.
-	file    *review.File
-	change  int
-	context ask.Context
+	// The conversation: what it is about, with what goes with the first
+	// question, the agent's session for following up, and the turns.
+	target  askTarget
 	session string
 	turns   []ask.Turn
 
@@ -189,19 +187,47 @@ func (app *app) newAskPanel(face *text.Face, agent ask.Agent, agentErr error) {
 	panel.row.AddChild(label, panel.input)
 }
 
-// startAsk opens the conversation about a change: the same one again when it
-// is already about that change, so a follow-up continues it; else a fresh
-// one, stopping any answer under way.
+// askTarget is what a conversation is about: a change, or a unit of code.
+type askTarget struct {
+	// key tells targets apart: the same key continues a conversation.
+	key string
+	// about names the target in the panel's title.
+	about   string
+	context ask.Context
+	// file and change are where Save answer as note saves; change is -1
+	// for a target that is not a change.
+	file   *review.File
+	change int
+}
+
+// changeTarget is a change as a target.
+func (app *app) changeTarget(file *review.File, change int, selection string) askTarget {
+	return askTarget{
+		key:     "change:" + file.Diff.Path() + ":" + file.Changes[change].ID,
+		about:   export.Location(file.Diff, file.Changes[change]),
+		context: ask.ChangeContext(file, change, app.title, selection),
+		file:    file,
+		change:  change,
+	}
+}
+
+// startAsk opens the conversation about a change.
 func (app *app) startAsk(file *review.File, change int, selection string) {
+	app.startAskAbout(app.changeTarget(file, change, selection))
+}
+
+// startAskAbout opens the conversation about a target: the same one again
+// when it is already about it, so a follow-up continues it; else a fresh
+// one, stopping any answer under way.
+func (app *app) startAskAbout(target askTarget) {
 	panel := app.asker
 	if panel.agentErr != nil {
 		app.view.Notify(panel.agentErr.Error())
 		return
 	}
-	if panel.file != file || panel.change != change || len(panel.turns) == 0 && !panel.running {
+	if panel.target.key != target.key || len(panel.turns) == 0 && !panel.running {
 		app.resetAsk()
-		panel.file, panel.change = file, change
-		panel.context = ask.ChangeContext(file, change, app.title, selection)
+		panel.target = target
 		app.clearAsk()
 	}
 	if !panel.open {
@@ -218,7 +244,7 @@ func (app *app) startAsk(file *review.File, change int, selection string) {
 func (app *app) submitQuestion(question string) {
 	panel := app.asker
 	question = strings.TrimSpace(question)
-	if question == "" || panel.file == nil {
+	if question == "" || panel.target.key == "" {
 		return
 	}
 	if panel.running {
@@ -228,11 +254,11 @@ func (app *app) submitQuestion(question string) {
 	var prompt string
 	switch {
 	case len(panel.turns) == 0:
-		prompt = ask.FirstPrompt(panel.context, question)
+		prompt = ask.FirstPrompt(panel.target.context, question)
 	case panel.session != "":
 		prompt = ask.FollowUpPrompt(question)
 	default:
-		prompt = ask.TranscriptPrompt(panel.context, panel.turns, question)
+		prompt = ask.TranscriptPrompt(panel.target.context, panel.turns, question)
 	}
 	panel.input.SetText("")
 	app.askWrite(questionPart, question)
@@ -347,17 +373,16 @@ func (app *app) resetAsk() {
 		return
 	}
 	app.stopAsk()
-	panel.file, panel.change, panel.session, panel.turns = nil, 0, "", nil
-	panel.context = ask.Context{}
+	panel.target, panel.session, panel.turns = askTarget{}, "", nil
 	app.clearAsk()
 }
 
 func (app *app) refreshAskTitle() {
 	panel := app.asker
-	if panel.file == nil {
+	if panel.target.key == "" {
 		return
 	}
-	about := export.Location(panel.file.Diff, panel.file.Changes[panel.change])
+	about := panel.target.about
 	status := fmt.Sprintf("%d %s", len(panel.turns), map[bool]string{true: "answer", false: "answers"}[len(panel.turns) == 1])
 	if panel.running {
 		status = fmt.Sprintf("%s… %ds", panel.activity, int(time.Since(panel.started).Seconds()))
@@ -382,15 +407,20 @@ func (app *app) lastAnswer() string {
 func (app *app) saveAnswerAsNote() {
 	panel := app.asker
 	answer := app.lastAnswer()
-	if answer == "" || panel.file == nil {
+	if answer == "" || panel.target.key == "" {
 		app.view.Notify("No answer to save yet")
 		return
 	}
+	file, change := panel.target.file, panel.target.change
+	if change < 0 {
+		app.view.Notify("Notes belong to changes; this answer is about " + panel.target.about + ". Copy answer copies it")
+		return
+	}
 	note := answer
-	if existing := panel.file.Notes[panel.change]; existing != "" {
+	if existing := file.Notes[change]; existing != "" {
 		note = existing + "\n\n" + answer
 	}
-	if err := app.view.Review().SetNote(panel.file, panel.change, note); err != nil {
+	if err := app.view.Review().SetNote(file, change, note); err != nil {
 		app.view.SetProblem("Not saved: " + err.Error())
 		return
 	}

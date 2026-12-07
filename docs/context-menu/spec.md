@@ -47,7 +47,7 @@ definition, references), so they can be found without knowing the key.
   Mark reviewed / unreviewed, Note, and Copy as Markdown. Shift+F10 and the
   menu key open it for the change in focus. `ai.quick` in the configuration
   adds questions.
-- [ ] **Phase 2 — Code units**: right-click any line, in the diff or in a
+- [x] **Phase 2 — Code units**: right-click any line, in the diff or in a
   file opened by navigation, for Explain `func fetch` and Ask about `func
   fetch`…, about the unit the line is in: a Go declaration, a JSON object,
   an indented block. Ask AI works on any target, not only changes.
@@ -180,6 +180,32 @@ definition, references), so they can be found without knowing the key.
 - **Open questions closed as proposed**: Explain sends the unit the view
   keeps, and there is no direct key beyond the menu key and Shift+F10.
 
+### Built (phase 2)
+- `scope.Enclosing(source, kind, line, tabWidth)`: Go by `go/parser` (doc
+  comments included, partial files still parse), JSON by a bracket scan
+  that tracks keys and indices, indentation by the existing finder, uncapped.
+  `ask.UnitContext` builds the prompt context: the unit's code from the
+  clicked line's side, numbered, cut to 400 lines around that line, and up
+  to 5 changes under review that touch it.
+- **Names**: `func fetch`, `method (*Worktree) Prepare`, `method (List[T])
+  Len`, `type Pull`, `var fields`, `const (…)` for a group. A type in a
+  group is its own unit. JSON's top level is `the top-level object`.
+- **Order of the menu** (differs from the plan): all AI entries first, the
+  change's then the unit's, then the quick questions, then the change's
+  actions. The plan grouped by target. Keeping the two Explains together
+  puts both common questions at the top.
+- **Quick questions appear once** (differs from the plan, which had them in
+  every AI group): about the change on a change, else about the unit. Two
+  copies of each would double the menu.
+- **`ai.explain.unit`** words Explain on a unit, as `change` does for
+  changes.
+- **The Ask panel is keyed by target** (`change:<path>:<id>`,
+  `unit:<path>:<line>:<name>`), not by file and change. Save answer as note
+  on a unit says notes belong to changes and points to Copy answer.
+- **The prompt for a unit** says what it is about, gives its code ("as it is
+  now", or "as it was before the changes" from a removed line), then the
+  changes in it. A change's prompt is unchanged.
+
 ## Open questions
 - None open for phase 2 yet.
 
@@ -190,3 +216,6 @@ definition, references), so they can be found without knowing the key.
   press-drag-release picks. Open questions closed as proposed.
 - v3 (2026-12-07): `ai.explain.change` rewords Explain; AI answers render
   as Markdown.
+- v4 (2026-12-07): phase 2: code units in Go, JSON and indented files;
+  the Ask panel on any target; `ai.explain.unit`. AI entries grouped at the
+  top; quick questions once, about the most specific target.

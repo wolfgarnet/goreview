@@ -52,6 +52,8 @@ func askApp(t *testing.T, agent ask.Agent) *app {
 	result.right = widget.NewContainer()
 	result.loader = &session.Loader{Directory: t.TempDir()}
 	result.newAskPanel(&face, agent, nil)
+	result.editor = newNoteEditor(&face, 1, func(string) {})
+	result.search = newSearchBar(&face, 1, func(string) {}, func(int) {})
 	return result
 }
 
@@ -59,6 +61,17 @@ func askApp(t *testing.T, agent ask.Agent) *app {
 func answer(t *testing.T, application *app, question string) {
 	t.Helper()
 	application.submitQuestion(question)
+	deadline := time.Now().Add(10 * time.Second)
+	for application.asker.running {
+		require.True(t, time.Now().Before(deadline), "the agent did not finish")
+		application.pollAsk()
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+// waitForAnswer waits for an answer under way to finish.
+func waitForAnswer(t *testing.T, application *app) {
+	t.Helper()
 	deadline := time.Now().Add(10 * time.Second)
 	for application.asker.running {
 		require.True(t, time.Now().Before(deadline), "the agent did not finish")

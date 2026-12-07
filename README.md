@@ -91,7 +91,7 @@ pull requests that are no longer open. A revision named `pr` is reached with
 | `c` | write or edit the note on the change (Enter or a click elsewhere saves, Escape cancels, empty removes) |
 | `m` | export every note as Markdown: copied, and written to `.git/goreview/notes.md` |
 | `a` | ask an AI agent about the change in focus (see below) |
-| right-click, `Shift+F10` | the menu for a change: explain it, ask, mark, note, copy |
+| right-click, `Shift+F10` | the menu: explain or ask about the change, or the function or block around the line; mark, note, copy |
 | `i` | show or hide the pull request's description |
 | `p` | list open pull requests and open one (in `goreview pr`) |
 | `<` / `>` | review the previous / next commit of the range (see below) |
@@ -175,11 +175,17 @@ Escape stops an answer under way, and closes the panel when none is.
 
 Right-click a change for a menu: **Explain this change** asks at once, **Ask
 about this change…** opens the question box, and below them are mark
-reviewed, note and copy. Shift+F10 or the menu key opens it for the change
-in focus. Questions you ask often go in the configuration, each becoming an
+reviewed, note and copy. Right-click any line, changed or not, also in a file
+opened by Go to definition, to explain or ask about what it is in: **Explain
+func fetch**, **Explain type Pull**, a JSON object by its key (**Explain
+scripts.test**), or an indented block by its first line. The question goes
+with that unit's code and the changes under review in it. Shift+F10 or the
+menu key opens the menu for the change in focus. Questions you ask often go in the configuration, each becoming an
 entry in the menu. The label is what the menu shows; the question can be as
-long as you like, over several lines with `|`. `ai.explain.change` rewords
-what **Explain this change** asks, its label staying the same:
+long as you like, over several lines with `|`. Quick questions ask about the
+change when you right-click one, else about the unit. `ai.explain.change`
+and `ai.explain.unit` reword what the two Explain entries ask, their labels
+staying the same:
 
 ```yaml
 ai:
@@ -187,6 +193,7 @@ ai:
     change: |
       Explain what this change does and why it might have been made.
       Name the tests that cover it, and point out anything that looks wrong.
+    unit: Explain what this code does, for someone new to the repository.
   quick:
     - label: What could break?
       question: What could this change break elsewhere in the repository?
@@ -281,6 +288,7 @@ ai:
   quick: []           # questions for the right-click menu: {label, question}
   explain:
     change: "Explain what this change does and why it might have been made. Point out anything that looks wrong."
+    unit: "Explain what this code does: its purpose, how it works, and what uses it. Point out anything surprising."
 fileTypes:            # override how units are found: go, json, indentation, lines
   "*.data": json      # a pattern without a slash matches the file name,
   "vendor/*": lines   # with a slash the path from the repository root

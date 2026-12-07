@@ -247,3 +247,44 @@ func TestFollowUpPrompts(t *testing.T) {
 	assert.Contains(t, transcript, "Question: Why?\nAnswer: Because.")
 	assert.True(t, strings.HasSuffix(transcript, "New question:\nAnd then?\n"))
 }
+
+func TestUnitContext(t *testing.T) {
+	file := changedFile()
+
+	context := UnitContext(file, 5, 14, 12, "func sample", "HEAD~1", "")
+	assert.Equal(t, "func sample in a.go, lines 6–14", context.Subject)
+	assert.False(t, context.Old)
+	lines := strings.Split(strings.TrimSuffix(context.Code, "\n"), "\n")
+	assert.Len(t, lines, 9, "the new side, the removed line left out")
+	assert.Contains(t, context.Code, "   10  new line")
+	assert.Contains(t, context.Change, "-old line\n+new line\n", "the change in it goes along")
+
+	prompt := FirstPrompt(context, "What does it do?")
+	for _, part := range []string{"The question is about func sample in a.go, lines 6–14.", "Its code, as it is now", "The changes under review in it:", "Question:\nWhat does it do?"} {
+		assert.Contains(t, prompt, part)
+	}
+	assert.NotContains(t, prompt, "The change:\n")
+
+	old := UnitContext(file, 5, 14, 9, "func sample", "", "")
+	assert.True(t, old.Old, "asked from a removed line: the old side")
+	assert.Contains(t, old.Code, "   10  old line")
+	assert.NotContains(t, old.Code, "new line")
+	assert.Contains(t, FirstPrompt(old, "?"), "as it was before the changes under review")
+
+	outside := UnitContext(file, 18, 19, 18, "func other", "", "")
+	assert.Empty(t, outside.Change, "no changes in it")
+	assert.NotContains(t, FirstPrompt(outside, "?"), "changes under review in it")
+}
+
+func TestUnitContextIsCapped(t *testing.T) {
+	file := &diff.File{NewPath: "big.go", OldPath: "big.go"}
+	for number := 1; number <= 1000; number++ {
+		file.Lines = append(file.Lines, diff.Line{Kind: diff.Context, Old: number, New: number, Text: "x"})
+	}
+	reviewed := review.New([]*diff.File{file}).Files[0]
+	context := UnitContext(reviewed, 0, 999, 700, "func big", "", "")
+	lines := strings.Split(strings.TrimSuffix(context.Code, "\n"), "\n")
+	assert.Len(t, lines, maxUnitLines)
+	assert.Equal(t, "  501  x", lines[0], "centred on the line asked about")
+	assert.Contains(t, context.Subject, "lines 501–900 (cut to the lines around the one asked about)")
+}

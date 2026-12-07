@@ -13,15 +13,28 @@ import (
 // agent can read the rest of the file itself.
 const maxCodeLines = 200
 
+// maxUnitLines caps a unit of code asked about; it is the subject, so more
+// of it is sent than of the code around a change.
+const maxUnitLines = 400
+
+// maxUnitChanges caps the changes under review sent with a unit.
+const maxUnitChanges = 5
+
 // Context is what a question is asked about.
 type Context struct {
 	// Reviewing names what is under review: a range or a commit.
 	Reviewing string
+	// Subject names what is asked about when it is not a change: "func
+	// fetch in github/fetch.go, lines 10–40".
+	Subject string
 	// Change is the change with its location, its diff and its note, as
-	// the notes export writes it.
+	// the notes export writes it; for a subject, the changes in it.
 	Change string
-	// Code is the code unit around the change, as it is now, numbered.
+	// Code is the code unit around the change, as it is now, numbered; for
+	// a subject, its code.
 	Code string
+	// Old says Code is from before the changes: a unit on removed lines.
+	Old bool
 	// Selection is the text the reviewer selected, if any.
 	Selection string
 }
@@ -80,6 +93,65 @@ func unitCode(file *review.File, change review.Change) string {
 	return builder.String()
 }
 
+// UnitContext gathers the context of a unit of code, diff lines first to
+// last: its code, numbered, from the side line is on, and the changes under
+// review in it.
+func UnitContext(file *review.File, first int, last int, line int, name string, reviewing string, selection string) Context {
+	old := file.Diff.Lines[line].Kind == diff.Removed
+	var lines []diff.Line
+	clicked := 0
+	for index := first; index <= last; index++ {
+		candidate := file.Diff.Lines[index]
+		if old && candidate.Kind == diff.Added || !old && candidate.Kind == diff.Removed {
+			continue
+		}
+		if index <= line {
+			clicked = len(lines)
+		}
+		lines = append(lines, candidate)
+	}
+	cut := ""
+	if len(lines) > maxUnitLines {
+		start := max(0, min(clicked-maxUnitLines/2, len(lines)-maxUnitLines))
+		lines = lines[start : start+maxUnitLines]
+		cut = " (cut to the lines around the one asked about)"
+	}
+	number := func(line diff.Line) int {
+		if old {
+			return line.Old
+		}
+		return line.New
+	}
+	var code strings.Builder
+	for _, unitLine := range lines {
+		fmt.Fprintf(&code, "%5d  %s\n", number(unitLine), unitLine.Text)
+	}
+
+	var changes []string
+	for index, change := range file.Changes {
+		if change.Last < first || change.First > last {
+			continue
+		}
+		if len(changes) == maxUnitChanges {
+			changes = append(changes, "(and more)\n")
+			break
+		}
+		changes = append(changes, export.Change(file, index))
+	}
+	firstNumber, lastNumber := 0, 0
+	if len(lines) > 0 {
+		firstNumber, lastNumber = number(lines[0]), number(lines[len(lines)-1])
+	}
+	return Context{
+		Reviewing: reviewing,
+		Subject:   fmt.Sprintf("%s in %s, lines %d–%d%s", name, file.Diff.Path(), firstNumber, lastNumber, cut),
+		Change:    strings.Join(changes, "\n"),
+		Code:      code.String(),
+		Old:       old,
+		Selection: selection,
+	}
+}
+
 // FirstPrompt is the prompt for the first question about a change.
 func FirstPrompt(context Context, question string) string {
 	var builder strings.Builder
@@ -111,9 +183,21 @@ func writeContext(builder *strings.Builder, context Context) {
 	if context.Reviewing != "" {
 		fmt.Fprintf(builder, "\nUnder review: %s\n", context.Reviewing)
 	}
-	fmt.Fprintf(builder, "\nThe change:\n%s", context.Change)
-	if context.Code != "" {
-		fmt.Fprintf(builder, "\nThe code around it, as it is now (line numbers on the left):\n%s", context.Code)
+	if context.Subject == "" {
+		fmt.Fprintf(builder, "\nThe change:\n%s", context.Change)
+		if context.Code != "" {
+			fmt.Fprintf(builder, "\nThe code around it, as it is now (line numbers on the left):\n%s", context.Code)
+		}
+	} else {
+		fmt.Fprintf(builder, "\nThe question is about %s.\n", context.Subject)
+		when := "as it is now"
+		if context.Old {
+			when = "as it was before the changes under review"
+		}
+		fmt.Fprintf(builder, "\nIts code, %s (line numbers on the left):\n%s", when, context.Code)
+		if context.Change != "" {
+			fmt.Fprintf(builder, "\nThe changes under review in it:\n%s", context.Change)
+		}
 	}
 	if context.Selection != "" {
 		fmt.Fprintf(builder, "\nThe reviewer selected this text:\n%s\n", context.Selection)

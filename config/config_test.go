@@ -165,6 +165,7 @@ func TestLoadQuickQuestions(t *testing.T) {
 
 func TestLoadExplain(t *testing.T) {
 	assert.Contains(t, Default().AI.Explain.Change, "Explain what this change does", "built in")
+	assert.Contains(t, Default().AI.Explain.Unit, "Explain what this code does")
 
 	directory := write(t, map[string]string{
 		"repo.yaml": "ai:\n  explain:\n    change: |\n      Explain this change for a newcomer.\n      Mention the tests that cover it.\n",
@@ -172,4 +173,5 @@ func TestLoadExplain(t *testing.T) {
 	config, _, err := Load([]string{filepath.Join(directory, "repo")})
 	require.NoError(t, err)
 	assert.Equal(t, "Explain this change for a newcomer.\nMention the tests that cover it.\n", config.AI.Explain.Change, "several lines with |")
+	assert.Equal(t, Default().AI.Explain.Unit, config.AI.Explain.Unit, "a key left out keeps its default")
 }
