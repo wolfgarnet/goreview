@@ -26,6 +26,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"flag"
 	"fmt"
 	"image/color"
@@ -98,10 +99,12 @@ func main() {
 		title = strings.Join(flag.Args(), " ")
 	}
 	folder := filepath.Dir(checksPath)
+	// pull is the pull request to review in goreview pr: zero, with the
+	// list open, when the branch has none.
 	var pull *github.Opened
 	if flag.NArg() > 0 && flag.Arg(0) == "pr" && !afterTerminator() {
 		opened, pruned, err := openPull(*directory, folder, flag.Args()[1:])
-		if err != nil {
+		if err != nil && !(errors.Is(err, github.ErrNoPull) && !*exportOnly) {
 			failPull(*directory, err)
 		}
 		if pruned {
@@ -111,8 +114,10 @@ func main() {
 		loader.Arguments = opened.Arguments()
 		title = opened.Pull.Name()
 	}
-	reviewed, _, err := loader.Load(nil)
-	if err != nil {
+	var reviewed *review.Review
+	if pull != nil && pull.Pull.Number == 0 {
+		reviewed = review.New(nil)
+	} else if reviewed, _, err = loader.Load(nil); err != nil {
 		log.Fatal(err)
 	}
 	if *exportOnly {
@@ -139,11 +144,6 @@ func main() {
 	app.exportPath = filepath.Join(folder, "notes.md")
 	app.view.OnReload = app.reload
 	app.newCommitPicker(&listFace)
-	commitRange, err := session.Commits(*directory, loader.Arguments)
-	if err != nil {
-		log.Fatal(err)
-	}
-	app.setRange(commitRange)
 	app.view.OnStepCommit = app.stepCommit
 	agent, agentErr := ask.Choose(settings.AI.Agent, settings.AI.Command, exec.LookPath)
 	app.newAskPanel(&listFace, agent, agentErr)
@@ -154,6 +154,13 @@ func main() {
 	if pull != nil {
 		app.usePull(*directory, folder, *pull, &listFace)
 	}
+	app.view.OnPullList = app.openPullList
+	// After usePull, so a pull request's picker offers since last review.
+	commitRange, err := session.Commits(*directory, loader.Arguments)
+	if err != nil {
+		log.Fatal(err)
+	}
+	app.setRange(app.withSince(commitRange))
 	app.view.OnNavigate = app.navigate
 	app.view.OnBack = app.goBack
 	app.view.OnForward = app.goForward
@@ -225,6 +232,7 @@ func newApp(reviewed *review.Review, codeFace *text.GoTextFace, listFace *text.F
 	}
 	result.view.OnProgress = func(file *review.File) {
 		result.list.UpdateEntry(file)
+		result.markSeen()
 	}
 
 	result.right = widget.NewContainer(
@@ -284,6 +292,8 @@ func (app *app) handleEscape() bool {
 		app.stopAsk()
 	case app.asker.open:
 		app.closeAsk()
+	case app.pullListOpen():
+		app.closePullList()
 	case app.descriptionOpen():
 		app.closeDescription()
 	case app.navigator.panelOpen:
@@ -322,6 +332,10 @@ func (app *app) setEntries(reviewed *review.Review) {
 // A failed reload leaves the review as it was.
 func (app *app) reload() {
 	moved := ""
+	if app.pull != nil && app.pull.opened.Pull.Number == 0 {
+		app.view.Notify("No pull request open: p lists them")
+		return
+	}
 	if app.pull != nil {
 		var err error
 		if moved, err = app.refreshPull(); err != nil {
@@ -334,7 +348,7 @@ func (app *app) reload() {
 		app.view.SetProblem("Reload failed: " + err.Error())
 		return
 	}
-	changed := app.setRange(commitRange)
+	changed := app.setRange(app.withSince(commitRange))
 	app.loader.Selected = app.selectedArguments()
 	previous := app.view.Review()
 	if changed {
@@ -477,12 +491,14 @@ func (app *app) Update() error {
 		return ebiten.Termination
 	}
 	app.pollIndex()
+	app.pollPull()
+	app.updatePullList()
 	app.updateEditor()
 	app.updateSearch()
 	app.updateAsk()
 	// The view's keys pause while typing goes to the note editor, the search
 	// or the question.
-	app.view.Suspended = app.editor.isOpen() || app.searchHasKeys() || app.askHasKeys()
+	app.view.Suspended = app.editor.isOpen() || app.searchHasKeys() || app.askHasKeys() || app.pullListHasKeys()
 	app.ui.Update()
 	return nil
 }

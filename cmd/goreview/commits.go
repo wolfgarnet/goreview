@@ -87,6 +87,14 @@ func (app *app) setRange(commitRange session.Range) bool {
 			all = fmt.Sprintf("All commits (%d) and uncommitted", len(commitRange.Commits))
 		}
 		picker.entries = append(picker.entries, &pickerEntry{label: all, title: app.rangeTitle})
+		if commitRange.Since != "" {
+			short := shortCommit(commitRange.Since)
+			picker.entries = append(picker.entries, &pickerEntry{
+				label: "Since last review (" + short + ")",
+				short: "since " + short,
+				title: "since last review (" + short + ")",
+			})
+		}
 		now := time.Now()
 		for _, commit := range commitRange.Commits {
 			subject := commit.Subject
@@ -133,6 +141,9 @@ func pickerKeys(commitRange session.Range) []string {
 		return nil
 	}
 	keys := []string{""}
+	if commitRange.Since != "" {
+		keys = append(keys, sinceKey)
+	}
 	for _, commit := range commitRange.Commits {
 		keys = append(keys, commit.Hash)
 	}
@@ -142,7 +153,10 @@ func pickerKeys(commitRange session.Range) []string {
 	return keys
 }
 
-const uncommittedKey = "uncommitted"
+const (
+	uncommittedKey = "uncommitted"
+	sinceKey       = "since"
+)
 
 // keepChoice is the entry with key previous, or 0 (all) when it is gone.
 func keepChoice(keys []string, previous string) int {
@@ -171,6 +185,8 @@ func (app *app) selectedArguments() []string {
 		return nil
 	case uncommittedKey:
 		return session.UncommittedArguments
+	case sinceKey:
+		return app.sinceArguments()
 	default:
 		return session.CommitArguments(app.loader.Directory, session.Commit{Hash: key})
 	}

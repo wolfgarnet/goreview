@@ -49,9 +49,12 @@ GitHub is a separate decision, not part of this plan yet.
   fetches again. The commit picker, checks, notes and export work as for
   any range. Navigation uses the checkout when it is at the pull request's
   head, else a worktree at the head.
-- [ ] **Phase 2 — Picker and "since last review"**: `goreview pr` with no
-  number, on a branch without a pull request, lists open pull requests,
-  those waiting for your review first, and opens the one picked. Each pull request remembers the head it was last
+- [x] **Phase 2 — Pull request list, switching, "since last review"**: `p`
+  lists open pull requests, those waiting for your review first, and opens
+  the one picked in place: review, header, description, worktree and
+  commit picker follow it, and returning to one reopens the file you were
+  on. The list also shows at startup when `goreview pr` finds no pull
+  request for the branch. Each pull request remembers the head it was last
   reviewed at, and the commit picker gets "since last review" as a range.
 - [ ] **Phase 3 — What is already on GitHub**: review threads shown
   read-only under the lines they are on, with author, replies and
@@ -179,26 +182,92 @@ GitHub is a separate decision, not part of this plan yet.
   serving `refs/pull/7/head`. The JSON field names come from `gh pr view
   --json`'s documentation.
 
-### Picker (phase 2)
-- `gh pr list --json number,title,author,isDraft,reviewRequests,updatedAt`
-  plus `--search review-requested:@me` for the first group. A full-window
-  list before the review opens: number, title, author, age. Enter opens,
-  `/` filters. The list is in a `fixedHeight`, as every list is.
-- No in-app switching between pull requests in this phase. Quit and open
-  another one.
+### Pull request list (phase 2)
+- `gh pr list --json number,title,author,isDraft,headRefName,updatedAt`,
+  run twice: with `--search review-requested:@me` for the first group,
+  then all open ones, without the first group's. Read in the background
+  each time the list opens, so it's always current, with "Loading…" until
+  then. No polling.
+- `p` opens it as a panel under the code, like the references list: a
+  filter input above the list. Typing filters by number, title, author or
+  branch; Up / Down move; Enter or a click opens; Escape closes. Opened on
+  the key's release, so the `p` doesn't land in the filter.
+- Each row: `#123 Title · author · 3 h ago`, `draft` when it is one, and a
+  mark on the one open now. The list is in a `fixedHeight`.
+- Only in `goreview pr`. Plain `goreview` says `p` needs `goreview pr`: it
+  reviews a local range, and the list would replace it.
+- At startup, `goreview pr` on a branch with no pull request opens with an
+  empty review and the list open, instead of stopping. `-export` still
+  stops with the message, since there's no window to pick in.
+
+### Switching (phase 2)
+- Opening one fetches in the background, with `Fetching #123…` in the
+  status. The review on show stays usable until the new one is ready, then
+  it is swapped in the way reload swaps: files, picker, index, header,
+  description. A failed fetch leaves the review as it was.
+- Each pull request has its own worktree, so moving between them doesn't
+  check anything out again.
+- The place in each pull request, the file shown, is kept in memory for
+  the session. Returning reopens it. The commit picked goes back to all.
+- Checks and notes are keyed by content, so nothing is lost by switching.
+- Not planned: how much of each pull request is reviewed, in the list. It
+  would need every pull request's diff loaded. Maybe later, for those
+  opened before.
 
 ### Since last review (phase 2)
-- `.git/goreview/pulls.json`: `{"version": 1, "pulls": {"<n>": {"head":
-  "<oid>", "at": "<RFC 3339 time>"}}}`, written the same way as checks
-  (temporary file, rename).
-- "Last reviewed" is the head shown when the reviewer last checked a change
-  in that pull request, not just opened it. Opening and closing without
-  checking anything doesn't count.
-- That head is kept as `refs/goreview/pr/<n>/seen`, so a force-push doesn't
-  lose it. The picker's first entry becomes `since last review (abc1234)`,
-  shown when that commit isn't the current head. The diff is
-  `seen..head`. After a rebase it holds the rebase's noise too, but content
-  ids keep the unchanged parts checked.
+- "Last reviewed" is the head on show when the reviewer last checked or
+  unchecked a change in that pull request, not just opened it.
+- It is kept as one ref, `refs/goreview/pr/<n>/seen`, and nothing else:
+  the ref is the record, and it keeps the commit from being collected after
+  a force-push. (Planned with a `pulls.json` beside it as well; the ref
+  alone holds all that is used.) `-prune` removes it with the others.
+- The ref moves on the first check after a new head is on show, not on
+  every check.
+- The commit picker gets `Since last review (abc1234)` right after "All",
+  when that commit isn't the head on show. The diff is `seen..head`. After
+  a rebase it holds the rebase's noise too, but content ids keep the
+  unchanged parts checked. The entry is worked out at each load, so after
+  the first check it stays until the next reload.
+
+### Built (phase 2)
+- `github.List` makes the two `gh pr list` calls (`--state open --limit
+  200`) and merges them. `github.Seen` / `MarkSeen` read and move the seen
+  ref; `-prune` now removes every ref under the pull request.
+  `cmd/goreview/pulllist.go` is the panel, `pull.go` the switching.
+- **The age in a row** is when the pull request last changed
+  (`updatedAt`), with the picker's "3 h ago" wording.
+- **Switching loads before it changes anything**: the review is loaded into
+  a copy of the loader, and only once that works are the header, picker,
+  worktree and review swapped. A failure leaves the old pull request on
+  show. `r` waits while a fetch is under way.
+- **Picking the one already open** says so instead of closing the list. The
+  pick arrives inside the UI's update, where removing the panel isn't safe.
+- **Seen moves on unchecking too**: it is any check made. Picking one
+  commit and checking in it also counts, since the head on show is the same.
+- **Fetching shows in the status**, where indexing shows, not as a footer
+  notice that could fade first.
+- **No-PR start**: an empty review, the list open, and a banner saying so.
+  `r` says to use `p`. `-export` still stops with the message.
+
+### Added in phase 2, asked for along the way
+- **Resizable panes**: every pane under the code (description, Ask AI,
+  references, pull request list) has a draggable top edge with a grip. It
+  goes no lower than 80 px and always leaves 160 px of the code above, both
+  scaled. A pane keeps its height while the tool runs.
+- **Markdown descriptions**: the `markdown` package renders GitHub Markdown
+  as BBCode colour tags. The text area has one font, so there are no sizes
+  or weights, only colours. Covered: headings (a top one underlined), bold,
+  italic, strikethrough, code spans and blocks, links (the address dimmed
+  after the text), bare URLs, `@mentions` and `#123`, images as `[image:
+  alt]`, bullets, task lists, numbered lists, quotes, rules, and aligned
+  tables. HTML comments (PR templates) and tags are dropped. Line breaks are
+  kept, as GitHub keeps them in descriptions.
+- **BBCode in the text**: a literal `[color` or `[link` would be read as a
+  tag. A no-break space after the bracket stops that, since the lexer trims
+  spaces but not that one. The font has no zero-width character, so a
+  zero-width joiner would draw as a box.
+- Links aren't clickable. The text area could make them so, but opening a
+  browser is a new kind of action, left for later.
 
 ### Threads and CI (phase 3)
 - Threads: `gh api graphql` for `pullRequest.reviewThreads` (path, line,
@@ -274,3 +343,10 @@ GitHub is a separate decision, not part of this plan yet.
   commit's first parent. Remotes match by owner and name. Subcommand and
   worktree questions closed as proposed. Not tried against real `gh`.
   `baseRefOid` dropped after the first real run: older `gh` lacks it.
+- v4 (2026-12-07): phase 2 widened: `p` lists pull requests in the app and
+  switches between them in place. The startup list moves into the app.
+- v5 (2026-12-07): phase 2: `p` list with filter, switching in place with
+  places kept, no-PR start with the list, "since last review" from one
+  `seen` ref (no `pulls.json`).
+- v6 (2026-12-07): resizable panes under the code; Markdown in
+  descriptions (`markdown` package).

@@ -20,6 +20,8 @@ func TestPickerKeys(t *testing.T) {
 		{name: "a single commit is no choice", commitRange: session.Range{Commits: two[:1]}, want: nil},
 		{name: "commits", commitRange: session.Range{Commits: two}, want: []string{"", "a", "b"}},
 		{name: "one commit and uncommitted work", commitRange: session.Range{Commits: two[:1], Uncommitted: true}, want: []string{"", "a", uncommittedKey}},
+		{name: "since last review comes after all", commitRange: session.Range{Commits: two, Since: "s"}, want: []string{"", sinceKey, "a", "b"}},
+		{name: "since last review makes one commit a choice", commitRange: session.Range{Commits: two[:1], Since: "s"}, want: []string{"", sinceKey, "a"}},
 	}
 	for _, testCase := range testCases {
 		t.Run(testCase.name, func(t *testing.T) {

@@ -56,8 +56,19 @@ or a branch, as `gh pr view` does. The pull request's commits are fetched into
 `refs/goreview/pr/<n>/`; your branches and working tree are left alone. The
 review is GitHub's comparison, from the merge base, and has the commit picker
 like any range. A line above the code shows the title, author, branches and
-state; `i` shows the description. `r` fetches again and says when the author
+state; `i` shows the description, with its Markdown in colour: headings,
+emphasis, code, links, lists, task lists, quotes and tables. `r` fetches again and says when the author
 has pushed. Nothing is written to GitHub.
+
+`p` lists the open pull requests, those asking for your review first. Type to
+filter, ↑ ↓ to move, Enter to open one in place. Going back to one reopens the
+file you were on, and checks are kept by content, so nothing is lost by
+switching. When the branch has no pull request, `goreview pr` opens with the
+list.
+
+Each pull request remembers the head you last checked a change at. When the
+author has pushed since, the commit picker offers "Since last review", the
+diff from that head to the new one.
 
 Go navigation and the AI agent work at the pull request's head: in your
 checkout when it is at that commit, otherwise in a worktree goreview keeps
@@ -81,6 +92,7 @@ pull requests that are no longer open. A revision named `pr` is reached with
 | `m` | export every note as Markdown: copied, and written to `.git/goreview/notes.md` |
 | `a` | ask an AI agent about the change in focus (see below) |
 | `i` | show or hide the pull request's description |
+| `p` | list open pull requests and open one (in `goreview pr`) |
 | `<` / `>` | review the previous / next commit of the range (see below) |
 | `/` or `Ctrl+F` | search this file: matches highlight as you type; Enter / Shift+Enter step through them |
 | `F3` / `Shift+F3` | next / previous match — also after the search is closed, bringing the last query back |
@@ -91,12 +103,14 @@ pull requests that are no longer open. A revision named `pr` is reached with
 | drag in the code | select text |
 | `Ctrl+C` | copy the selection, or with none the change in focus (its new lines) |
 | `Ctrl+Shift+C` | copy the change in focus as Markdown — location, diff and its note, as in the export |
-| `Escape` | close the first open thing: the note editor (dropping the edit), the search row, an AI answer under way, the AI panel, the description, the references list, search highlights, the selection, then the tool — checks and notes are already saved |
+| `Escape` | close the first open thing: the note editor (dropping the edit), the search row, an AI answer under way, the AI panel, the pull request list, the description, the references list, search highlights, the selection, then the tool — checks and notes are already saved |
 | `j` `k`, arrows, PgUp/PgDn, Home/End, wheel | scroll |
 | `h` `l`, Shift+wheel | scroll sideways |
 
 Click a change's box to toggle it, a fold to open it, and the scrollbar (one
-tick per change, grey once reviewed) to jump.
+tick per change, grey once reviewed) to jump. Drag the top edge of a pane
+under the code (the description, the AI panel, references, pull requests) to
+resize it.
 
 ## Checks
 

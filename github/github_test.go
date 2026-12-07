@@ -340,17 +340,76 @@ func TestPrune(t *testing.T) {
 	assert.Empty(t, runGit(t, fixture.clone, "for-each-ref", "refs/goreview/"))
 }
 
-// TestFieldsOlderGH keeps the fields asked for within what an older gh
-// offers: one unknown field fails the whole call.
+// olderFields are the fields an older gh offers, from its own error message.
+// gh pr list and gh pr view share them. One unknown field fails a call.
+var olderFields = strings.Fields(`additions assignees author autoMergeRequest baseRefName
+	body changedFiles closed closedAt comments commits createdAt deletions files
+	headRefName headRefOid headRepository headRepositoryOwner id isCrossRepository
+	isDraft labels latestReviews maintainerCanModify mergeCommit mergeStateStatus
+	mergeable mergedAt mergedBy milestone number potentialMergeCommit projectCards
+	projectItems reactionGroups reviewDecision reviewRequests reviews state
+	statusCheckRollup title updatedAt url`)
+
 func TestFieldsOlderGH(t *testing.T) {
-	offered := strings.Fields(`additions assignees author autoMergeRequest baseRefName
-		body changedFiles closed closedAt comments commits createdAt deletions files
-		headRefName headRefOid headRepository headRepositoryOwner id isCrossRepository
-		isDraft labels latestReviews maintainerCanModify mergeCommit mergeStateStatus
-		mergeable mergedAt mergedBy milestone number potentialMergeCommit projectCards
-		projectItems reactionGroups reviewDecision reviewRequests reviews state
-		statusCheckRollup title updatedAt url`)
-	for _, field := range strings.Split(fields, ",") {
-		assert.Contains(t, offered, field)
+	for _, field := range strings.Split(fields+","+listFields, ",") {
+		assert.Contains(t, olderFields, field)
 	}
+}
+
+func TestList(t *testing.T) {
+	requested := `[{"number":3,"title":"Fix login","author":{"login":"bob"},"headRefName":"fix","updatedAt":"2026-12-06T10:00:00Z"}]`
+	all := `[{"number":5,"title":"Add main","author":{"login":"alice"},"isDraft":true,"headRefName":"feature","updatedAt":"2026-12-07T10:00:00Z"},` +
+		`{"number":3,"title":"Fix login","author":{"login":"bob"},"headRefName":"fix","updatedAt":"2026-12-06T10:00:00Z"}]`
+	client, log := fakeGH(t, t.TempDir(), requested, all)
+
+	listed, err := List(client)
+	require.NoError(t, err)
+	require.Len(t, listed, 2)
+	assert.Equal(t, 3, listed[0].Number, "review requested comes first")
+	assert.True(t, listed[0].Requested)
+	assert.Equal(t, 5, listed[1].Number, "then the rest, without repeats")
+	assert.False(t, listed[1].Requested)
+	assert.True(t, listed[1].IsDraft)
+	assert.Equal(t, 2026, listed[1].UpdatedAt.Year())
+
+	content, err := os.ReadFile(log)
+	require.NoError(t, err)
+	assert.Contains(t, string(content), "--search review-requested:@me")
+}
+
+func TestMatches(t *testing.T) {
+	listed := Listed{Number: 1495, Title: "Scenario playground", HeadRefName: "feature/SAL3-1495"}
+	listed.Author.Login = "alice"
+	tests := []struct {
+		filter string
+		want   bool
+	}{
+		{"", true},
+		{"play", true},
+		{"PLAY scen", true},
+		{"#1495", true},
+		{"alice", true},
+		{"sal3", true},
+		{"bob", false},
+		{"play bob", false},
+	}
+	for _, test := range tests {
+		t.Run(test.filter, func(t *testing.T) {
+			assert.Equal(t, test.want, listed.Matches(test.filter))
+		})
+	}
+}
+
+func TestSeen(t *testing.T) {
+	fixture := newFixture(t)
+	assert.Empty(t, Seen(fixture.clone, 7))
+	require.NoError(t, MarkSeen(fixture.clone, 7, fixture.base))
+	assert.Equal(t, fixture.base, Seen(fixture.clone, 7))
+
+	folder := filepath.Join(fixture.clone, ".git", "goreview")
+	closed, _ := fakeGH(t, fixture.clone, `{"state":"CLOSED"}`)
+	pruned, err := Prune(closed, folder)
+	require.NoError(t, err)
+	assert.Equal(t, []int{7}, pruned)
+	assert.Empty(t, Seen(fixture.clone, 7), "pruned with the other refs")
 }

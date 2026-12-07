@@ -83,7 +83,11 @@ func Prune(client Client, folder string) ([]int, error) {
 				return pruned, err
 			}
 		}
-		for _, ref := range []string{HeadRef(number), BaseRef(number)} {
+		refs, err := git(client.Directory, "for-each-ref", "--format=%(refname)", fmt.Sprintf("refs/goreview/pr/%d/", number))
+		if err != nil {
+			return pruned, err
+		}
+		for _, ref := range strings.Fields(refs) {
 			if _, err := git(client.Directory, "update-ref", "-d", ref); err != nil {
 				return pruned, err
 			}

@@ -30,6 +30,7 @@ export/        notes as Markdown
 navigate/      Go definitions and references (go/packages)
 ask/           AI agent profiles, runner and prompts
 github/        pull requests through gh: read, fetch, worktree
+markdown/      Markdown as coloured text (BBCode) for descriptions
 syntax/        Go highlighting
 clip/          clipboard
 docs/          living specs

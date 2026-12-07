@@ -94,7 +94,7 @@ func (app *app) newAskPanel(face *text.Face, agent ask.Agent, agentErr error) {
 		)),
 	)
 	container.AddChild(panel.title, panel.area, buttons)
-	panel.panel = &fixedHeight{Container: container, height: int(320 * scale)}
+	panel.panel = newResizable(container, int(320*scale), scale)
 
 	panel.row = widget.NewContainer(
 		widget.ContainerOpts.BackgroundImage(image.NewNineSliceColor(theme.HeaderBackground)),

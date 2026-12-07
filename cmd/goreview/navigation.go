@@ -11,7 +11,10 @@ import (
 
 	"github.com/ebitenui/ebitenui/image"
 	"github.com/ebitenui/ebitenui/widget"
+	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2/inpututil"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
+	"github.com/hajimehoshi/ebiten/v2/vector"
 
 	"github.com/wolfgarnet/goreview/codeview"
 	"github.com/wolfgarnet/goreview/diff"
@@ -56,14 +59,99 @@ type indexResult struct {
 
 // fixedHeight wraps a container, reporting a fixed preferred height: a list
 // otherwise asks for room for every entry and pushes the code off screen.
+// A resizable one is a pane under the code whose top edge can be dragged.
 type fixedHeight struct {
 	*widget.Container
 	height int
+
+	resizable bool
+	// grab is how far down from the top edge a drag can start; minimum is
+	// the lowest it can be made.
+	grab    int
+	minimum int
+	// keepCode is how much of the window above is never covered.
+	keepCode    int
+	dragging    bool
+	dragStart   int
+	heightStart int
+	hovering    bool
+}
+
+// newResizable is a pane under the code with a draggable top edge. Its
+// height lasts while the tool runs, so closing and opening it keeps it.
+func newResizable(container *widget.Container, height int, scale float64) *fixedHeight {
+	return &fixedHeight{
+		Container: container,
+		height:    height,
+		resizable: true,
+		grab:      int(6 * scale),
+		minimum:   int(80 * scale),
+		keepCode:  int(160 * scale),
+	}
 }
 
 func (wrapper *fixedHeight) PreferredSize() (int, int) {
 	width, _ := wrapper.Container.PreferredSize()
 	return width, wrapper.height
+}
+
+// Update drags the top edge before the panel's own widgets see the mouse.
+func (wrapper *fixedHeight) Update(updateObject *widget.UpdateObject) {
+	if wrapper.resizable {
+		wrapper.resize(updateObject)
+	}
+	wrapper.Container.Update(updateObject)
+}
+
+func (wrapper *fixedHeight) resize(updateObject *widget.UpdateObject) {
+	rect := wrapper.GetWidget().Rect
+	cursorX, cursorY := ebiten.CursorPosition()
+	onEdge := cursorX >= rect.Min.X && cursorX < rect.Max.X && cursorY >= rect.Min.Y && cursorY < rect.Min.Y+wrapper.grab
+	if onEdge && inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
+		wrapper.dragging, wrapper.dragStart, wrapper.heightStart = true, cursorY, wrapper.height
+	}
+	if wrapper.dragging {
+		if !ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft) {
+			wrapper.dragging = false
+		} else {
+			height := wrapper.heightStart + wrapper.dragStart - cursorY
+			if parent := wrapper.GetWidget().Parent(); parent != nil {
+				height = min(height, parent.Rect.Dy()-wrapper.keepCode)
+			}
+			height = max(height, wrapper.minimum)
+			if height != wrapper.height {
+				wrapper.height = height
+				updateObject.RelayoutRequested = true
+			}
+		}
+	}
+	hovering := onEdge || wrapper.dragging
+	if hovering != wrapper.hovering {
+		wrapper.hovering = hovering
+		if hovering {
+			ebiten.SetCursorShape(ebiten.CursorShapeNSResize)
+		} else {
+			ebiten.SetCursorShape(ebiten.CursorShapeDefault)
+		}
+	}
+}
+
+// Render draws a grip on the top edge of a resizable panel, brighter while
+// the mouse is on it.
+func (wrapper *fixedHeight) Render(screen *ebiten.Image) {
+	wrapper.Container.Render(screen)
+	if !wrapper.resizable {
+		return
+	}
+	rect := wrapper.GetWidget().Rect
+	shade := codeview.DarkTheme.TickChecked
+	if wrapper.hovering {
+		shade = codeview.DarkTheme.Dim
+	}
+	width, thickness := float32(wrapper.grab*8), float32(max(2, wrapper.grab/3))
+	x := float32(rect.Min.X) + (float32(rect.Dx())-width)/2
+	y := float32(rect.Min.Y) + (float32(wrapper.grab)-thickness)/2
+	vector.DrawFilledRect(screen, x, y, width, thickness, shade, false)
 }
 
 func (app *app) newNavigator(directory string, face *text.Face) {
@@ -93,7 +181,7 @@ func (app *app) newNavigator(directory string, face *text.Face) {
 		)),
 	)
 	container.AddChild(navigator.panelTitle, navigator.list)
-	navigator.panel = &fixedHeight{Container: container, height: int(240 * scale)}
+	navigator.panel = newResizable(container, int(240*scale), scale)
 }
 
 // startIndexing type-checks the module in the background, the changed Go

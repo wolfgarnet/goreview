@@ -127,6 +127,8 @@ type CodeView struct {
 	hover   hoverMark
 	// pointer is set while the mouse cursor is the hand, to set it once.
 	pointer bool
+	// OnPullList fires when p is released, to list pull requests.
+	OnPullList func()
 	// OnDescription fires on i, to show or hide what the review is about:
 	// the pull request's description.
 	OnDescription func()
@@ -136,6 +138,8 @@ type CodeView struct {
 	// askPressed is set when a goes down while the view has the keys; the
 	// question opens when it comes up, as the note editor does.
 	askPressed bool
+	// pullListPressed is the same for p.
+	pullListPressed bool
 	// OnStepCommit fires on < and > to review the previous or next commit
 	// of the range.
 	OnStepCommit func(direction int)
@@ -633,6 +637,7 @@ func (view *CodeView) Update(updateObject *widget.UpdateObject) {
 			return
 		}
 	}
+	view.handlePullListKey()
 	if view.file == nil {
 		return
 	}
@@ -962,6 +967,23 @@ func (view *CodeView) handleAskKey() {
 		return
 	}
 	view.OnAsk(view.file, view.current, view.SelectedText())
+}
+
+// handlePullListKey lists pull requests when p is released, for the reason
+// handleNoteKey gives: the list's filter takes the keys. It works with no
+// file on show, as when goreview pr starts with no pull request.
+func (view *CodeView) handlePullListKey() {
+	if inpututil.IsKeyJustPressed(ebiten.KeyP) {
+		view.pullListPressed = !view.Suspended && !controlPressed()
+	}
+	if !inpututil.IsKeyJustReleased(ebiten.KeyP) {
+		return
+	}
+	open := view.pullListPressed && !view.Suspended
+	view.pullListPressed = false
+	if open && view.OnPullList != nil {
+		view.OnPullList()
+	}
 }
 
 // SelectedText is the selected code, "" when nothing is selected.

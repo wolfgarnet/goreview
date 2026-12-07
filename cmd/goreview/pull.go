@@ -4,6 +4,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"image/color"
 	"os"
 	"strconv"
 
@@ -13,22 +14,43 @@ import (
 
 	"github.com/wolfgarnet/goreview/codeview"
 	"github.com/wolfgarnet/goreview/github"
+	"github.com/wolfgarnet/goreview/markdown"
 	"github.com/wolfgarnet/goreview/review"
+	"github.com/wolfgarnet/goreview/session"
+	"github.com/wolfgarnet/goreview/syntax"
 )
 
-// pullRequest is the pull request under review, when goreview pr opened one.
+// pullRequest is the pull request under review in goreview pr.
 type pullRequest struct {
 	client github.Client
+	// folder is goreview's folder in git's common directory.
+	folder string
+	// opened is the pull request on show; its number is 0 when none is
+	// yet, as when the branch has none and the list is open.
 	opened github.Opened
 	// checkout is the repository's top folder; worktree is used instead
 	// when the checkout is not at the pull request's head.
 	checkout string
 	worktree *github.Worktree
+	// seen is the head recorded as last reviewed, moved on the first check
+	// after a new head is on show.
+	seen string
+	// places is the file shown in each pull request left this session.
+	places map[int]string
+	// fetching delivers a pull request being opened in the background.
+	fetching       chan fetchResult
+	fetchingNumber int
 
 	banner      *widget.Text
 	description *fixedHeight
 	area        *widget.TextArea
 	open        bool
+	list        *pullList
+}
+
+type fetchResult struct {
+	opened github.Opened
+	err    error
 }
 
 // openPull runs goreview pr: it prunes when asked, and otherwise reads and
@@ -74,16 +96,19 @@ func failPull(directory string, err error) {
 	os.Exit(1)
 }
 
-// usePull puts a pull request on show: the header line above the code,
-// the description panel, and navigation at the pull request's head.
+// usePull puts goreview pr on show: the header line above the code, the
+// description panel, navigation at the pull request's head, and the list,
+// open from the start when there is no pull request yet.
 func (app *app) usePull(directory string, folder string, opened github.Opened, face *text.Face) {
 	theme := codeview.DarkTheme
 	scale := app.scale
 	pull := &pullRequest{
 		client:   github.Client{Directory: directory},
+		folder:   folder,
 		opened:   opened,
 		checkout: app.navigator.root,
 		worktree: github.NewWorktree(directory, folder, opened.Pull.Number),
+		places:   map[int]string{},
 	}
 	app.pull = pull
 
@@ -116,7 +141,7 @@ func (app *app) usePull(directory string, folder string, opened github.Opened, f
 		widget.TextAreaOpts.FontFace(face),
 		widget.TextAreaOpts.FontColor(theme.Text),
 		widget.TextAreaOpts.TextPadding(widget.Insets{Left: int(10 * scale), Right: int(10 * scale), Top: int(6 * scale), Bottom: int(6 * scale)}),
-		widget.TextAreaOpts.ProcessBBCode(false),
+		widget.TextAreaOpts.ProcessBBCode(true),
 	)
 	container := widget.NewContainer(
 		widget.ContainerOpts.BackgroundImage(image.NewNineSliceColor(theme.HeaderBackground)),
@@ -126,23 +151,34 @@ func (app *app) usePull(directory string, folder string, opened github.Opened, f
 		)),
 	)
 	container.AddChild(title, pull.area)
-	pull.description = &fixedHeight{Container: container, height: int(320 * scale)}
+	pull.description = newResizable(container, int(320*scale), scale)
 
+	app.newPullList(face)
 	app.view.OnDescription = app.toggleDescription
 	app.showPull()
+	if opened.Pull.Number == 0 {
+		app.openPullList()
+	}
 }
 
 // showPull shows what was last read of the pull request.
 func (app *app) showPull() {
 	pull := app.pull
+	if pull.opened.Pull.Number == 0 {
+		pull.banner.Label = "No pull request for this branch   ·   p: open pull requests"
+		pull.area.SetText("No pull request open.")
+		app.rangeTitle = "no pull request"
+		return
+	}
 	app.rangeTitle = pull.opened.Pull.Name()
 	app.loader.Arguments = pull.opened.Arguments()
-	pull.banner.Label = pull.opened.Pull.Header() + "   ·   i: description"
-	body := pull.opened.Pull.Body
+	pull.banner.Label = pull.opened.Pull.Header() + "   ·   i: description   ·   p: pull requests"
+	body := markdown.Render(pull.opened.Pull.Body, descriptionStyle)
 	if body == "" {
 		body = "No description."
 	}
 	pull.area.SetText(body)
+	pull.seen = github.Seen(pull.client.Directory, pull.opened.Pull.Number)
 	app.placeNavigation()
 }
 
@@ -170,24 +206,166 @@ func (app *app) placeNavigation() {
 	navigator.root, navigator.prepare = root, prepare
 }
 
+// withSince offers "since last review" in a pull request's commit picker,
+// when it was last reviewed at another head than the one on show.
+func (app *app) withSince(commitRange session.Range) session.Range {
+	pull := app.pull
+	if pull == nil || pull.opened.Pull.Number == 0 {
+		return commitRange
+	}
+	if seen := github.Seen(pull.client.Directory, pull.opened.Pull.Number); seen != "" && seen != pull.opened.Head {
+		commitRange.Since = seen
+	}
+	return commitRange
+}
+
+// sinceArguments are the diff arguments from the head last reviewed to the
+// head on show.
+func (app *app) sinceArguments() []string {
+	return []string{app.picker.commitRange.Since + ".." + app.pull.opened.Head}
+}
+
+// markSeen records the head on show as last reviewed, on the first check
+// after it is on show.
+func (app *app) markSeen() {
+	pull := app.pull
+	if pull == nil || pull.opened.Pull.Number == 0 || pull.seen == pull.opened.Head {
+		return
+	}
+	if err := github.MarkSeen(pull.client.Directory, pull.opened.Pull.Number, pull.opened.Head); err != nil {
+		app.view.SetProblem("Not saved: " + err.Error())
+		return
+	}
+	pull.seen = pull.opened.Head
+}
+
 // refreshPull reads the pull request again and fetches it, before a reload.
 // It says what a new push moved the head from and to, or "".
 func (app *app) refreshPull() (string, error) {
 	pull := app.pull
+	if pull.fetching != nil {
+		return "", fmt.Errorf("still fetching #%d", pull.fetchingNumber)
+	}
 	opened, err := github.Open(pull.client, strconv.Itoa(pull.opened.Pull.Number))
 	if err != nil {
 		return "", err
 	}
 	moved := ""
 	if opened.Head != pull.opened.Head {
-		moved = fmt.Sprintf("New push: %s → %s", short(pull.opened.Head), short(opened.Head))
+		moved = fmt.Sprintf("New push: %s → %s", shortCommit(pull.opened.Head), shortCommit(opened.Head))
 	}
 	pull.opened = opened
 	app.showPull()
 	return moved, nil
 }
 
-func short(commit string) string {
+// switchPull opens another pull request: fetched in the background, then
+// swapped in by pollPull. The review on show stays until then.
+func (app *app) switchPull(number int) {
+	pull := app.pull
+	if pull.fetching != nil {
+		app.view.Notify(fmt.Sprintf("Still fetching #%d", pull.fetchingNumber))
+		return
+	}
+	if number == pull.opened.Pull.Number {
+		// Not closed here: this may run inside the UI's update.
+		app.view.Notify(fmt.Sprintf("#%d is the one open", number))
+		return
+	}
+	results := make(chan fetchResult, 1)
+	pull.fetching, pull.fetchingNumber = results, number
+	app.view.SetStatus(fmt.Sprintf("fetching #%d…", number))
+	client := pull.client
+	go func() {
+		opened, err := github.Open(client, strconv.Itoa(number))
+		results <- fetchResult{opened: opened, err: err}
+	}()
+}
+
+// pollPull takes a pull request fetched in the background, on the UI's
+// goroutine.
+func (app *app) pollPull() {
+	pull := app.pull
+	if pull == nil || pull.fetching == nil {
+		return
+	}
+	select {
+	case result := <-pull.fetching:
+		pull.fetching = nil
+		app.view.SetStatus("")
+		if result.err != nil {
+			app.view.SetProblem(fmt.Sprintf("Opening #%d failed: %s", pull.fetchingNumber, result.err.Error()))
+			return
+		}
+		app.applyPull(result.opened)
+	default:
+	}
+}
+
+// applyPull swaps a fetched pull request in, the way reload swaps a review:
+// it loads first, so a failure leaves everything as it was.
+func (app *app) applyPull(opened github.Opened) {
+	pull := app.pull
+	arguments := opened.Arguments()
+	commitRange, err := session.Commits(app.loader.Directory, arguments)
+	if err != nil {
+		app.view.SetProblem(fmt.Sprintf("Opening #%d failed: %s", opened.Pull.Number, err.Error()))
+		return
+	}
+	next := *app.loader
+	next.Arguments, next.Selected = arguments, nil
+	reviewed, _, err := next.Load(nil)
+	if err != nil {
+		app.view.SetProblem(fmt.Sprintf("Opening #%d failed: %s", opened.Pull.Number, err.Error()))
+		return
+	}
+
+	if number := pull.opened.Pull.Number; number != 0 {
+		if index := app.view.FileIndex(); index >= 0 && index < len(app.view.Review().Files) {
+			pull.places[number] = app.view.Review().Files[index].Diff.Path()
+		}
+	}
+	pull.opened = opened
+	pull.worktree = github.NewWorktree(pull.client.Directory, pull.folder, opened.Pull.Number)
+	*app.loader = next
+	app.closePullList()
+	if pull.open {
+		app.closeDescription()
+	}
+	app.view.SetProblem("")
+	app.showPull()
+	app.picker.choice = 0
+	app.setRange(app.withSince(commitRange))
+	app.showReview(reviewed)
+	if len(reviewed.Files) > 0 {
+		target := 0
+		for index, file := range reviewed.Files {
+			if file.Diff.Path() == pull.places[opened.Pull.Number] {
+				target = index
+			}
+		}
+		app.view.ShowFile(target)
+	}
+	app.view.Notify("Reviewing " + opened.Pull.Name())
+}
+
+// descriptionStyle colours a description's Markdown from the code's
+// palette: headings like builtins, code like strings, links like notes.
+var descriptionStyle = markdown.Style{
+	Heading:  hexColour(codeview.DarkTheme.Syntax[syntax.Builtin]),
+	Strong:   "#ffffff",
+	Emphasis: hexColour(codeview.DarkTheme.Syntax[syntax.Function]),
+	Code:     hexColour(codeview.DarkTheme.Syntax[syntax.String]),
+	Link:     hexColour(codeview.DarkTheme.Note),
+	Dim:      hexColour(codeview.DarkTheme.Dim),
+}
+
+func hexColour(colour color.Color) string {
+	value := color.NRGBAModel.Convert(colour).(color.NRGBA)
+	return fmt.Sprintf("#%02x%02x%02x", value.R, value.G, value.B)
+}
+
+func shortCommit(commit string) string {
 	if len(commit) > 7 {
 		return commit[:7]
 	}

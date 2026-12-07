@@ -23,13 +23,20 @@ type Commit struct {
 type Range struct {
 	Commits     []Commit
 	Uncommitted bool
+	// Since, when set, is a commit the range was last reviewed at, offered
+	// as "since last review". The caller sets it; Commits never does.
+	Since string
 }
 
 // Choices is how many entries a picker over the range has besides "all":
-// one per commit, and one for the uncommitted changes.
+// one per commit, one for the uncommitted changes, and one for since last
+// review.
 func (commitRange Range) Choices() int {
 	count := len(commitRange.Commits)
 	if commitRange.Uncommitted {
+		count++
+	}
+	if commitRange.Since != "" {
 		count++
 	}
 	return count
