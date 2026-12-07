@@ -41,7 +41,7 @@ written shows as written: under the change, in the export, and on GitHub.
 - `README.md`: the keys.
 
 ## Phases
-- [ ] **Phase 1 — The text model**: `textedit.Text` holds the text, the
+- [x] **Phase 1 — The text model**: `textedit.Text` holds the text, the
   caret and the selection. Insert, delete, move by character, word, line
   and wrapped row, select by moving with Shift, select all, cut, copy,
   paste, undo and redo. Wrapping to a width in columns, and the caret's row
@@ -87,6 +87,23 @@ written shows as written: under the change, in the export, and on GitHub.
   until the caret moves or a non-character key is pressed. At most 100
   steps.
 
+### Built (phase 1)
+- `textedit.Text`: `New`, `SetText`, `SetWidth`, `SetTabWidth`; `Caret`,
+  `Selection`, `SelectedText`, `SetCaret` (with extend, for clicks and
+  drags), `SelectWord`, `SelectAll`; `Type`, `Paste`, `Cut`, `Backspace`,
+  `Delete`, `DeleteWordBack`, `DeleteWordForward`, `Tab`; `Move` with a
+  `Motion` and `MoveRows` (Page Up and Down); `Undo`, `Redo`; `Rows`,
+  `RowText`, `Position`, `PositionOf`, `OffsetAt` (a click's row and
+  column to an offset).
+- Copy is `SelectedText`: the clipboard stays with the widget's host.
+- Line breaks typed or pasted as "\r\n" or "\r" become "\n".
+- A tab in the text is a place to wrap, like a space.
+- `TestImportsStayShareable` checks the imports of `textedit` and
+  `textedit/widget`.
+- **Differs from the plan:** Tab, spaces to the next tab stop, is in the
+  model rather than the widget, so it is tested. A typed line break is an
+  undo step of its own.
+
 ### Keys (phase 2)
 - Enter saves; Shift+Enter, and Enter on the numeric keypad with Shift, add
   a line. Escape cancels.
@@ -118,3 +135,4 @@ written shows as written: under the change, in the export, and on GitHub.
   Tab inserts spaces to the next tab stop. Built to be shared later: the
   model only uses the standard library, the widget only ebiten and
   ebitenui.
+- v3 (2026-12-07): phase 1 built.
