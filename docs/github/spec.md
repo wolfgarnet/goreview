@@ -56,7 +56,7 @@ GitHub is a separate decision, not part of this plan yet.
   on. The list also shows at startup when `goreview pr` finds no pull
   request for the branch. Each pull request remembers the head it was last
   reviewed at, and the commit picker gets "since last review" as a range.
-- [ ] **Phase 3 — What is already on GitHub**: review threads shown
+- [x] **Phase 3 — What is already on GitHub**: review threads shown
   read-only under the lines they are on, with author, replies and
   resolved state; CI results in the header, and check annotations on their
   lines. Ask AI gets the description and the threads. With
@@ -311,6 +311,45 @@ GitHub is a separate decision, not part of this plan yet.
   change in focus, ahead of the change itself. Capped: description at 4 kB,
   threads at 4 kB, so a long pull request doesn't swamp the change.
 
+### Built (phase 3)
+- **One GraphQL call** (`github.Client.Discussion`) reads threads, and the
+  head's checks with their annotations through `statusCheckRollup`
+  (differs from the plan's `gh pr checks` and REST annotations): one call,
+  check runs and commit statuses alike, and no `gh pr checks` exit codes to
+  read around. It reads the first 100 threads, 50 comments each, 100
+  checks, 50 annotations each.
+- **Annotations in the code view** are generic (`codeview.Annotation`):
+  key, line, label, tone, summary, body, open. The app makes them from
+  threads and check messages. They sit under the row showing their line,
+  either side in the split layout, and keep that line out of folds. Labels
+  are four letters, as `note` is: `talk`, `fail`, `warn`, `info`.
+- **Open or closed**: a thread under discussion starts open, a resolved or
+  outdated one closed, as does one at the top of its file. Failures start
+  open, warnings and notices closed. A click toggles one; `t` opens all in
+  the file, or closes all when all are open. The choice is kept by key
+  across reloads.
+- **Placing**: by number on its side, checked against the line's text from
+  the first comment's diff hunk. A line that reads otherwise is looked for
+  by its text up to 40 lines away, nearest first (the open question,
+  settled for now). Not found, or outdated: the top of the file, with "was
+  line N". Check messages have no text, so they go by number.
+- **Checks** count in the header line: `checks: 1 failed, 1 running, 12
+  passed`. Go Mono has no ✓ ✗, so words.
+- **Read in the background** whenever the pull request is read: on open,
+  reload and switch. A read for another pull request or head is dropped. A
+  failure is a footer notice in `goreview pr`, and only logged with
+  `github.detect`.
+- **Ask AI** gets "The pull request:" (title and description, cut at 4 kB)
+  first, and "Review threads on it:" (on the change's lines or the unit's,
+  cut at 4 kB) last, after the code (differs: the plan put threads first;
+  after the code they read as comments on it).
+- **`github.detect`**: after the window opens, `gh pr view` for the branch
+  runs in the background. Found, the header, description, threads and
+  checks appear, and `p` works; the diff, navigation, picker and "last
+  reviewed" are untouched. Opening another pull request from `p` turns it
+  into `goreview pr`. `r` looks the pull request up again.
+- `goreview.sample.yaml` has `github.detect`.
+
 ### Write back (phase 4, proposed)
 - A note becomes a line comment on the change's last line, new side, or old
   side for a removal. A pending review collects them. The reviewer sends it
@@ -327,8 +366,8 @@ GitHub is a separate decision, not part of this plan yet.
 - Does "last reviewed" mean the last check made, or the last time
   every change was checked? Proposed: last check made.
 - Phase 4 at all? Decide before phase 3 ends.
-- Placing threads by content: how far may a line move and still keep its
-  thread? Settle in phase 3 against real pull requests.
+- Placing threads by content: 40 lines for now. Check against real pull
+  requests.
 
 ## Revision history
 - v1 (2026-12-07): draft. Four phases proposed (fourth undecided), five open
@@ -350,3 +389,7 @@ GitHub is a separate decision, not part of this plan yet.
   `seen` ref (no `pulls.json`).
 - v6 (2026-12-07): resizable panes under the code; Markdown in
   descriptions (`markdown` package).
+- v7 (2026-12-07): phase 3: threads and check messages under their lines,
+  checks in the header, the pull request and threads in questions,
+  `github.detect`. One GraphQL call for all of it; threads placed by text
+  within 40 lines. Phase 4 still undecided.

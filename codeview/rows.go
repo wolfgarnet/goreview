@@ -19,6 +19,8 @@ const (
 	RowFold
 	// RowNote shows one wrapped line of the note on Change, under its last line.
 	RowNote
+	// RowAnnotation shows a row of an annotation (see Annotation) under Line.
+	RowAnnotation
 )
 
 // Row is one visible row. For RowLine, Line indexes the file's lines; for
@@ -37,6 +39,9 @@ type Row struct {
 	// Note is the text of a RowNote row; NoteFirst marks a note's first row.
 	Note      string
 	NoteFirst bool
+	// Annotation indexes the file's annotations for a RowAnnotation row,
+	// whose text is in Note; NoteFirst marks its summary.
+	Annotation int
 }
 
 // FoldSettings decide how much unchanged code stays around a change.
@@ -51,9 +56,10 @@ type FoldSettings struct {
 
 // BuildRows lays the file out as rows: every changed line, the unchanged
 // lines the file keeps (its Keep ranges, or Context lines either side of
-// each change when it has none), and a fold row for each run of other
-// unchanged lines at least Minimum long that the reviewer has not opened.
-func BuildRows(file *review.File, settings FoldSettings) []Row {
+// each change when it has none), the lines in show, and a fold row for each
+// run of other unchanged lines at least Minimum long that the reviewer has
+// not opened.
+func BuildRows(file *review.File, settings FoldSettings, show ...int) []Row {
 	lines := file.Diff.Lines
 	visible := make([]bool, len(lines))
 	for index, line := range lines {
@@ -68,6 +74,11 @@ func BuildRows(file *review.File, settings FoldSettings) []Row {
 	for _, kept := range keep {
 		for index := max(0, kept.First); index <= min(len(lines)-1, kept.Last); index++ {
 			visible[index] = true
+		}
+	}
+	for _, line := range show {
+		if line >= 0 && line < len(lines) {
+			visible[line] = true
 		}
 	}
 

@@ -38,6 +38,16 @@ type pullRequest struct {
 	// fetching delivers a pull request being opened in the background.
 	fetching       chan fetchResult
 	fetchingNumber int
+	// detected says the pull request was found for the branch reviewed
+	// with plain goreview (github.detect): it adds its header, threads and
+	// checks, and leaves the diff, navigation and last review alone.
+	detected bool
+	// discussion is the threads and checks, once read; reading delivers a
+	// read under way; placed is each review file's threads on their lines.
+	discussion    github.Discussion
+	hasDiscussion bool
+	reading       chan discussionResult
+	placed        map[*review.File][]placedThread
 
 	banner      *widget.Text
 	description *fixedHeight
@@ -97,7 +107,7 @@ func failPull(directory string, err error) {
 // usePull puts goreview pr on show: the header line above the code, the
 // description panel, navigation at the pull request's head, and the list,
 // open from the start when there is no pull request yet.
-func (app *app) usePull(directory string, folder string, opened github.Opened, face *text.Face) {
+func (app *app) usePull(directory string, folder string, opened github.Opened, detected bool, face *text.Face) {
 	theme := codeview.DarkTheme
 	scale := app.scale
 	pull := &pullRequest{
@@ -107,6 +117,7 @@ func (app *app) usePull(directory string, folder string, opened github.Opened, f
 		checkout: app.navigator.root,
 		worktree: github.NewWorktree(directory, folder, opened.Pull.Number),
 		places:   map[int]string{},
+		detected: detected,
 	}
 	app.pull = pull
 
@@ -153,6 +164,7 @@ func (app *app) usePull(directory string, folder string, opened github.Opened, f
 
 	app.newPullList(face)
 	app.view.OnDescription = app.toggleDescription
+	app.view.ExtraHelp = []codeview.HelpKey{{Key: "p", Label: "pull requests"}, {Key: "i", Label: "description"}, {Key: "t", Label: "threads"}}
 	app.showPull()
 	if opened.Pull.Number == 0 {
 		app.openPullList()
@@ -163,19 +175,24 @@ func (app *app) usePull(directory string, folder string, opened github.Opened, f
 func (app *app) showPull() {
 	pull := app.pull
 	if pull.opened.Pull.Number == 0 {
-		pull.banner.Label = "No pull request for this branch   ·   p: open pull requests"
+		pull.banner.Label = "No pull request for this branch · p lists the open ones"
 		pull.area.SetText("No pull request open.")
 		app.rangeTitle = "no pull request"
 		return
 	}
-	app.rangeTitle = pull.opened.Pull.Name()
-	app.loader.Arguments = pull.opened.Arguments()
-	pull.banner.Label = pull.opened.Pull.Header() + "   ·   i: description   ·   p: pull requests"
+	pull.hasDiscussion = false
+	app.showBanner()
 	body := markdown.Render(pull.opened.Pull.Body, markdownStyle)
 	if body == "" {
 		body = "No description."
 	}
 	pull.area.SetText(body)
+	app.readDiscussion()
+	if pull.detected {
+		return
+	}
+	app.rangeTitle = pull.opened.Pull.Name()
+	app.loader.Arguments = pull.opened.Arguments()
 	pull.seen = github.Seen(pull.client.Directory, pull.opened.Pull.Number)
 	app.placeNavigation()
 }
@@ -208,7 +225,7 @@ func (app *app) placeNavigation() {
 // when it was last reviewed at another head than the one on show.
 func (app *app) withSince(commitRange session.Range) session.Range {
 	pull := app.pull
-	if pull == nil || pull.opened.Pull.Number == 0 {
+	if pull == nil || pull.opened.Pull.Number == 0 || pull.detected {
 		return commitRange
 	}
 	if seen := github.Seen(pull.client.Directory, pull.opened.Pull.Number); seen != "" && seen != pull.opened.Head {
@@ -227,7 +244,7 @@ func (app *app) sinceArguments() []string {
 // after it is on show.
 func (app *app) markSeen() {
 	pull := app.pull
-	if pull == nil || pull.opened.Pull.Number == 0 || pull.seen == pull.opened.Head {
+	if pull == nil || pull.opened.Pull.Number == 0 || pull.detected || pull.seen == pull.opened.Head {
 		return
 	}
 	if err := github.MarkSeen(pull.client.Directory, pull.opened.Pull.Number, pull.opened.Head); err != nil {
@@ -243,6 +260,10 @@ func (app *app) refreshPull() (string, error) {
 	pull := app.pull
 	if pull.fetching != nil {
 		return "", fmt.Errorf("still fetching #%d", pull.fetchingNumber)
+	}
+	if pull.detected {
+		app.refreshDetected()
+		return "", nil
 	}
 	opened, err := github.Open(pull.client, strconv.Itoa(pull.opened.Pull.Number))
 	if err != nil {
@@ -323,7 +344,7 @@ func (app *app) applyPull(opened github.Opened) {
 			pull.places[number] = app.view.Review().Files[index].Diff.Path()
 		}
 	}
-	pull.opened = opened
+	pull.opened, pull.detected = opened, false
 	pull.worktree = github.NewWorktree(pull.client.Directory, pull.folder, opened.Pull.Number)
 	*app.loader = next
 	app.closePullList()

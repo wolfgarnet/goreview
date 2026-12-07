@@ -35,6 +35,10 @@ type Context struct {
 	Code string
 	// Old says Code is from before the changes: a unit on removed lines.
 	Old bool
+	// Pull is the pull request under review: its title and description.
+	Pull string
+	// Threads are the review threads on the code asked about, written out.
+	Threads string
 	// Selection is the text the reviewer selected, if any.
 	Selection string
 }
@@ -183,6 +187,9 @@ func writeContext(builder *strings.Builder, context Context) {
 	if context.Reviewing != "" {
 		fmt.Fprintf(builder, "\nUnder review: %s\n", context.Reviewing)
 	}
+	if context.Pull != "" {
+		fmt.Fprintf(builder, "\nThe pull request:\n%s\n", context.Pull)
+	}
 	if context.Subject == "" {
 		fmt.Fprintf(builder, "\nThe change:\n%s", context.Change)
 		if context.Code != "" {
@@ -203,5 +210,8 @@ func writeContext(builder *strings.Builder, context Context) {
 	}
 	if context.Selection != "" {
 		fmt.Fprintf(builder, "\nThe reviewer selected this text:\n%s\n", context.Selection)
+	}
+	if context.Threads != "" {
+		fmt.Fprintf(builder, "\nReview threads on it:\n%s\n", context.Threads)
 	}
 }

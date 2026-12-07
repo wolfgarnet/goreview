@@ -1,0 +1,293 @@
+package main
+
+import (
+	"fmt"
+	"log"
+	"strings"
+	"time"
+
+	"github.com/wolfgarnet/goreview/codeview"
+	"github.com/wolfgarnet/goreview/diff"
+	"github.com/wolfgarnet/goreview/github"
+	"github.com/wolfgarnet/goreview/review"
+)
+
+// maxMove is how far a thread's line may have moved, in lines, and still be
+// found by its text. Further, and it goes to the top of its file.
+const maxMove = 40
+
+// maxBackground and maxThreads cap what the pull request adds to a question,
+// in bytes, so a long one doesn't swamp the change.
+const (
+	maxBackground = 4096
+	maxThreads    = 4096
+)
+
+// discussionResult is a discussion read in the background, for the pull
+// request and head it was read for.
+type discussionResult struct {
+	number     int
+	head       string
+	discussion github.Discussion
+	err        error
+}
+
+// placedThread is a thread on a line of a review file, -1 for none.
+type placedThread struct {
+	line   int
+	thread github.Thread
+}
+
+// readDiscussion reads the threads and checks of the pull request on show,
+// in the background; pollDiscussion takes them.
+func (app *app) readDiscussion() {
+	pull := app.pull
+	if pull == nil || pull.opened.Pull.Number == 0 {
+		return
+	}
+	results := make(chan discussionResult, 1)
+	pull.reading = results
+	client, opened := pull.client, pull.opened
+	go func() {
+		discussion, err := client.Discussion(opened.Pull)
+		results <- discussionResult{number: opened.Pull.Number, head: opened.Pull.HeadRefOid, discussion: discussion, err: err}
+	}()
+}
+
+// pollDiscussion takes a discussion read in the background, on the UI's
+// goroutine. One read for another pull request or head is dropped.
+func (app *app) pollDiscussion() {
+	pull := app.pull
+	if pull == nil || pull.reading == nil {
+		return
+	}
+	select {
+	case result := <-pull.reading:
+		pull.reading = nil
+		if result.number != pull.opened.Pull.Number || result.head != pull.opened.Pull.HeadRefOid {
+			return
+		}
+		if result.err != nil {
+			// Threads and checks are extra: the review goes on without them.
+			log.Printf("reading threads and checks of #%d: %v", result.number, result.err)
+			if !pull.detected {
+				app.view.Notify("Threads and checks not read: " + result.err.Error())
+			}
+			return
+		}
+		pull.discussion, pull.hasDiscussion = result.discussion, true
+		app.showBanner()
+		app.placeDiscussion()
+	default:
+	}
+}
+
+// showBanner writes the header line: the pull request, and its checks.
+func (app *app) showBanner() {
+	pull := app.pull
+	label := pull.opened.Pull.Header()
+	if summary := pull.discussion.Summary(); pull.hasDiscussion && summary != "" {
+		label += " · " + summary
+	}
+	pull.banner.Label = label
+}
+
+// placeDiscussion puts the threads and check messages under their lines in
+// every file of the review on show.
+func (app *app) placeDiscussion() {
+	pull := app.pull
+	if pull == nil {
+		return
+	}
+	app.view.ClearAnnotations()
+	pull.placed = map[*review.File][]placedThread{}
+	if !pull.hasDiscussion {
+		return
+	}
+	now := time.Now()
+	for _, file := range app.view.Review().Files {
+		path := file.Diff.Path()
+		var annotations []codeview.Annotation
+		for _, thread := range pull.discussion.Threads {
+			if thread.Path != path {
+				continue
+			}
+			line := placeThread(file.Diff, thread)
+			pull.placed[file] = append(pull.placed[file], placedThread{line: line, thread: thread})
+			annotations = append(annotations, threadAnnotation(thread, line, now))
+		}
+		for _, message := range pull.discussion.Annotations {
+			if message.Path != path {
+				continue
+			}
+			line := placeLine(file.Diff, "RIGHT", message.Line, "")
+			annotations = append(annotations, checkAnnotation(message, line))
+		}
+		if len(annotations) > 0 {
+			app.view.SetAnnotations(file, annotations)
+		}
+	}
+}
+
+// placeThread finds a thread's line in a review file, or -1.
+func placeThread(file *diff.File, thread github.Thread) int {
+	if thread.Line == 0 {
+		return -1 // outdated: its line is gone
+	}
+	return placeLine(file, thread.Side, thread.Line, thread.Text)
+}
+
+// placeLine finds a line, numbered on one side (LEFT is the old file), in a
+// review file. With its text known, a line that reads otherwise is looked
+// for nearby by that text, nearest first, since the review may not be at
+// the head the line was numbered on.
+func placeLine(file *diff.File, side string, number int, text string) int {
+	oldSide, newSide := file.Sides()
+	lines := newSide.Lines
+	if side == "LEFT" {
+		lines = oldSide.Lines
+	}
+	at := number - 1
+	reads := func(index int) bool {
+		return index >= 0 && index < len(lines) && (text == "" || file.Lines[lines[index]].Text == text)
+	}
+	if reads(at) {
+		return lines[at]
+	}
+	if text == "" {
+		return -1
+	}
+	for distance := 1; distance <= maxMove; distance++ {
+		for _, index := range []int{at - distance, at + distance} {
+			if reads(index) {
+				return lines[index]
+			}
+		}
+	}
+	return -1
+}
+
+// threadAnnotation shows a thread: its first comment's first line and how
+// many replies, open to all of it while it is under discussion.
+func threadAnnotation(thread github.Thread, line int, now time.Time) codeview.Annotation {
+	annotation := codeview.Annotation{Line: line, Label: "talk", Tone: codeview.ToneComment, Open: true}
+	var summary strings.Builder
+	if len(thread.Comments) > 0 {
+		first := thread.Comments[0]
+		fmt.Fprintf(&summary, "%s: %s", first.Author, firstLine(first.Body))
+		annotation.Key = fmt.Sprintf("thread:%s:%s:%d", thread.Path, first.Author, first.At.Unix())
+	}
+	if replies := len(thread.Comments) - 1; replies == 1 {
+		summary.WriteString(" (1 reply)")
+	} else if replies > 1 {
+		fmt.Fprintf(&summary, " (%d replies)", replies)
+	}
+	var state []string
+	if thread.Resolved {
+		state = append(state, "resolved")
+	}
+	if thread.Outdated {
+		state = append(state, "outdated")
+	}
+	if line < 0 && thread.Line > 0 {
+		state = append(state, fmt.Sprintf("was line %d", thread.Line))
+	}
+	if len(state) > 0 {
+		annotation.Tone, annotation.Open = codeview.ToneDone, false
+		fmt.Fprintf(&summary, " · %s", strings.Join(state, ", "))
+	}
+	if line < 0 {
+		annotation.Open = false
+	}
+	annotation.Summary = summary.String()
+	var body []string
+	for _, comment := range thread.Comments {
+		body = append(body, fmt.Sprintf("%s, %s:\n%s", comment.Author, when(comment.At, now), strings.TrimSpace(comment.Body)))
+	}
+	annotation.Body = strings.Join(body, "\n\n")
+	return annotation
+}
+
+// checkAnnotation shows a check's message; failures start open.
+func checkAnnotation(message github.Annotation, line int) codeview.Annotation {
+	annotation := codeview.Annotation{
+		Key:  fmt.Sprintf("check:%s:%s:%d:%s", message.Check, message.Path, message.Line, message.Title),
+		Line: line,
+		Body: message.Message,
+	}
+	switch message.Level {
+	case "failure":
+		annotation.Label, annotation.Tone, annotation.Open = "fail", codeview.ToneFailure, line >= 0
+	case "warning":
+		annotation.Label, annotation.Tone = "warn", codeview.ToneWarning
+	default:
+		annotation.Label, annotation.Tone = "info", codeview.ToneDone
+	}
+	title := message.Title
+	if title == "" {
+		title = firstLine(message.Message)
+	}
+	annotation.Summary = message.Check + ": " + title
+	if line < 0 {
+		annotation.Summary += fmt.Sprintf(" · line %d", message.Line)
+	}
+	return annotation
+}
+
+func firstLine(text string) string {
+	text = strings.TrimSpace(text)
+	if index := strings.IndexByte(text, '\n'); index >= 0 {
+		return strings.TrimSpace(text[:index]) + " …"
+	}
+	return text
+}
+
+// pullBackground is the pull request's title and description for a
+// question, cut to maxBackground; "" outside a pull request.
+func (app *app) pullBackground() string {
+	pull := app.pull
+	if pull == nil || pull.opened.Pull.Number == 0 {
+		return ""
+	}
+	return capText(pull.opened.Pull.Name()+"\n\n"+strings.TrimSpace(pull.opened.Pull.Body), maxBackground)
+}
+
+// threadsBetween are the threads on the lines first to last of a file,
+// written out for a question, cut to maxThreads.
+func (app *app) threadsBetween(file *review.File, first int, last int) string {
+	pull := app.pull
+	if pull == nil {
+		return ""
+	}
+	var threads []string
+	for _, placed := range pull.placed[file] {
+		if placed.line < first || placed.line > last {
+			continue
+		}
+		var comments []string
+		for _, comment := range placed.thread.Comments {
+			comments = append(comments, comment.Author+": "+strings.TrimSpace(comment.Body))
+		}
+		state := ""
+		if placed.thread.Resolved {
+			state = " (resolved)"
+		}
+		line := file.Diff.Lines[placed.line]
+		threads = append(threads, fmt.Sprintf("On the line %q%s:\n%s", strings.TrimSpace(line.Text), state, strings.Join(comments, "\n")))
+	}
+	return capText(strings.Join(threads, "\n\n"), maxThreads)
+}
+
+// capText cuts text to at most limit bytes, at a rune, saying so.
+func capText(text string, limit int) string {
+	if len(text) <= limit {
+		return text
+	}
+	cut := limit
+	for cut > 0 && !utf8RuneStart(text[cut]) {
+		cut--
+	}
+	return text[:cut] + "\n(cut)"
+}
+
+func utf8RuneStart(character byte) bool { return character&0xC0 != 0x80 }

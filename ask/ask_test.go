@@ -288,3 +288,14 @@ func TestUnitContextIsCapped(t *testing.T) {
 	assert.Equal(t, "  501  x", lines[0], "centred on the line asked about")
 	assert.Contains(t, context.Subject, "lines 501–900 (cut to the lines around the one asked about)")
 }
+
+func TestPullAndThreadsInThePrompt(t *testing.T) {
+	context := ChangeContext(changedFile(), 0, "", "")
+	assert.NotContains(t, FirstPrompt(context, "?"), "The pull request:", "none outside a pull request")
+
+	context.Pull, context.Threads = "#7 Add x\n\nIt adds x.", "On the line \"x\":\nana: Why?"
+	prompt := FirstPrompt(context, "?")
+	assert.Contains(t, prompt, "The pull request:\n#7 Add x\n\nIt adds x.\n")
+	assert.Contains(t, prompt, "Review threads on it:\nOn the line \"x\":\nana: Why?\n")
+	assert.Less(t, strings.Index(prompt, "The pull request:"), strings.Index(prompt, "The change:"), "the pull request first")
+}

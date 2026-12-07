@@ -136,6 +136,90 @@ func (wrapper *fixedHeight) resize(updateObject *widget.UpdateObject) {
 	}
 }
 
+// sideWidth wraps the left column, reporting a width the reviewer sets by
+// dragging the gap to its right. The gap belongs to no widget, so a drag
+// there takes nothing from the list's scrollbar or the code.
+type sideWidth struct {
+	*widget.Container
+	width int
+	// gap is the space to the right where a drag starts; minimum the
+	// narrowest it gets; keepCode how much of the window it leaves.
+	gap        int
+	minimum    int
+	keepCode   int
+	dragging   bool
+	dragStart  int
+	widthStart int
+	hovering   bool
+}
+
+func newSideWidth(container *widget.Container, width int, gap int, scale float64) *sideWidth {
+	return &sideWidth{
+		Container: container,
+		width:     width,
+		gap:       gap,
+		minimum:   int(160 * scale),
+		keepCode:  int(400 * scale),
+	}
+}
+
+func (wrapper *sideWidth) PreferredSize() (int, int) {
+	_, height := wrapper.Container.PreferredSize()
+	return wrapper.width, height
+}
+
+// Update drags the right edge before the column's own widgets see the
+// mouse.
+func (wrapper *sideWidth) Update(updateObject *widget.UpdateObject) {
+	rect := wrapper.GetWidget().Rect
+	cursorX, cursorY := ebiten.CursorPosition()
+	onEdge := cursorY >= rect.Min.Y && cursorY < rect.Max.Y && cursorX >= rect.Max.X && cursorX < rect.Max.X+wrapper.gap
+	if onEdge && inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
+		wrapper.dragging, wrapper.dragStart, wrapper.widthStart = true, cursorX, wrapper.width
+	}
+	if wrapper.dragging {
+		if !ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft) {
+			wrapper.dragging = false
+		} else {
+			width := wrapper.widthStart + cursorX - wrapper.dragStart
+			if parent := wrapper.GetWidget().Parent(); parent != nil {
+				width = min(width, parent.Rect.Dx()-wrapper.keepCode)
+			}
+			width = max(width, wrapper.minimum)
+			if width != wrapper.width {
+				wrapper.width = width
+				updateObject.RelayoutRequested = true
+			}
+		}
+	}
+	hovering := onEdge || wrapper.dragging
+	if hovering != wrapper.hovering {
+		wrapper.hovering = hovering
+		if hovering {
+			ebiten.SetCursorShape(ebiten.CursorShapeEWResize)
+		} else {
+			ebiten.SetCursorShape(ebiten.CursorShapeDefault)
+		}
+	}
+	if !wrapper.dragging {
+		wrapper.Container.Update(updateObject)
+	}
+}
+
+// Render draws a grip in the gap, brighter while the mouse is on it.
+func (wrapper *sideWidth) Render(screen *ebiten.Image) {
+	wrapper.Container.Render(screen)
+	rect := wrapper.GetWidget().Rect
+	shade := codeview.DarkTheme.TickChecked
+	if wrapper.hovering {
+		shade = codeview.DarkTheme.Dim
+	}
+	height, thickness := float32(wrapper.gap*8), float32(max(2, wrapper.gap/3))
+	x := float32(rect.Max.X) + (float32(wrapper.gap)-thickness)/2
+	y := float32(rect.Min.Y) + (float32(rect.Dy())-height)/2
+	vector.DrawFilledRect(screen, x, y, thickness, height, shade, false)
+}
+
 // Render draws a grip on the top edge of a resizable panel, brighter while
 // the mouse is on it.
 func (wrapper *fixedHeight) Render(screen *ebiten.Image) {

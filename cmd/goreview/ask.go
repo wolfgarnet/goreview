@@ -202,10 +202,13 @@ type askTarget struct {
 
 // changeTarget is a change as a target.
 func (app *app) changeTarget(file *review.File, change int, selection string) askTarget {
+	context := ask.ChangeContext(file, change, app.title, selection)
+	context.Pull = app.pullBackground()
+	context.Threads = app.threadsBetween(file, file.Changes[change].First, file.Changes[change].Last)
 	return askTarget{
 		key:     "change:" + file.Diff.Path() + ":" + file.Changes[change].ID,
 		about:   export.Location(file.Diff, file.Changes[change]),
-		context: ask.ChangeContext(file, change, app.title, selection),
+		context: context,
 		file:    file,
 		change:  change,
 	}

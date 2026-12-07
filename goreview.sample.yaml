@@ -1,0 +1,51 @@
+# Every goreview setting, with its default value.
+#
+# Copy what you want to change to one of:
+#   ~/.config/goreview/config.yaml   yours, for every repository
+#   .goreview.yaml                   the repository's, in its root; wins over yours
+# .yml works too. Unknown keys are errors, so a typo never silently does nothing.
+# config/sample_test.go checks this file against the built-in defaults.
+
+fold:
+  minimum: 4          # shortest run of unchanged lines worth folding
+
+context:
+  lines: 6            # lines either side of a change outside any unit,
+                      # or in a unit too long to show whole
+  always: 2           # lines either side of every change, even inside a unit
+  go:
+    maxLines: 150     # longest Go declaration shown whole
+  json:
+    maxLines: 40      # longest JSON object or array shown around a change
+  indentation:
+    maxLines: 40      # longest indentation block shown whole
+
+display:
+  tabWidth: 4
+  fontSize: 14        # before HiDPI scaling; -fontsize overrides
+  layout: unified     # unified, or split: old and new side by side (s switches)
+
+ai:
+  agent: ""           # claude, codex or gemini; empty: the first found on PATH
+  command: []         # any other agent: program and arguments, reading the
+                      # prompt on standard input; wins over agent.
+                      # Example: [my-agent, --quiet]
+  quick: []           # one-click questions in the right-click menu. Example:
+                      #   - label: What could break?
+                      #     question: What could this break elsewhere in the repository?
+  explain:            # what each Explain entry in the right-click menu asks
+    change: "Explain what this change does and why it might have been made. Point out anything that looks wrong."
+    unit: "Explain what this code does: its purpose, how it works, and what uses it. Point out anything surprising."
+    identifier: "Explain what this is and does, and what it does where it is used here."
+    selection: "Explain what the selected code does, in the context of the code around it."
+
+github:
+  detect: false       # plain goreview looks up the branch's pull request
+                      # through gh, for its header, threads and checks
+
+fileTypes: {}         # how code units are found per file: go, json, indentation
+                      # or lines. A pattern without a slash matches the file
+                      # name, with a slash the path from the repository root.
+                      # Example:
+                      #   "*.data": json
+                      #   "vendor/*": lines

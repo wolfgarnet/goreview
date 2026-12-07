@@ -152,7 +152,9 @@ func main() {
 	app.view.OnCopy = app.copyToClipboard
 	app.newNavigator(*directory, &listFace)
 	if pull != nil {
-		app.usePull(*directory, folder, *pull, &listFace)
+		app.usePull(*directory, folder, *pull, false, &listFace)
+	} else if settings.GitHub.Detect {
+		app.detectPull(*directory, folder, &listFace)
 	}
 	app.view.OnPullList = app.openPullList
 	app.quick, app.explain = settings.AI.Quick, settings.AI.Explain
@@ -195,6 +197,9 @@ type app struct {
 	banner *widget.Container
 	// pull is the pull request under review, or nil.
 	pull *pullRequest
+	// detecting is the branch's pull request being looked up, for
+	// github.detect.
+	detecting *detecting
 	// quick are the configured questions the context menu offers, and
 	// explain what its Explain entries ask.
 	quick   []config.Quick
@@ -222,7 +227,7 @@ func newApp(reviewed *review.Review, codeFace *text.GoTextFace, listFace *text.F
 		widget.ContainerOpts.Layout(widget.NewGridLayout(
 			widget.GridLayoutOpts.Columns(2),
 			widget.GridLayoutOpts.Stretch([]bool{false, true}, []bool{true}),
-			widget.GridLayoutOpts.Spacing(int(2*scale), 0),
+			widget.GridLayoutOpts.Spacing(int(6*scale), 0),
 		)),
 	)
 
@@ -266,7 +271,7 @@ func newApp(reviewed *review.Review, codeFace *text.GoTextFace, listFace *text.F
 		)),
 	)
 	result.left.AddChild(&fixedHeight{Container: widget.NewContainer()}, result.list)
-	root.AddChild(result.left)
+	root.AddChild(newSideWidth(result.left, int(380*scale), int(6*scale), scale))
 	root.AddChild(result.right)
 	result.ui = &ebitenui.UI{Container: root}
 
@@ -389,12 +394,15 @@ func (app *app) showReview(reviewed *review.Review) {
 	app.setEntries(reviewed)
 	app.forgetPlaces()
 	app.view.SetReview(reviewed)
+	if app.pull != nil {
+		app.placeDiscussion()
+	}
 	app.startIndexing(reviewed)
 	app.applyChoice()
 }
 
 func (app *app) newFileList(face *text.Face) *widget.List {
-	return app.newList(face, int(380*app.scale),
+	return app.newList(face, 0,
 		func(entry any) string { return fileLabel(entry.(*review.File)) },
 		func(entry any) {
 			if app.following {
@@ -500,6 +508,8 @@ func (app *app) Update() error {
 	}
 	app.pollIndex()
 	app.pollPull()
+	app.pollDiscussion()
+	app.pollDetect()
 	app.updatePullList()
 	app.updateEditor()
 	app.updateSearch()

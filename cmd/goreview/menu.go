@@ -257,11 +257,14 @@ func (app *app) unitTarget(target codeview.Target) (unitAsk, bool) {
 	}
 	first, last := side.Lines[unit.First], side.Lines[unit.Last]
 	path := file.Diff.Path()
+	context := ask.UnitContext(file, first, last, target.Line, unit.Name, app.title, target.Selection)
+	context.Pull = app.pullBackground()
+	context.Threads = app.threadsBetween(file, first, last)
 	return unitAsk{
 		askTarget: askTarget{
 			key:     fmt.Sprintf("unit:%s:%d:%s", path, first, unit.Name),
 			about:   unit.Name + " in " + path,
-			context: ask.UnitContext(file, first, last, target.Line, unit.Name, app.title, target.Selection),
+			context: context,
 			file:    file,
 			change:  -1,
 		},

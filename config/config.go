@@ -72,6 +72,12 @@ type Config struct {
 		Explain Explain `yaml:"explain"`
 	} `yaml:"ai"`
 
+	GitHub struct {
+		// Detect looks up the pull request of the branch reviewed with plain
+		// goreview, to show its header, threads and checks.
+		Detect bool `yaml:"detect"`
+	} `yaml:"github"`
+
 	// FileTypes maps a file-name pattern to how its code units are found:
 	// go, json, indentation or lines. A pattern with a slash matches the
 	// path from the repository root, otherwise just the file name.

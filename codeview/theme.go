@@ -28,14 +28,16 @@ type Theme struct {
 	Fresh             color.Color
 	Note              color.Color
 	NoteBackground    color.Color
-	Selection         color.Color
-	Match             color.Color
-	MatchCurrent      color.Color
-	Jump              color.Color
-	Hover             color.Color
-	ScrollTrack       color.Color
-	ScrollThumb       color.Color
-	Syntax            map[syntax.Kind]color.Color
+	// AnnotationBackground is behind threads and check messages.
+	AnnotationBackground color.Color
+	Selection            color.Color
+	Match                color.Color
+	MatchCurrent         color.Color
+	Jump                 color.Color
+	Hover                color.Color
+	ScrollTrack          color.Color
+	ScrollThumb          color.Color
+	Syntax               map[syntax.Kind]color.Color
 }
 
 // Dimmed fades a text colour, for code in a change already checked off.
@@ -54,33 +56,34 @@ func hex(value uint32) color.NRGBA {
 
 // DarkTheme is the default theme.
 var DarkTheme = Theme{
-	Background:        hex(0x0d1117),
-	HeaderBackground:  hex(0x161b22),
-	FoldBackground:    hex(0x131a24),
-	Text:              hex(0xe6edf3),
-	Dim:               hex(0x7d8590),
-	LineNumber:        hex(0x56606b),
-	Accent:            hex(0x2f81f7),
-	AddedBackground:   hex(0x15301f),
-	AddedChecked:      hex(0x131c18),
-	AddedMarker:       hex(0x3fb950),
-	AddedWord:         hex(0x1f6b38),
-	RemovedBackground: hex(0x3a1a1f),
-	RemovedChecked:    hex(0x1e1619),
-	RemovedMarker:     hex(0xf85149),
-	RemovedWord:       hex(0x82303a),
-	ModifiedMarker:    hex(0xd29922),
-	TickChecked:       hex(0x30363d),
-	Fresh:             hex(0xe3b341),
-	Note:              hex(0x58a6ff),
-	NoteBackground:    hex(0x14203a),
-	Selection:         color.NRGBA{0x38, 0x8b, 0xfd, 0x66},
-	Match:             color.NRGBA{0xbb, 0x80, 0x09, 0x66},
-	MatchCurrent:      color.NRGBA{0xff, 0xb0, 0x20, 0xaa},
-	Jump:              color.NRGBA{0x3f, 0xb9, 0x50, 0x80},
-	Hover:             color.NRGBA{0x38, 0x8b, 0xfd, 0x33},
-	ScrollTrack:       hex(0x10151c),
-	ScrollThumb:       color.NRGBA{0x8b, 0x94, 0x9e, 0x40},
+	Background:           hex(0x0d1117),
+	HeaderBackground:     hex(0x161b22),
+	FoldBackground:       hex(0x131a24),
+	Text:                 hex(0xe6edf3),
+	Dim:                  hex(0x7d8590),
+	LineNumber:           hex(0x56606b),
+	Accent:               hex(0x2f81f7),
+	AddedBackground:      hex(0x15301f),
+	AddedChecked:         hex(0x131c18),
+	AddedMarker:          hex(0x3fb950),
+	AddedWord:            hex(0x1f6b38),
+	RemovedBackground:    hex(0x3a1a1f),
+	RemovedChecked:       hex(0x1e1619),
+	RemovedMarker:        hex(0xf85149),
+	RemovedWord:          hex(0x82303a),
+	ModifiedMarker:       hex(0xd29922),
+	TickChecked:          hex(0x30363d),
+	Fresh:                hex(0xe3b341),
+	Note:                 hex(0x58a6ff),
+	NoteBackground:       hex(0x14203a),
+	AnnotationBackground: hex(0x1f1b2b),
+	Selection:            color.NRGBA{0x38, 0x8b, 0xfd, 0x66},
+	Match:                color.NRGBA{0xbb, 0x80, 0x09, 0x66},
+	MatchCurrent:         color.NRGBA{0xff, 0xb0, 0x20, 0xaa},
+	Jump:                 color.NRGBA{0x3f, 0xb9, 0x50, 0x80},
+	Hover:                color.NRGBA{0x38, 0x8b, 0xfd, 0x33},
+	ScrollTrack:          hex(0x10151c),
+	ScrollThumb:          color.NRGBA{0x8b, 0x94, 0x9e, 0x40},
 	Syntax: map[syntax.Kind]color.Color{
 		syntax.Plain:    hex(0xe6edf3),
 		syntax.Keyword:  hex(0xff7b72),

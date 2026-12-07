@@ -127,6 +127,12 @@ type CodeView struct {
 	hover   hoverMark
 	// pointer is set while the mouse cursor is the hand, to set it once.
 	pointer bool
+	// annotations are what the app put under lines, per file; opened holds
+	// the ones the reviewer opened or closed, by key.
+	annotations map[*review.File][]Annotation
+	opened      map[string]bool
+	// ExtraHelp are keys the app adds to the footer's help line.
+	ExtraHelp []HelpKey
 	// OnContextMenu gives the entries for a right-click on a target; none
 	// means no menu.
 	OnContextMenu func(target Target) []MenuItem
@@ -340,10 +346,12 @@ func (view *CodeView) rebuildRows() {
 	view.selection, view.selecting = Selection{}, false
 	view.splitRows = view.wantSplit()
 	view.noteColumns = view.wrapColumns()
-	view.rows = AddNotes(view.file, BuildRows(view.file, view.folds), view.noteColumns)
+	annotations := view.annotations[view.file]
+	view.rows = AddNotes(view.file, BuildRows(view.file, view.folds, annotatedLines(annotations)...), view.noteColumns)
 	if view.splitRows {
 		view.rows = SplitRows(view.rows, view.file.Diff.Lines)
 	}
+	view.rows = AddAnnotations(view.rows, annotations, view.isOpen, view.noteColumns, view.splitRows)
 	view.changeRow = make([]int, len(view.file.Changes))
 	for index, change := range view.file.Changes {
 		view.changeRow[index] = view.rowOfLine(change.First)
@@ -756,6 +764,8 @@ func (view *CodeView) handleKeys() {
 		}
 	case inpututil.IsKeyJustPressed(ebiten.KeyE):
 		view.toggleAllFolds()
+	case inpututil.IsKeyJustPressed(ebiten.KeyT):
+		view.toggleAllAnnotations()
 	case inpututil.IsKeyJustPressed(ebiten.KeyS):
 		view.SetSplit(!view.split)
 	case inpututil.IsKeyJustPressed(ebiten.KeyM):
@@ -1112,6 +1122,10 @@ func (view *CodeView) click(cursor image.Point, geometry layout) {
 		view.rebuildRows()
 		return
 	}
+	if row.Kind == RowAnnotation {
+		view.toggleAnnotation(row)
+		return
+	}
 	if row.Change < 0 {
 		return
 	}
@@ -1196,6 +1210,8 @@ func (view *CodeView) drawBody(screen *ebiten.Image, geometry layout) {
 				view.drawText(body, "note", labelX, top, theme.Note, text.AlignEnd)
 			}
 			view.drawText(body, row.Note, geometry.codeX, top, theme.Text, text.AlignStart)
+		case row.Kind == RowAnnotation:
+			view.drawAnnotationRow(body, geometry, row, left, top, width)
 		case geometry.split:
 			view.drawSplitRow(screen, body, geometry, index, row, top)
 		default:
@@ -1523,11 +1539,50 @@ func (view *CodeView) drawFooter(screen *ebiten.Image, geometry layout) {
 	case view.noticeTicks > 0:
 		view.drawText(screen, view.notice, float64(footer.Min.X)+12*view.scale, top, view.theme.Fresh, text.AlignStart)
 	default:
-		help := "n/N change   u unreviewed   x review+next   space toggle   c note   a ask AI   m export   / find   < > commit   ctrl+click definition   alt+← back   e folds   s split   [ ] file   esc quit"
-		view.drawText(screen, help, float64(footer.Min.X)+12*view.scale, top, view.theme.Dim, text.AlignStart)
+		limit := float64(footer.Max.X) - 12*view.scale
+		if view.status != "" {
+			limit -= text.Advance(view.status, view.face) + 3*view.characterWidth
+		}
+		view.drawHelp(screen, float64(footer.Min.X)+12*view.scale, limit, top)
 	}
 	if view.status != "" {
 		view.drawText(screen, view.status, float64(footer.Max.X)-12*view.scale, top, view.theme.Dim, text.AlignEnd)
+	}
+}
+
+// HelpKey is a key and what it does, for the help line in the footer.
+type HelpKey struct {
+	Key   string
+	Label string
+}
+
+// help is the footer's keys, most useful first: those that don't fit the
+// width are left off the end.
+var help = []HelpKey{
+	{"n N", "change"}, {"u", "unreviewed"}, {"x", "review+next"}, {"space", "toggle"},
+	{"right-click", "menu"}, {"a", "ask AI"}, {"c", "note"},
+	{"/", "find"}, {"< >", "commit"}, {"ctrl+click", "definition"}, {"alt+←", "back"},
+	{"m", "export"}, {"e", "folds"}, {"s", "split"}, {"[ ]", "file"}, {"esc", "quit"},
+}
+
+// helpExtraAt is where ExtraHelp goes in the help line: after the review
+// keys, before the rest.
+const helpExtraAt = 7
+
+// drawHelp draws the keys bright and what they do dim, entries a short gap
+// apart, as many as fit before limit.
+func (view *CodeView) drawHelp(screen *ebiten.Image, x float64, limit float64, top float64) {
+	entries := append(append(append([]HelpKey{}, help[:helpExtraAt]...), view.ExtraHelp...), help[helpExtraAt:]...)
+	gap := 2 * view.characterWidth
+	for _, entry := range entries {
+		keyWidth := text.Advance(entry.Key, view.face)
+		width := keyWidth + view.characterWidth + text.Advance(entry.Label, view.face)
+		if x+width > limit {
+			return
+		}
+		view.drawText(screen, entry.Key, x, top, view.theme.Text, text.AlignStart)
+		view.drawText(screen, entry.Label, x+keyWidth+view.characterWidth, top, view.theme.Dim, text.AlignStart)
+		x += width + gap
 	}
 }
 

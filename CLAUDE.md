@@ -54,6 +54,12 @@ docs/          living specs
 - Comments say why, briefly.
 - The project stands alone. Do not name other projects in code or docs.
 
+## Settings
+
+- `goreview.sample.yaml` lists every setting with its default and a short
+  comment. Update it whenever a setting is added, removed, renamed or its
+  default changes. `config/sample_test.go` fails when it falls behind.
+
 ## Testing
 
 - Use testify: `assert`, and `require` when a test cannot go on.

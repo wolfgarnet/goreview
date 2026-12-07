@@ -66,6 +66,22 @@ file you were on, and checks are kept by content, so nothing is lost by
 switching. When the branch has no pull request, `goreview pr` opens with the
 list.
 
+Review threads show under the lines they are on, with every comment, its
+author and when. Resolved and outdated ones show as one line; click a
+thread to open or close it, and `t` opens or closes them all in the file. A
+thread whose line is gone, or no longer reads as it did, is listed at the
+top of its file. The line above the code counts the checks (`checks: 1
+failed, 12 passed`), and the messages checks leave on lines (a linter's,
+a test's) show under them like threads. Ask AI gets the pull request's
+title and description, and the threads on what you ask about.
+
+With `github.detect: true` in your configuration, plain `goreview` looks up
+the current branch's pull request in the background and, when there is one,
+shows its line, description, threads and checks beside your local diff. It
+fetches nothing, and the diff stays the one you asked git for. Without `gh`,
+or without a pull request, it shows nothing. This is for working on your own
+branch with the reviewers' threads beside the code.
+
 Each pull request remembers the head you last checked a change at. When the
 author has pushed since, the commit picker offers "Since last review", the
 diff from that head to the new one.
@@ -94,6 +110,7 @@ pull requests that are no longer open. A revision named `pr` is reached with
 | right-click, `Shift+F10` | the menu: explain or ask about the selection, the Go name, the change, or the function or block around the line; go to definition, references; mark, note, copy |
 | `i` | show or hide the pull request's description |
 | `p` | list open pull requests and open one (in `goreview pr`) |
+| `t` | open or close every thread and check message in the file |
 | `<` / `>` | review the previous / next commit of the range (see below) |
 | `/` or `Ctrl+F` | search this file: matches highlight as you type; Enter / Shift+Enter step through them |
 | `F3` / `Shift+F3` | next / previous match — also after the search is closed, bringing the last query back |
@@ -108,10 +125,12 @@ pull requests that are no longer open. A revision named `pr` is reached with
 | `j` `k`, arrows, PgUp/PgDn, Home/End, wheel | scroll |
 | `h` `l`, Shift+wheel | scroll sideways |
 
-Click a change's box to toggle it, a fold to open it, and the scrollbar (one
-tick per change, grey once reviewed) to jump. Drag the top edge of a pane
-under the code (the description, the AI panel, references, pull requests) to
-resize it.
+Click a change's box to toggle it, a fold to open it, a thread to open or
+close it, and the scrollbar (one tick per change, grey once reviewed) to
+jump. Drag the top edge of a pane under the code (the description, the AI
+panel, references, pull requests) to resize it, and the right edge of the
+file list to widen or narrow it. The line at the bottom shows the keys,
+as many as fit.
 
 ## Checks
 
@@ -268,36 +287,6 @@ never silently does nothing.
 - `.goreview.yaml` in the reviewed repository's root — the project's, and
   can be committed.
 
-Every setting, with its default:
-
-```yaml
-fold:
-  minimum: 4          # shortest run of unchanged lines worth folding
-context:
-  lines: 6            # lines either side of a change outside any unit,
-                      # or in a unit too long to show whole
-  always: 2           # lines either side of every change, even inside a unit
-  go:
-    maxLines: 150     # longest Go declaration shown whole
-  json:
-    maxLines: 40      # longest JSON object or array shown around a change
-  indentation:
-    maxLines: 40      # longest indentation block shown whole
-display:
-  tabWidth: 4
-  fontSize: 14        # before HiDPI scaling; -fontsize overrides
-  layout: unified     # unified, or split: old and new side by side (s switches)
-ai:
-  agent: ""           # claude, codex or gemini; empty: the first found on PATH
-  command: []         # any other agent: program and arguments, reading the
-                      # prompt on standard input; wins over agent
-  quick: []           # questions for the right-click menu: {label, question}
-  explain:
-    change: "Explain what this change does and why it might have been made. Point out anything that looks wrong."
-    unit: "Explain what this code does: its purpose, how it works, and what uses it. Point out anything surprising."
-    identifier: "Explain what this is and does, and what it does where it is used here."
-    selection: "Explain what the selected code does, in the context of the code around it."
-fileTypes:            # override how units are found: go, json, indentation, lines
-  "*.data": json      # a pattern without a slash matches the file name,
-  "vendor/*": lines   # with a slash the path from the repository root
-```
+Every setting, with its default and what it does, is in
+[`goreview.sample.yaml`](goreview.sample.yaml). Copy the parts you want to
+change.
