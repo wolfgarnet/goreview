@@ -1,0 +1,123 @@
+# Discussion panel — Living Spec
+
+## Goal
+See everything said on a pull request in one place: the comments in its
+conversation, every review with its message, every review thread with its
+file, line, state and replies, and the checks run on its head commit (CI,
+bots and apps), with their output. Comments and reviews by bots are marked
+as such. Today only threads on lines of the files under review show, under
+their lines, and checks show as a count in the header and messages on
+lines; the rest is never read.
+
+## Non-goals
+- Writing a new comment in the conversation, or editing or deleting one.
+  Replies to threads and resolving them work as now.
+- Reactions, review requests, labels, timeline events (pushes, renames,
+  force pushes).
+- More than 100 of each kind: the panel says when there are more, with a
+  link to the pull request.
+- Notifications or polling for new comments or finished checks. `r` reads
+  them again.
+- Re-running a check, or reading a job's whole log: the panel links to it.
+- Deployments and environments.
+
+## Assumptions & constraints
+- One GraphQL request, as today: the query gains the conversation's
+  `comments` and the `reviews`, `totalCount` of each kind, and more of each
+  check run (its output and app).
+- Bots are told apart by their author's GraphQL type, `Bot`.
+- A review's message and a thread's comments are Markdown, shown with the
+  `markdown` package as the description is.
+- The panel lives under the code, like the description, references and
+  send panels. It is open in `goreview pr` and when a branch's pull request
+  is detected (`github.detect`).
+- A thread outside the review can still be jumped to: navigation opens its
+  file at the pull request's head, as Go to definition does.
+
+## Affected areas
+- `github/discussion.go`: the query, `Discussion.Comments`,
+  `Discussion.Reviews`, counts.
+- `cmd/goreview/`: the panel, its key, jumping to a thread, the header
+  counts.
+- `README.md`.
+
+## Phases
+- [ ] **Phase 1 — Read it all and list it**: `d` opens the Discussion
+  panel. A list on top, one line per entry in time order: conversation
+  comments, reviews, threads. Under it, the selected entry in full. A click
+  on a thread jumps to its line. The header line gains a count: "5 threads,
+  2 unresolved · 3 comments".
+- [ ] **Phase 2 — Checks**: the checks on the head commit head the list,
+  failing ones first: name, app or workflow, state and time taken. Selected,
+  a check shows its output (title, summary and text, as Markdown), its
+  messages on lines, each jumpable, and a link to its page.
+- [ ] **Phase 3 — Act on it**: right-click a thread in the list to reply or
+  resolve, as under its line. Toggles show only unresolved threads, or hide
+  bots. Stepping keys go through unresolved threads, jumping to each.
+
+## Design notes
+
+### Reading (phase 1)
+- The query adds:
+  - `comments(first: 100) { totalCount nodes { author { login } body createdAt url } }`
+  - `reviews(first: 100) { totalCount nodes { author { login } state body submittedAt url } }`
+  - `totalCount` on `reviewThreads`, and `originalLine` on threads, for an
+    outdated thread's line.
+- `github.Comment` gains `URL`. New `github.Review` (named `PostedReview`, as
+  `Review` is what is sent): author, state, body, time, URL.
+- A review whose body is empty and that only holds thread comments is left
+  out of the list: its comments are in their threads. An approval or a
+  request for changes stays even when empty.
+- Authors are read as `author { login __typename }`. A `Bot` shows as
+  "name (bot)" everywhere, threads under lines included. A deleted account
+  shows as "ghost", as GitHub does.
+
+### The list (phase 1)
+- One line per entry, newest last:
+  - comment: `ana · 2 h ago · first line of the comment`
+  - review: `bo · 1 h ago · approved · first line of its message`
+  - thread: `ana · 3 h ago · a.go:12 · first line … (2 replies) · resolved`
+  State words: approved, changes requested, commented, dismissed;
+  resolved, outdated.
+- A thread's time is its first comment's.
+- The list is a `List` in a `fixedHeight`, as the other panels.
+
+### The detail (phase 1)
+- The selected entry in full, as Markdown: each comment of a thread headed
+  "author, when:", as the open annotation shows it.
+- Selecting a thread also jumps to it: under its line if its file is in the
+  review, else in the file opened by navigation at the head, on the new
+  side (an outdated thread at its `originalLine`, or the top when gone).
+- `Ctrl+C` in the detail copies its text as Markdown.
+
+### Checks (phase 2)
+- The query reads more of each `CheckRun`: `title summary text startedAt
+  completedAt`, and `checkSuite { app { name } workflowRun { workflow {
+  name } } }`. A `StatusContext` has its `description`.
+- Entries come before the discussion, under a "Checks on abc1234" line:
+  failing, then running or waiting, then passed and skipped.
+  - `✗ test · GitHub Actions / CI · failed after 3 m`
+  - `● lint · running for 40 s`
+  - `✓ coverage · codecov · passed`
+- The detail shows the output's title, summary and text as Markdown, then
+  its messages: `a.go:12 · warning · message`, one per line. A click on one
+  jumps to its line, as a thread does. Output longer than 64 kB is cut,
+  saying so.
+- A check's page link is in the detail; Ctrl+C copies it with the rest.
+- The header's checks summary stays as it is.
+
+### The header (phase 1)
+- After the checks summary: "· 5 threads, 2 unresolved · 3 comments". No
+  threads and no comments adds nothing.
+
+## Open questions
+- Bots that post the same comment again on every push (coverage reports)
+  fill the list. Fold repeats from one bot into the latest, with a count?
+  Decide once seen on real pull requests.
+
+## Revision history
+- v1 (2026-12-07): draft. Two phases: read and list everything, then reply,
+  resolve and step through unresolved threads from the panel.
+- v2 (2026-12-07): checks and bots added: checks as phase 2, acting on
+  entries moves to phase 3. Decided: a panel of its own at `d`, newest
+  last, not opened by itself.
