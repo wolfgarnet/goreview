@@ -84,7 +84,10 @@ and message, and every review thread with its file, line and state, wherever
 it is. Click one to read it in full; a thread also takes you to its line,
 opening its file at the pull request's head when it isn't in the review.
 Bots are marked "(bot)". The header counts threads, unresolved ones and
-comments. Right-click a thread, in the panel or under its line, to reply,
+comments. A bar beside the code marks the lines each thread is about (all of them, for
+a comment on several lines), dim once resolved or outdated; an open thread,
+or the one picked in the panel, also has its lines boxed. Right-click a
+thread, in the panel or under its line, to reply,
 resolve or unresolve it, or have the AI explain it or answer a question on
 it: it is given the thread, the change or lines it is on, and the pull
 request.

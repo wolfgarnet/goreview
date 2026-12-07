@@ -49,8 +49,16 @@ type Thread struct {
 	// was written on; for an outdated thread, where it was.
 	OriginalLine int
 	Side         string
-	Resolved     bool
-	Outdated     bool
+	// StartLine is the first line of a comment on several lines, on
+	// StartSide; 0 for one line. OriginalStartLine is where it was.
+	StartLine         int
+	OriginalStartLine int
+	StartSide         string
+	// StartText is the start line as it read then, from the hunk; "" when
+	// unknown.
+	StartText string
+	Resolved  bool
+	Outdated  bool
 	// Text is the line the thread was written on, as it read then, from the
 	// first comment's diff hunk; "" when unknown. It places a thread on a
 	// line that has moved.
@@ -111,7 +119,7 @@ const discussionQuery = `query($owner: String!, $name: String!, $number: Int!) {
       reviewThreads(first: 100) {
         totalCount
         nodes {
-          id path line originalLine diffSide isResolved isOutdated
+          id path line originalLine diffSide startLine originalStartLine startDiffSide isResolved isOutdated
           comments(first: 50) { nodes { author { login __typename } body createdAt diffHunk url } }
         }
       }
@@ -146,14 +154,17 @@ type discussionResponse struct {
 				ReviewThreads struct {
 					TotalCount int `json:"totalCount"`
 					Nodes      []struct {
-						ID           string `json:"id"`
-						Path         string `json:"path"`
-						Line         int    `json:"line"`
-						OriginalLine int    `json:"originalLine"`
-						DiffSide     string `json:"diffSide"`
-						IsResolved   bool   `json:"isResolved"`
-						IsOutdated   bool   `json:"isOutdated"`
-						Comments     struct {
+						ID                string `json:"id"`
+						Path              string `json:"path"`
+						Line              int    `json:"line"`
+						OriginalLine      int    `json:"originalLine"`
+						DiffSide          string `json:"diffSide"`
+						StartLine         int    `json:"startLine"`
+						OriginalStartLine int    `json:"originalStartLine"`
+						StartDiffSide     string `json:"startDiffSide"`
+						IsResolved        bool   `json:"isResolved"`
+						IsOutdated        bool   `json:"isOutdated"`
+						Comments          struct {
 							Nodes []struct {
 								Author    *actor    `json:"author"`
 								Body      string    `json:"body"`
@@ -250,10 +261,17 @@ func parseDiscussion(output []byte) (Discussion, error) {
 	pullRequest := response.Data.Repository.PullRequest
 	var discussion Discussion
 	for _, node := range pullRequest.ReviewThreads.Nodes {
-		thread := Thread{ID: node.ID, Path: node.Path, Line: node.Line, OriginalLine: node.OriginalLine, Side: node.DiffSide, Resolved: node.IsResolved, Outdated: node.IsOutdated}
+		thread := Thread{
+			ID: node.ID, Path: node.Path, Line: node.Line, OriginalLine: node.OriginalLine, Side: node.DiffSide,
+			StartLine: node.StartLine, OriginalStartLine: node.OriginalStartLine, StartSide: node.StartDiffSide,
+			Resolved: node.IsResolved, Outdated: node.IsOutdated,
+		}
 		for index, comment := range node.Comments.Nodes {
 			if index == 0 {
 				thread.Text = hunkLine(comment.DiffHunk)
+				if node.StartLine > 0 && node.StartDiffSide == node.DiffSide && node.Line > node.StartLine {
+					thread.StartText = hunkLineBack(comment.DiffHunk, node.DiffSide, node.Line-node.StartLine)
+				}
 			}
 			author, bot := comment.Author.name()
 			thread.Comments = append(thread.Comments, Comment{Author: author, Bot: bot, Body: comment.Body, At: comment.CreatedAt, URL: comment.URL})
@@ -329,6 +347,31 @@ func hunkLine(hunk string) string {
 		return ""
 	}
 	return last[1:]
+}
+
+// hunkLineBack is the line back lines before a hunk's last on one side
+// (LEFT skips added lines, RIGHT removed ones), without its prefix; "" when
+// the hunk is too short.
+func hunkLineBack(hunk string, side string, back int) string {
+	lines := strings.Split(strings.TrimRight(hunk, "\n"), "\n")
+	skip := byte('-')
+	if side == "LEFT" {
+		skip = '+'
+	}
+	for index := len(lines) - 1; index >= 0; index-- {
+		line := lines[index]
+		if line == "" || strings.HasPrefix(line, "@@") {
+			return ""
+		}
+		if line[0] == skip {
+			continue
+		}
+		if back == 0 {
+			return line[1:]
+		}
+		back--
+	}
+	return ""
 }
 
 func runState(status string, conclusion string) CheckState {

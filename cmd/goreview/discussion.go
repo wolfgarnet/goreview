@@ -32,9 +32,11 @@ type discussionResult struct {
 	err        error
 }
 
-// placedThread is a thread on a line of a review file, -1 for none.
+// placedThread is a thread on a line of a review file, -1 for none; first
+// is the first line it is about, line itself for a thread on one line.
 type placedThread struct {
 	line   int
+	first  int
 	thread github.Thread
 }
 
@@ -124,8 +126,10 @@ func (app *app) placeDiscussion() {
 				continue
 			}
 			line := placeThread(file.Diff, thread)
-			pull.placed[file] = append(pull.placed[file], placedThread{line: line, thread: thread})
+			first := placeStart(file.Diff, thread, line)
+			pull.placed[file] = append(pull.placed[file], placedThread{line: line, first: first, thread: thread})
 			annotation := threadAnnotation(thread, line, now)
+			annotation.Scope, annotation.First, annotation.Old = line >= 0, first, thread.Side == "LEFT"
 			pull.threads[annotation.Key] = thread
 			annotations = append(annotations, annotation)
 		}
@@ -208,6 +212,23 @@ func placeThread(file *diff.File, thread github.Thread) int {
 	return placeLine(file, thread.Side, thread.Line, thread.Text)
 }
 
+// placeStart finds the first line of a thread on several lines, placed at
+// line: line itself for a thread on one, or when its start isn't found.
+func placeStart(file *diff.File, thread github.Thread, line int) int {
+	if line < 0 || thread.StartLine == 0 || thread.Line == 0 {
+		return line
+	}
+	side := thread.StartSide
+	if side == "" {
+		side = thread.Side
+	}
+	first := placeLine(file, side, thread.StartLine, thread.StartText)
+	if first < 0 || first > line {
+		return line
+	}
+	return first
+}
+
 // placeLine finds a line, numbered on one side (LEFT is the old file), in a
 // review file. With its text known, a line that reads otherwise is looked
 // for nearby by that text, nearest first, since the review may not be at
@@ -238,6 +259,16 @@ func placeLine(file *diff.File, side string, number int, text string) int {
 	return -1
 }
 
+// threadKey is a thread's annotation key: kept across reads, so a thread
+// stays open or closed.
+func threadKey(thread github.Thread) string {
+	if len(thread.Comments) == 0 {
+		return ""
+	}
+	first := thread.Comments[0]
+	return fmt.Sprintf("thread:%s:%s:%d", thread.Path, first.Author, first.At.Unix())
+}
+
 // threadAnnotation shows a thread: its first comment's first line and how
 // many replies, open to all of it while it is under discussion.
 func threadAnnotation(thread github.Thread, line int, now time.Time) codeview.Annotation {
@@ -246,7 +277,7 @@ func threadAnnotation(thread github.Thread, line int, now time.Time) codeview.An
 	if len(thread.Comments) > 0 {
 		first := thread.Comments[0]
 		fmt.Fprintf(&summary, "%s: %s", authorLabel(first.Author, first.Bot), firstLine(first.Body))
-		annotation.Key = fmt.Sprintf("thread:%s:%s:%d", thread.Path, first.Author, first.At.Unix())
+		annotation.Key = threadKey(thread)
 	}
 	if replies := len(thread.Comments) - 1; replies == 1 {
 		summary.WriteString(" (1 reply)")

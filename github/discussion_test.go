@@ -1,6 +1,7 @@
 package github
 
 import (
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -104,4 +105,42 @@ func TestDiscussionConversation(t *testing.T) {
 		{Author: "cov", Bot: true, State: "COMMENTED", Body: "Coverage 80%", At: at("2026-12-07T11:10:00Z"), URL: "https://r/4"},
 	}, discussion.Reviews, "an approval stays empty; a comment-only review and a pending one go")
 	assert.Equal(t, Totals{Threads: 1, Comments: 140, Reviews: 4}, discussion.Totals)
+}
+
+func TestHunkLineBack(t *testing.T) {
+	hunk := "@@ -1,4 +1,5 @@\n one\n-two\n+TWO\n+extra\n three"
+	testCases := []struct {
+		side string
+		back int
+		want string
+	}{
+		{"RIGHT", 0, "three"},
+		{"RIGHT", 1, "extra"},
+		{"RIGHT", 2, "TWO"},
+		{"RIGHT", 3, "one"},
+		{"RIGHT", 4, ""},
+		{"LEFT", 1, "two"},
+		{"LEFT", 2, "one"},
+	}
+	for _, testCase := range testCases {
+		t.Run(fmt.Sprintf("%s %d", testCase.side, testCase.back), func(t *testing.T) {
+			assert.Equal(t, testCase.want, hunkLineBack(hunk, testCase.side, testCase.back))
+		})
+	}
+}
+
+func TestThreadStart(t *testing.T) {
+	client, _ := fakeGH(t, t.TempDir(), `{"data": {"repository": {"pullRequest": {
+		"reviewThreads": {"totalCount": 1, "nodes": [{"id": "t", "path": "a.go", "line": 5, "originalLine": 5, "diffSide": "RIGHT",
+			"startLine": 3, "originalStartLine": 3, "startDiffSide": "RIGHT",
+			"comments": {"nodes": [{"author": {"login": "ana", "__typename": "User"}, "body": "x", "createdAt": "2026-12-07T10:00:00Z",
+				"diffHunk": "@@ -1,3 +1,5 @@\n a\n+b\n+c\n d\n+e"}]}}]},
+		"comments": {"nodes": []}, "reviews": {"nodes": []}, "commits": {"nodes": []}}}}}`)
+	discussion, err := client.Discussion(samplePull("abc"))
+	require.NoError(t, err)
+	thread := discussion.Threads[0]
+	assert.Equal(t, 3, thread.StartLine)
+	assert.Equal(t, "RIGHT", thread.StartSide)
+	assert.Equal(t, "c", thread.StartText, "two lines back on the new side")
+	assert.Equal(t, "e", thread.Text)
 }

@@ -138,3 +138,42 @@ func TestPostedNotesAreHidden(t *testing.T) {
 	require.NoError(t, reviewed.SetNote(file, 0, "Why two? Edited"))
 	assert.Empty(t, postedNotes(file, threads, posted), "edited since: shown again")
 }
+
+func TestPlaceStart(t *testing.T) {
+	file := movedFile()
+	line := placeThread(file, github.Thread{Line: 3, Side: "RIGHT", Text: "b"})
+	require.Equal(t, 2, line)
+	testCases := []struct {
+		name   string
+		thread github.Thread
+		want   int
+	}{
+		{"one line: its own", github.Thread{Line: 3, Side: "RIGHT"}, 2},
+		{"several: the start", github.Thread{Line: 3, Side: "RIGHT", StartLine: 1, StartSide: "RIGHT", StartText: "a"}, 0},
+		{"the start's side defaults to the line's", github.Thread{Line: 3, Side: "RIGHT", StartLine: 2}, 1},
+		{"a start not found: the line", github.Thread{Line: 3, Side: "RIGHT", StartLine: 1, StartText: "no such line"}, 2},
+		{"a start past the file: the line", github.Thread{Line: 3, Side: "RIGHT", StartLine: 9}, 2},
+	}
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			assert.Equal(t, testCase.want, placeStart(file, testCase.thread, line))
+		})
+	}
+}
+
+func TestThreadScopeReachesTheView(t *testing.T) {
+	application := askApp(t, echoAgent)
+	application.pull = &pullRequest{
+		opened:        github.Opened{Pull: github.Pull{Number: 7, HeadRefOid: "abc"}, Head: "abc"},
+		hasDiscussion: true,
+		discussion: github.Discussion{Threads: []github.Thread{{
+			Path: "a.go", Line: 2, Side: "RIGHT", StartLine: 1, StartSide: "RIGHT", StartText: "package a", Text: "var x = 1",
+			Comments: []github.Comment{{Author: "ana", Body: "Both?"}},
+		}}},
+	}
+	application.placeDiscussion()
+	file := application.view.Review().Files[0]
+	require.Len(t, application.pull.placed[file], 1)
+	assert.Equal(t, 0, application.pull.placed[file][0].first)
+	assert.Equal(t, 1, application.pull.placed[file][0].line)
+}

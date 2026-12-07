@@ -109,6 +109,7 @@ func (app *app) toggleDiscussion() {
 }
 
 func (app *app) closeDiscussion() {
+	app.view.HighlightAnnotation("")
 	app.right.RemoveChild(app.discussion.panel)
 	app.discussion.open = false
 }
@@ -293,6 +294,7 @@ func (app *app) selectDiscussion(entry *discussionEntry) {
 // goToThread shows a thread's line: under it in a file of the review, or in
 // the file at the pull request's head, opened as navigation opens one.
 func (app *app) goToThread(thread *github.Thread) {
+	app.view.HighlightAnnotation(threadKey(*thread))
 	for index, file := range app.view.Review().Files {
 		if file.Diff.Path() != thread.Path {
 			continue

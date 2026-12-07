@@ -143,6 +143,10 @@ type CodeView struct {
 	hiddenNotes map[*review.File]map[int]bool
 	// rangeStates say which notes on selected lines were posted, by id.
 	rangeStates map[string]RangeNoteState
+	// scopeSlot is each annotation's bar place (see scopeSlots); highlight
+	// is the key of an annotation whose scope is boxed though closed.
+	scopeSlot []int
+	highlight string
 	// ExtraHelp are keys the app adds to the footer's help line.
 	ExtraHelp []HelpKey
 	// OnContextMenu gives the entries for a right-click on a target; none
@@ -371,6 +375,8 @@ func (view *CodeView) rebuildRows() {
 	view.noteColumns = view.wrapColumns()
 	annotations := view.annotations[view.file]
 	shown := append(annotatedLines(annotations), rangeLines(view.file)...)
+	shown = append(shown, scopeLines(annotations)...)
+	view.scopeSlot = scopeSlots(annotations)
 	view.rows = AddNotes(view.file, BuildRows(view.file, view.folds, shown...), view.noteColumns, view.hiddenNotes[view.file])
 	if view.splitRows {
 		view.rows = SplitRows(view.rows, view.file.Diff.Lines)
@@ -1293,6 +1299,7 @@ func (view *CodeView) drawBody(screen *ebiten.Image, geometry layout) {
 			view.drawUnifiedRow(screen, body, geometry, index, row, top)
 		}
 	}
+	view.drawScopeBoxes(body, geometry)
 }
 
 // lineBackground is the background of a changed line, or nil for an
@@ -1355,6 +1362,7 @@ func (view *CodeView) drawUnifiedRow(screen *ebiten.Image, body *ebiten.Image, g
 	if view.covered(row.Line, "") {
 		view.drawRangeBar(body, geometry.markerX, top)
 	}
+	view.drawScopeBars(body, geometry.codeX, top, row.Line, scopeEither)
 	view.drawCode(screen, geometry, false, float64(geometry.body.Max.X), index, row.Line, top, checked)
 }
 
@@ -1390,6 +1398,7 @@ func (view *CodeView) drawSplitRow(screen *ebiten.Image, body *ebiten.Image, geo
 		if view.covered(row.Line, review.SideOld) {
 			view.drawRangeBar(body, geometry.markerX, top)
 		}
+		view.drawScopeBars(body, geometry.codeX, top, row.Line, scopeOld)
 		view.drawCode(screen, geometry, false, geometry.dividerX, index, row.Line, top, checked)
 	}
 	if row.Right >= 0 {
@@ -1399,6 +1408,7 @@ func (view *CodeView) drawSplitRow(screen *ebiten.Image, body *ebiten.Image, geo
 		if view.covered(row.Right, review.SideNew) {
 			view.drawRangeBar(body, geometry.rightMarkerX, top)
 		}
+		view.drawScopeBars(body, geometry.rightCodeX, top, row.Right, scopeNew)
 		view.drawCode(screen, geometry, true, paneRight, index, row.Right, top, checked)
 	}
 }

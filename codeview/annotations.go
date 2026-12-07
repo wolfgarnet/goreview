@@ -41,6 +41,12 @@ type Annotation struct {
 	Body        string
 	// Open says it starts open.
 	Open bool
+	// Scope marks the lines from First to Line as what it is about, with a
+	// bar beside them, and a box around them while open; Old puts them in
+	// the old pane of split rows.
+	Scope bool
+	First int
+	Old   bool
 }
 
 // SetAnnotations gives a file its annotations, replacing those it had.

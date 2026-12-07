@@ -51,11 +51,15 @@ lines; the rest is never read.
   a thread in the list to reply, resolve or unresolve it, as under its
   line. Both places also offer "Explain this thread" and "Ask about this
   thread…".
-- [ ] **Phase 3 — Checks**: the checks on the head commit head the list,
+- [x] **Phase 3 — What a thread is about**: a bar beside every line a
+  thread covers (all its lines for a comment on several), dimmed when
+  resolved or outdated; a box around those lines while the thread is open
+  or picked in the panel.
+- [ ] **Phase 4 — Checks**: the checks on the head commit head the list,
   failing ones first: name, app or workflow, state and time taken. Selected,
   a check shows its output (title, summary and text, as Markdown), its
   messages on lines, each jumpable, and a link to its page.
-- [ ] **Phase 4 — Filter and step**: toggles show only unresolved threads,
+- [ ] **Phase 5 — Filter and step**: toggles show only unresolved threads,
   or hide bots. Stepping keys go through unresolved threads, jumping to
   each.
 
@@ -129,7 +133,24 @@ lines; the rest is never read.
   can be saved as the change's note.
 - New setting `ai.explain.thread`.
 
-### Checks (phase 3)
+### Built (phase 3)
+- The query reads `startLine originalStartLine startDiffSide`; the start
+  line's text comes from the first comment's hunk (`hunkLineBack`), so a
+  start that moved is found as the last line is.
+- `placeStart` places the start; one not found, or after the last line,
+  falls back to the last line.
+- `codeview.Annotation` gains `Scope`, `First` and `Old`. Scoped lines
+  stay out of folds. Bars sit just left of the code, in the thread's tone;
+  `scopeSlots` gives each thread a slot by its first line, so overlapping
+  threads stand side by side (three, then they share the last) and a bar
+  keeps its slot down its lines. In split rows, bar and box are in the
+  thread's own pane.
+- The box is drawn after the rows, around the lines from the first to the
+  last (rows between, such as notes, inside it), for open threads and the
+  one picked in the Discussion panel (`HighlightAnnotation`), cleared when
+  the panel closes.
+
+### Checks (phase 4)
 - The query reads more of each `CheckRun`: `title summary text startedAt
   completedAt`, and `checkSuite { app { name } workflowRun { workflow {
   name } } }`. A `StatusContext` has its `description`.
@@ -163,3 +184,5 @@ lines; the rest is never read.
 - v3 (2026-12-07): phase 1 built.
 - v4 (2026-12-07): thread actions and the AI pulled forward as phase 2;
   checks are phase 3, filters and stepping phase 4.
+- v5 (2026-12-07): phase 3 is a thread's scope, bar and box; checks move
+  to phase 4, filters and stepping to phase 5.
