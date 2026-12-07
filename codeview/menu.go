@@ -71,6 +71,21 @@ type menuGeometry struct {
 // MenuOpen says whether a context menu is open, for the app's Escape.
 func (view *CodeView) MenuOpen() bool { return view.menu != nil }
 
+// OpenMenuAt opens a menu of items at a point, for a right-click outside
+// the view, such as on a panel under it. The menu stays inside the view, so
+// a point below it opens the menu at its bottom edge. The right button is
+// taken as held, as for a right-click on the code.
+func (view *CodeView) OpenMenuAt(items []MenuItem, at image.Point) {
+	if len(items) == 0 {
+		return
+	}
+	bounds := view.widget.Rect
+	at.X = min(max(at.X, bounds.Min.X), bounds.Max.X)
+	at.Y = min(max(at.Y, bounds.Min.Y), bounds.Max.Y)
+	view.menu = &menu{items: items, at: at, pressed: true}
+	view.menu.selected = view.menu.next(-1, 1)
+}
+
 // CloseMenu closes the context menu.
 func (view *CodeView) CloseMenu() { view.menu = nil }
 

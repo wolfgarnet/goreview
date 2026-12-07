@@ -103,6 +103,8 @@ type Explain struct {
 	Identifier string `yaml:"identifier"`
 	// Selection is asked by Explain the selection.
 	Selection string `yaml:"selection"`
+	// Thread is asked by Explain this thread, on a review thread.
+	Thread string `yaml:"thread"`
 }
 
 // Quick is a question asked from the context menu: Label is the entry,
@@ -128,6 +130,7 @@ func Default() Config {
 	config.AI.Explain.Unit = "Explain what this code does: its purpose, how it works, and what uses it. Point out anything surprising."
 	config.AI.Explain.Identifier = "Explain what this is and does, and what it does where it is used here."
 	config.AI.Explain.Selection = "Explain what the selected code does, in the context of the code around it."
+	config.AI.Explain.Thread = "Explain this review thread: what the reviewers ask or point out, whether the code addresses it, and what a good reply or fix would be."
 	config.FileTypes = map[string]string{}
 	return config
 }
@@ -263,6 +266,7 @@ func (config Config) validate() error {
 		"unit":       config.AI.Explain.Unit,
 		"identifier": config.AI.Explain.Identifier,
 		"selection":  config.AI.Explain.Selection,
+		"thread":     config.AI.Explain.Thread,
 	} {
 		if strings.TrimSpace(question) == "" {
 			return fmt.Errorf("ai.explain.%s is empty; leave it out for the built-in question", key)

@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"golang.org/x/image/font/gofont/gomono"
 
+	"github.com/wolfgarnet/goreview/config"
 	"github.com/wolfgarnet/goreview/github"
 )
 
@@ -87,4 +88,33 @@ func TestDiscussionPanel(t *testing.T) {
 
 	application.closeDiscussion()
 	assert.False(t, application.discussionOpen())
+}
+
+func TestThreadActions(t *testing.T) {
+	application := askApp(t, echoAgent)
+	application.explain = config.Default().AI.Explain
+	pull := github.Pull{Number: 7, Title: "Add x", HeadRefOid: "abc"}
+	application.pull = &pullRequest{opened: github.Opened{Pull: pull, Head: "abc"}, hasDiscussion: true, discussion: sampleDiscussion()}
+	application.placeDiscussion()
+	thread := application.pull.discussion.Threads[0]
+
+	items := application.threadActions(thread)
+	assert.Equal(t, []string{"Reply…", "Unresolve thread", "—", "Explain this thread", "Ask about this thread…"}, labels(items))
+
+	asked := application.threadTarget(thread)
+	assert.Equal(t, "thread:t1", asked.key)
+	assert.Equal(t, "the thread on a.go:2", asked.about)
+	assert.Contains(t, asked.context.Change, "+var x = 1", "the change its line is in")
+	assert.Equal(t, "On a.go:2 (resolved):\nana: Why 1?\nIt was 0.\nbo: Because.\n", asked.context.Threads, "the thread alone")
+	assert.Equal(t, 0, asked.change, "an answer can be saved as the change's note")
+
+	items[3].Action()
+	waitForAnswer(t, application)
+	prompt := application.asker.turns[0].Answer
+	assert.Contains(t, prompt, application.explain.Thread)
+	assert.Contains(t, prompt, "bo: Because.")
+
+	away := application.threadTarget(application.pull.discussion.Threads[1])
+	assert.Equal(t, "the review thread on gone.go:9", away.context.Subject, "outside the review: the thread alone")
+	assert.Contains(t, away.context.Threads, "lint (bot): Unused")
 }

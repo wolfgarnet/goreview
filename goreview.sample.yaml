@@ -38,6 +38,7 @@ ai:
     unit: "Explain what this code does: its purpose, how it works, and what uses it. Point out anything surprising."
     identifier: "Explain what this is and does, and what it does where it is used here."
     selection: "Explain what the selected code does, in the context of the code around it."
+    thread: "Explain this review thread: what the reviewers ask or point out, whether the code addresses it, and what a good reply or fix would be."
 
 github:
   detect: false       # plain goreview looks up the branch's pull request

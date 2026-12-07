@@ -192,7 +192,7 @@ func threadApp(t *testing.T, resolved bool) (*app, string, string) {
 func TestReplyToAThread(t *testing.T) {
 	application, calls, key := threadApp(t, false)
 	items := application.contextMenu(codeview.Target{File: application.view.Review().Files[0], Line: -1, Change: -1, Annotation: key})
-	require.Equal(t, []string{"Reply…", "Resolve thread"}, labels(items))
+	require.Equal(t, []string{"Reply…", "Resolve thread", "—", "Explain this thread", "Ask about this thread…"}, labels(items))
 
 	items[0].Action()
 	require.True(t, application.replyOpen())
@@ -218,7 +218,7 @@ func TestCancelledReplySendsNothing(t *testing.T) {
 func TestResolveAThread(t *testing.T) {
 	application, calls, key := threadApp(t, true)
 	items := application.contextMenu(codeview.Target{Annotation: key})
-	require.Equal(t, []string{"Reply…", "Unresolve thread"}, labels(items), "a resolved thread can be unresolved")
+	require.Equal(t, []string{"Reply…", "Unresolve thread", "—", "Explain this thread", "Ask about this thread…"}, labels(items), "a resolved thread can be unresolved")
 	items[1].Action()
 	waitForWork(t, application)
 	assert.True(t, calledWith(t, calls, "unresolveReviewThread("))

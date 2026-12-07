@@ -613,6 +613,7 @@ func (app *app) Update() error {
 	app.updateSend()
 	app.updateReply()
 	app.updateEditor()
+	app.discussionMenu()
 	app.updateSearch()
 	app.updateAsk()
 	// The view's keys pause while typing goes to the note editor, the search

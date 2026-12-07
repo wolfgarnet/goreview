@@ -2,18 +2,23 @@ package main
 
 import (
 	"fmt"
+	stdimage "image"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/ebitenui/ebitenui/image"
 	"github.com/ebitenui/ebitenui/widget"
+	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2/inpututil"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 
+	"github.com/wolfgarnet/goreview/ask"
 	"github.com/wolfgarnet/goreview/codeview"
 	"github.com/wolfgarnet/goreview/github"
 	"github.com/wolfgarnet/goreview/markdown"
 	"github.com/wolfgarnet/goreview/navigate"
+	"github.com/wolfgarnet/goreview/review"
 )
 
 // discussionEntry is one line of the Discussion panel: a comment in the
@@ -343,4 +348,99 @@ func plural(count int, noun string) string {
 		return "1 " + noun
 	}
 	return fmt.Sprintf("%d %ss", count, noun)
+}
+
+// threadTarget is a thread as a target for the AI: the change its line is
+// in, or the lines around it, with the thread itself and the pull request.
+func (app *app) threadTarget(thread github.Thread) askTarget {
+	place := threadPlace(&thread)
+	target := askTarget{
+		key:     "thread:" + thread.ID,
+		about:   "the thread on " + place,
+		context: ask.Context{Reviewing: app.title, Subject: "the review thread on " + place},
+		change:  -1,
+	}
+	file, line := app.threadLine(thread)
+	if file != nil && line >= 0 {
+		if change := file.ChangeAt(line); change >= 0 {
+			target = app.changeTarget(file, change, "")
+		} else {
+			first, last := max(0, line-threadContext), min(len(file.Diff.Lines)-1, line+threadContext)
+			target.context = ask.UnitContext(file, first, last, line, "the lines around "+place, app.title, "")
+			target.file = file
+		}
+		target.key, target.about = "thread:"+thread.ID, "the thread on "+place
+	}
+	target.context.Pull = app.pullBackground()
+	target.context.Threads = capText(writeThread(thread), maxThreads)
+	return target
+}
+
+// threadContext is the lines either side of a thread's line given to the
+// AI when the line is in no change.
+const threadContext = 15
+
+// threadLine finds a thread's line: placed in a file of the review, else in
+// its file at the head as navigation reads it. -1 when it isn't found.
+func (app *app) threadLine(thread github.Thread) (*review.File, int) {
+	if app.pull != nil {
+		for _, file := range app.view.Review().Files {
+			if file.Diff.Path() != thread.Path {
+				continue
+			}
+			for _, placed := range app.pull.placed[file] {
+				if placed.thread.ID == thread.ID {
+					return file, placed.line
+				}
+			}
+			return file, -1
+		}
+	}
+	if app.navigator == nil || app.navigator.root == "" {
+		return nil, -1
+	}
+	source, err := app.navigator.source(thread.Path)
+	if err != nil {
+		return nil, -1
+	}
+	line := thread.Line
+	if line == 0 {
+		line = thread.OriginalLine
+	}
+	return source, codeview.LineOfNew(source.Diff.Lines, line)
+}
+
+// writeThread writes a thread out for a question: where, its state, and
+// every comment.
+func writeThread(thread github.Thread) string {
+	var builder strings.Builder
+	builder.WriteString("On " + threadPlace(&thread))
+	if states := threadStates(&thread); len(states) > 0 {
+		builder.WriteString(" (" + strings.Join(states, ", ") + ")")
+	}
+	builder.WriteString(":\n")
+	for _, comment := range thread.Comments {
+		fmt.Fprintf(&builder, "%s: %s\n", authorLabel(comment.Author, comment.Bot), strings.TrimSpace(comment.Body))
+	}
+	return builder.String()
+}
+
+// discussionMenu opens the menu of the Discussion panel's entry under a
+// right-click: a thread's actions.
+func (app *app) discussionMenu() {
+	if !app.discussionOpen() || !inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonRight) {
+		return
+	}
+	x, y := ebiten.CursorPosition()
+	found, ok := app.discussion.list.EntryAt(x, y)
+	if !ok {
+		return
+	}
+	entry := found.(*discussionEntry)
+	if entry.thread == nil {
+		return
+	}
+	app.discussion.list.SetSelectedEntry(entry)
+	app.discussion.area.SetText(markdown.Render(entry.detail(time.Now()), markdownStyle))
+	app.view.OpenMenuAt(app.threadActions(*entry.thread), stdimage.Pt(x, y))
 }

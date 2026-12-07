@@ -38,13 +38,24 @@ func (app *app) threadItems(key string) []codeview.MenuItem {
 	if !ok || thread.ID == "" {
 		return nil
 	}
+	return app.threadActions(thread)
+}
+
+// threadActions are what can be done with a thread, under its line or in
+// the Discussion panel: reply, resolve or unresolve, and ask the AI.
+func (app *app) threadActions(thread github.Thread) []codeview.MenuItem {
 	items := []codeview.MenuItem{{Label: "Reply…", Action: func() { app.openReply(thread) }}}
 	if thread.Resolved {
 		items = append(items, codeview.MenuItem{Label: "Unresolve thread", Action: func() { app.resolveThread(thread, false) }})
 	} else {
 		items = append(items, codeview.MenuItem{Label: "Resolve thread", Action: func() { app.resolveThread(thread, true) }})
 	}
-	return items
+	asked := app.threadTarget(thread)
+	return append(items,
+		codeview.MenuItem{Separator: true},
+		codeview.MenuItem{Label: "Explain this thread", Action: func() { app.askNowAbout(asked, app.explain.Thread) }},
+		codeview.MenuItem{Label: "Ask about this thread…", Action: func() { app.startAskAbout(asked) }},
+	)
 }
 
 // openReply opens the reply row on a thread.

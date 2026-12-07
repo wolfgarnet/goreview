@@ -47,13 +47,17 @@ lines; the rest is never read.
   comments, reviews, threads. Under it, the selected entry in full. A click
   on a thread jumps to its line. The header line gains a count: "5 threads,
   2 unresolved · 3 comments".
-- [ ] **Phase 2 — Checks**: the checks on the head commit head the list,
+- [x] **Phase 2 — Threads in the panel, and the AI on them**: right-click
+  a thread in the list to reply, resolve or unresolve it, as under its
+  line. Both places also offer "Explain this thread" and "Ask about this
+  thread…".
+- [ ] **Phase 3 — Checks**: the checks on the head commit head the list,
   failing ones first: name, app or workflow, state and time taken. Selected,
   a check shows its output (title, summary and text, as Markdown), its
   messages on lines, each jumpable, and a link to its page.
-- [ ] **Phase 3 — Act on it**: right-click a thread in the list to reply or
-  resolve, as under its line. Toggles show only unresolved threads, or hide
-  bots. Stepping keys go through unresolved threads, jumping to each.
+- [ ] **Phase 4 — Filter and step**: toggles show only unresolved threads,
+  or hide bots. Stepping keys go through unresolved threads, jumping to
+  each.
 
 ## Design notes
 
@@ -110,7 +114,22 @@ lines; the rest is never read.
   - A thread on the old side outside the review opens the head's file at
     the old line number, which may be off.
 
-### Checks (phase 2)
+### Built (phase 2)
+- Pulled forward on request, before checks.
+- The fork's `List` gains `EntryAt(x, y)`, the entry under a point: a
+  right-click on the list opens the thread's menu through
+  `CodeView.OpenMenuAt`, which keeps the menu inside the view (at its
+  bottom edge, just above the panel).
+- `threadActions` gives the same menu under a line and in the panel:
+  Reply…, Resolve or Unresolve, then Explain this thread and Ask about this
+  thread….
+- The AI is given the thread alone (every comment, its state), the pull
+  request, and the change its line is in, or 15 lines either side when it
+  is in none or outside the review. An answer about a thread on a change
+  can be saved as the change's note.
+- New setting `ai.explain.thread`.
+
+### Checks (phase 3)
 - The query reads more of each `CheckRun`: `title summary text startedAt
   completedAt`, and `checkSuite { app { name } workflowRun { workflow {
   name } } }`. A `StatusContext` has its `description`.
@@ -142,3 +161,5 @@ lines; the rest is never read.
   entries moves to phase 3. Decided: a panel of its own at `d`, newest
   last, not opened by itself.
 - v3 (2026-12-07): phase 1 built.
+- v4 (2026-12-07): thread actions and the AI pulled forward as phase 2;
+  checks are phase 3, filters and stepping phase 4.
