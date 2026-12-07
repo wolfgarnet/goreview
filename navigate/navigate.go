@@ -50,6 +50,8 @@ type Index struct {
 	// type-checked it. A file in several packages (a package and its test
 	// variant) keeps the first.
 	files map[string]indexedFile
+	// symbols are kept once Symbols works them out.
+	symbols []Symbol
 }
 
 type indexedFile struct {

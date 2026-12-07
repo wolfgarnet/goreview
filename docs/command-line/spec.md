@@ -72,7 +72,7 @@ learns the keys from the list as they go.
     least 3 characters. Then the repository's, through `git grep -F -i -n`
     at the commit under review, capped at 200 matches.
   - Enter goes there: in the review, or opened as navigation opens a file.
-- [ ] **Phase 3 — Symbols, notes and threads**:
+- [x] **Phase 3 — Symbols, notes and threads**:
   - Go symbols from the navigation index: functions, types, methods,
     constants and variables at package level, with their package.
   - The review's notes and the pull request's threads, by their text.
@@ -223,6 +223,25 @@ learns the keys from the list as they go.
   are clipped to the list.
 - **Differs from the plan:** "go to line" (open question 1) is not built.
 
+### Built (phase 3)
+- `navigate.Index.Symbols()`: every package-level declaration of the
+  module, tests included. A method is named by its receiver's type
+  (`Client.FetchAll`, without pointer or type parameters), with its kind
+  and package. Worked out on first need and kept with the index.
+- Symbols show once something is typed and the index is ready, matched
+  fuzzily on the name, best first, at most 500. The right column says
+  "method in fetch". Enter jumps to the declaration. They are remembered
+  as a line (path:line).
+- Notes and threads match as text does, from three characters. Each shows
+  its place and the first line holding the query, with the author or
+  "note" on the right.
+  - Notes are on changes, on selected lines, and whose change is gone (at
+    the file's top), then notes on files outside the review.
+  - Threads are the pull request's: Enter goes to the thread as the
+    Discussion panel does.
+- Notes and threads aren't kept as recent: they change and go.
+- Sections: Recent, Actions, Files, Symbols, Text, Notes, Threads.
+
 ## Open questions
 1. "Go to line": typing `:40` (or `a.go:40`) jumps to that line. That's
    cheap and useful; add it to phase 2?
@@ -239,3 +258,4 @@ learns the keys from the list as they go.
   Enter runs it.
 - v3 (2026-12-07): phase 1 built.
 - v4 (2026-12-07): phase 2 built.
+- v5 (2026-12-07): phase 3 built.

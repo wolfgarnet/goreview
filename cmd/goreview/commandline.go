@@ -33,7 +33,10 @@ const (
 	sectionRecent  = "Recent"
 	sectionActions = "Actions"
 	sectionFiles   = "Files"
+	sectionSymbols = "Symbols"
 	sectionText    = "Text"
+	sectionNotes   = "Notes"
+	sectionThreads = "Threads"
 )
 
 // commandLine is the box Shift Shift opens over the code: a query on top,
@@ -92,7 +95,7 @@ func (app *app) newCommandLine(face *text.Face, recentPath string) {
 		}
 		line.recent = recent
 	}
-	options := app.editorOptions(face, "Find an action, file or text — ↑ ↓ pick, Enter runs, Escape closes", func(string) { app.runCommand() })
+	options := app.editorOptions(face, "Find an action, file, symbol, text, note or thread — ↑ ↓ pick, Enter runs, Escape closes", func(string) { app.runCommand() })
 	options.MaxLines, options.Intercept = 1, app.commandKey
 	line.input = editor.New(options)
 	app.commands = line
@@ -228,7 +231,10 @@ func (app *app) buildCommands() {
 		{sectionRecent, recent},
 		{sectionActions, listed},
 		{sectionFiles, files},
+		{sectionSymbols, app.symbolEntries(query, inRecent)},
 		{sectionText, app.textEntries(query, inRecent)},
+		{sectionNotes, app.noteEntries(query)},
+		{sectionThreads, app.threadEntries(query)},
 	}
 	shown := 0
 	for _, section := range sections {
@@ -351,7 +357,9 @@ func (app *app) runCommand() {
 		return
 	}
 	app.closeCommandLine()
-	app.rememberCommand(entry.recent)
+	if entry.recent.Kind != "" {
+		app.rememberCommand(entry.recent)
+	}
 	entry.run()
 }
 

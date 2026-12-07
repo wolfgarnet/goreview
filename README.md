@@ -147,13 +147,16 @@ files and text. Type a few letters of a name in order (`nxf` finds "Next
 file", `rowsgo` finds `codeview/rows.go`); ↑ ↓ pick, `Enter` runs, `Escape`
 closes. Files are the review's first, then the repository's. From three
 letters on, lines holding what you typed show too, the review's first, then
-the repository's (plain text, ignoring case, up to 200). Empty, it lists
+the repository's (plain text, ignoring case, up to 200). Go functions,
+methods, types, constants and variables are found by name once navigation
+has read the module (`Client.FetchAll` for a method), and so are your notes
+and the pull request's threads by what they say. Empty, it lists
 what you ran last first. Only actions possible now are listed: no "Write a
 note on the change" without a change in focus.
 
 | Key | Does |
 |---|---|
-| `Shift` `Shift` | find any action, file or text, and go there |
+| `Shift` `Shift` | find any action, file, symbol, text, note or thread, and go there |
 | `n` / `N` | next / previous change, across files |
 | `u` | next unreviewed change |
 | `x` / `Enter` | mark the change reviewed and go to the next unreviewed one |
