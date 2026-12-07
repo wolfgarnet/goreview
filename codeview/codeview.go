@@ -604,6 +604,20 @@ func (view *CodeView) step(direction int, unchecked bool) {
 	}
 }
 
+// toggleCurrent checks or unchecks the change in focus. Checked, it is
+// done with: on to the next unchecked change, as x goes. Unchecked, it
+// stays, to be looked at again.
+func (view *CodeView) toggleCurrent() {
+	if view.current < 0 {
+		return
+	}
+	checked := !view.file.Checked[view.current]
+	view.setChecked(view.current, checked)
+	if checked {
+		view.step(1, true)
+	}
+}
+
 func (view *CodeView) goTo(fileIndex int, change int) {
 	if fileIndex != view.fileIndex {
 		view.ShowFile(fileIndex)
@@ -828,9 +842,7 @@ func (view *CodeView) handleKeys() {
 	case shift && inpututil.IsKeyJustPressed(ebiten.KeySpace):
 		view.ToggleFile(view.file)
 	case inpututil.IsKeyJustPressed(ebiten.KeySpace):
-		if view.current >= 0 {
-			view.setChecked(view.current, !view.file.Checked[view.current])
-		}
+		view.toggleCurrent()
 	case inpututil.IsKeyJustPressed(ebiten.KeyX), inpututil.IsKeyJustPressed(ebiten.KeyEnter):
 		if view.current >= 0 {
 			view.setChecked(view.current, true)
@@ -1672,7 +1684,7 @@ type HelpKey struct {
 // help is the footer's keys, most useful first: those that don't fit the
 // width are left off the end.
 var help = []HelpKey{
-	{"n N", "change"}, {"u", "unreviewed"}, {"x", "review+next"}, {"space", "toggle"}, {"shift+space", "file"},
+	{"n N", "change"}, {"u", "unreviewed"}, {"x", "review+next"}, {"space", "toggle+next"}, {"shift+space", "file"},
 	{"right-click", "menu"}, {"a", "ask AI"}, {"c", "note"},
 	{"/", "find"}, {"< >", "commit"}, {"ctrl+click", "definition"}, {"alt+←", "back"},
 	{"m", "export"}, {"e", "folds"}, {"s", "split"}, {"[ ]", "file"}, {"esc", "quit"},

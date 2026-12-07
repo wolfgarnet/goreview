@@ -145,7 +145,7 @@ pull requests that are no longer open. A revision named `pr` is reached with
 | `n` / `N` | next / previous change, across files |
 | `u` | next unreviewed change |
 | `x` / `Enter` | mark the change reviewed and go to the next unreviewed one |
-| `Space` | toggle the change in focus |
+| `Space` | toggle the change in focus; checking it goes on to the next unchecked change |
 | `Shift+Space` | check every change in the file, or uncheck them all when all are checked |
 | `e` | open every fold / close them all |
 | `s` | switch between the unified and the side-by-side layout |

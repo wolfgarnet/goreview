@@ -219,3 +219,31 @@ func TestCopyChangeMarkdown(t *testing.T) {
 	assert.Contains(t, copied, "> why?")
 	assert.Equal(t, "change and note as Markdown", described)
 }
+
+func TestToggleCurrent(t *testing.T) {
+	testCases := []struct {
+		name        string
+		patterns    []string
+		checked     []position
+		start       position
+		wantChecked bool
+		want        position
+	}{
+		{name: "checking goes to the next unchecked", patterns: []string{"+.+.+"}, checked: []position{{0, 1}}, start: position{0, 0}, wantChecked: true, want: position{0, 2}},
+		{name: "into the next file", patterns: []string{"+", "..+"}, start: position{0, 0}, wantChecked: true, want: position{1, 0}},
+		{name: "unchecking stays", patterns: []string{"+.+"}, checked: []position{{0, 0}}, start: position{0, 0}, wantChecked: false, want: position{0, 0}},
+		{name: "the last one checked stays", patterns: []string{"+.+"}, checked: []position{{0, 1}}, start: position{0, 0}, wantChecked: true, want: position{0, 0}},
+	}
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			view := newTestView(t, testCase.patterns...)
+			for _, checked := range testCase.checked {
+				view.review.Files[checked.file].Checked[checked.change] = true
+			}
+			view.goTo(testCase.start.file, testCase.start.change)
+			view.toggleCurrent()
+			assert.Equal(t, testCase.wantChecked, view.review.Files[testCase.start.file].Checked[testCase.start.change])
+			assert.Equal(t, testCase.want, position{view.fileIndex, view.current})
+		})
+	}
+}
