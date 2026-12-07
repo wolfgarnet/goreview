@@ -142,10 +142,18 @@ func TestWrap(t *testing.T) {
 		{name: "long word is cut", text: "abcdefghij x", columns: 4, want: []string{"abcd", "efgh", "ij x"}},
 		{name: "newlines start lines", text: "first\n\nthird", columns: 20, want: []string{"first", "", "third"}},
 		{name: "runes count, not bytes", text: "ææ øø", columns: 2, want: []string{"ææ", "øø"}},
+		{name: "leading spaces kept", text: "if x {\n    return\n}", columns: 20, want: []string{"if x {", "    return", "}"}},
+		{name: "spaces inside kept", text: "a  :=  1", columns: 20, want: []string{"a  :=  1"}},
+		{name: "tabs to the tab width", text: "\tx\n\t\ty", columns: 20, want: []string{"    x", "        y"}},
+		{name: "a tab after text runs to the next stop", text: "ab\tc", columns: 20, want: []string{"ab  c"}},
+		{name: "no break in the indentation", text: "      abcdef", columns: 8, want: []string{"      ab", "cdef"}},
+		{name: "an indented line wraps at a space", text: "    one two three", columns: 12, want: []string{"    one two", "three"}},
+		{name: "trailing spaces dropped", text: "x   ", columns: 20, want: []string{"x"}},
+		{name: "empty", text: "", columns: 20, want: []string{""}},
 	}
 	for _, testCase := range testCases {
 		t.Run(testCase.name, func(t *testing.T) {
-			assert.Equal(t, testCase.want, Wrap(testCase.text, testCase.columns))
+			assert.Equal(t, testCase.want, Wrap(testCase.text, testCase.columns, 4))
 		})
 	}
 }
@@ -155,7 +163,7 @@ func TestAddNotes(t *testing.T) {
 	file.Notes[0] = "first note is long"
 	settings := FoldSettings{Context: 1, Minimum: 3}
 
-	rows := AddNotes(file, BuildRows(file, settings), 10, nil)
+	rows := AddNotes(file, BuildRows(file, settings), 10, 4, nil)
 
 	var kinds []string
 	for _, row := range rows {
@@ -170,7 +178,7 @@ func TestAddNotes(t *testing.T) {
 	}
 	assert.Equal(t, []string{"+", "-", "note:first note", "note:is long", ".", "fold", ".", "+"}, kinds,
 		"the note follows its change's last line, wrapped")
-	assert.Len(t, AddNotes(file, BuildRows(file, settings), 10, map[int]bool{0: true}), len(rows)-2, "a hidden note has no rows")
+	assert.Len(t, AddNotes(file, BuildRows(file, settings), 10, 4, map[int]bool{0: true}), len(rows)-2, "a hidden note has no rows")
 	assert.True(t, rows[2].NoteFirst)
 	assert.False(t, rows[3].NoteFirst)
 	assert.Equal(t, 0, rows[2].Change)
@@ -202,7 +210,7 @@ func TestSplitRows(t *testing.T) {
 			if testCase.note {
 				file.Notes[0] = "why"
 			}
-			rows := AddNotes(file, BuildRows(file, FoldSettings{Context: 2, Minimum: 3}), 40, nil)
+			rows := AddNotes(file, BuildRows(file, FoldSettings{Context: 2, Minimum: 3}), 40, 4, nil)
 			var got []string
 			for _, row := range SplitRows(rows, file.Diff.Lines) {
 				switch row.Kind {

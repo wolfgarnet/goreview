@@ -97,7 +97,7 @@ func TestAddAnnotations(t *testing.T) {
 			if testCase.split {
 				rows = SplitRows(rows, file.Diff.Lines)
 			}
-			rows = AddAnnotations(rows, testCase.annotations, open, 40, testCase.split)
+			rows = AddAnnotations(rows, testCase.annotations, open, 40, 4, testCase.split)
 			assert.Equal(t, testCase.want, shape(rows, testCase.split))
 		})
 	}

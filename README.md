@@ -102,7 +102,8 @@ request.
 be posted: each note as a line comment (file and lines), the notes that
 can't go because their change isn't in the pull request's diff, and how many
 were posted before. Write an overall message if you like, pick comment,
-approve or request changes with ↑ ↓, and Enter sends it all as one review.
+approve or request changes with Ctrl+↑ ↓, and Enter sends it all as one
+review; the message can span lines, as notes do.
 Escape closes the panel and sends nothing. A note goes on its change's added
 lines, or its removed lines when it only removes, and is found on the pull
 request's whole diff by its content, so notes written while reviewing one
@@ -232,8 +233,9 @@ code too (opening the fold it jumps into), and follows you to the next file.
 Clicking into the code gives the keys back to the view with the matches still
 highlighted; `/` returns to the search.
 
-Notes and replies can span lines: `Shift+Enter` starts a new line, `Enter`
-saves (or sends a reply). The editor grows to six lines, then scrolls. It
+Notes, replies and the review's message can span lines: `Shift+Enter` starts
+a new line, `Enter` saves (or sends). A note shows as written, its line breaks
+and indentation kept, so a pasted snippet keeps its shape. The editor grows to six lines, then scrolls. It
 moves by word with `Ctrl+Left` and `Ctrl+Right`, by row with the arrows,
 `Home` and `End` (with `Ctrl`, the whole text), selects with `Shift` or the
 mouse (double-click for a word), and `Tab` types spaces to the next tab

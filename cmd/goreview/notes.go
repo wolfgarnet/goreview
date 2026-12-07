@@ -66,7 +66,16 @@ func (app *app) newNoteEditor(face *text.Face, placeholder string, submit func(n
 		widget.TextOpts.Position(widget.TextPositionStart, widget.TextPositionStart),
 		widget.TextOpts.Padding(&widget.Insets{Top: int(6 * scale)}),
 	)
-	result.input = editor.New(editor.Options{
+	result.input = app.newTextEditor(face, placeholder, submit)
+	result.row.AddChild(result.label, result.input)
+	return result
+}
+
+// newTextEditor makes a multi-line text editor in the tool's style: Enter
+// submits, Shift+Enter breaks the line.
+func (app *app) newTextEditor(face *text.Face, placeholder string, submit func(text string)) *editor.Editor {
+	theme := codeview.DarkTheme
+	return editor.New(editor.Options{
 		Face: *face,
 		Colours: editor.Colours{
 			Background:  theme.Background,
@@ -75,7 +84,7 @@ func (app *app) newNoteEditor(face *text.Face, placeholder string, submit func(n
 			Caret:       theme.Text,
 			Selection:   theme.Selection,
 		},
-		Padding:     int(6 * scale),
+		Padding:     int(6 * app.scale),
 		Placeholder: placeholder,
 		MaxLines:    noteLines,
 		TabWidth:    app.tabWidth,
@@ -83,8 +92,6 @@ func (app *app) newNoteEditor(face *text.Face, placeholder string, submit func(n
 		Copy:        app.copyText,
 		Paste:       app.pasteText,
 	})
-	result.row.AddChild(result.label, result.input)
-	return result
 }
 
 func (editor *noteEditor) open(file *review.File, change int) {

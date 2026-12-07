@@ -57,11 +57,11 @@ func rangeLines(file *review.File) []int {
 
 // AddOldNotes puts the notes whose change is gone at the top, each saying
 // where it was, wrapped to columns.
-func AddOldNotes(rows []Row, old []review.OldNote, columns int) []Row {
+func AddOldNotes(rows []Row, old []review.OldNote, columns int, tabWidth int) []Row {
 	var top []Row
 	for index, note := range old {
 		text := fmt.Sprintf("(on %s, no longer in this diff) %s", note.Where, note.Note)
-		for wrapped, part := range Wrap(text, columns) {
+		for wrapped, part := range Wrap(text, columns, tabWidth) {
 			top = append(top, Row{Kind: RowOldNote, Line: 0, Right: 0, Change: -1, OldNote: index, Note: part, NoteFirst: wrapped == 0})
 		}
 	}
@@ -93,7 +93,7 @@ func (view *CodeView) SetRangeNoteStates(states map[string]RangeNoteState) {
 // its last line, on its side's pane in split rows, wrapped to columns. A
 // note whose lines are lost goes at the top, saying where they were. A
 // note states hides is left out.
-func AddRangeNotes(rows []Row, placed []review.PlacedNote, columns int, split bool, states map[string]RangeNoteState) []Row {
+func AddRangeNotes(rows []Row, placed []review.PlacedNote, columns int, tabWidth int, split bool, states map[string]RangeNoteState) []Row {
 	if len(placed) == 0 {
 		return rows
 	}
@@ -105,7 +105,7 @@ func AddRangeNotes(rows []Row, placed []review.PlacedNote, columns int, split bo
 		}
 		var result []Row
 		posted := states[note.ID] == RangeNotePosted
-		for wrapped, part := range Wrap(text, columns) {
+		for wrapped, part := range Wrap(text, columns, tabWidth) {
 			result = append(result, Row{Kind: RowRangeNote, Line: line, Right: line, Change: -1, RangeNote: index, Note: part, NoteFirst: wrapped == 0, Posted: posted})
 		}
 		return result

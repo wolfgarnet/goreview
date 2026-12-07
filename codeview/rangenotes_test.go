@@ -56,7 +56,7 @@ func TestAddRangeNotes(t *testing.T) {
 			if testCase.split {
 				rows = SplitRows(rows, file.Diff.Lines)
 			}
-			rows = AddRangeNotes(rows, testCase.notes, 60, testCase.split, testCase.states)
+			rows = AddRangeNotes(rows, testCase.notes, 60, 4, testCase.split, testCase.states)
 			var got []string
 			for _, row := range rows {
 				switch {

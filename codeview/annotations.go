@@ -140,7 +140,7 @@ func annotatedLines(annotations []Annotation) []int {
 // AddAnnotations puts each annotation's rows after the row that shows its
 // line, on either side in split rows, and those with no line at the top.
 // An open annotation's body follows its summary, wrapped to columns.
-func AddAnnotations(rows []Row, annotations []Annotation, open func(Annotation) bool, columns int, split bool) []Row {
+func AddAnnotations(rows []Row, annotations []Annotation, open func(Annotation) bool, columns int, tabWidth int, split bool) []Row {
 	if len(annotations) == 0 {
 		return rows
 	}
@@ -152,7 +152,7 @@ func AddAnnotations(rows []Row, annotations []Annotation, open func(Annotation) 
 		}
 		result := []Row{{Kind: RowAnnotation, Line: line, Right: line, Change: -1, Annotation: index, Note: summary, NoteFirst: true}}
 		if open(annotation) {
-			for _, text := range Wrap(annotation.Body, columns) {
+			for _, text := range Wrap(annotation.Body, columns, tabWidth) {
 				result = append(result, Row{Kind: RowAnnotation, Line: line, Right: line, Change: -1, Annotation: index, Note: text})
 			}
 		}

@@ -52,7 +52,7 @@ written shows as written: under the change, in the export, and on GitHub.
   and grows from one line to 6, then scrolls. The note editor uses it for
   change notes, notes on selections and old notes. Enter saves and
   Shift+Enter adds a line; Escape and a click elsewhere act as now.
-- [ ] **Phase 3 — Everywhere notes are written, and shown whole**: the
+- [x] **Phase 3 — Everywhere notes are written, and shown whole**: the
   reply editor and the send panel's message use it. Note rows show line
   breaks and leading spaces as written (code in a note stays readable).
   Export and GitHub already keep them; check.
@@ -146,6 +146,24 @@ written shows as written: under the change, in the export, and on GitHub.
   Lines that start with spaces keep them, and a line is wrapped at the
   width only, so a pasted snippet keeps its shape.
 
+### Built (phase 3)
+- The send panel's message is the editor (`app.newTextEditor`, split out
+  of `newNoteEditor`): Enter sends, Shift+Enter starts a line.
+- The review kind steps with Ctrl+↑ ↓, not ↑ ↓, which now move in the
+  message. The placeholder says so.
+- `codeview.Wrap` keeps a line's leading spaces and the spaces inside it,
+  expands tabs to the view's tab width, breaks at the last space that fits
+  (dropping it, and never inside the indentation) or mid-word, and starts a
+  wrapped row at its text. Notes, notes on selections, old notes and thread
+  and check bodies all go through it, so they gain a `tabWidth` parameter.
+- Export and sending keep a note as written; they trim only to tell an
+  empty note. In exported Markdown the note is quoted line by line, so a
+  reader shows its indentation only inside a code fence.
+- **Differs from the plan:**
+  - The editor's own wrapping wasn't reused: it keeps the space at a
+    break, as an editor must, so a break could start a row with a space.
+  - The kind keys moved to Ctrl+↑ ↓.
+
 ## Open questions
 - 6 lines before scrolling, as a setting later if wanted.
 
@@ -159,3 +177,5 @@ written shows as written: under the change, in the export, and on GitHub.
   ebitenui.
 - v3 (2026-12-07): phase 1 built.
 - v4 (2026-12-07): phase 2 built; the reply editor uses it too.
+- v5 (2026-12-07): phase 3 built: the review message in the editor, notes
+  shown as written.

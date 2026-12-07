@@ -14,6 +14,7 @@ import (
 	"github.com/wolfgarnet/goreview/codeview"
 	"github.com/wolfgarnet/goreview/github"
 	"github.com/wolfgarnet/goreview/markdown"
+	"github.com/wolfgarnet/goreview/textedit/editor"
 )
 
 // kinds are what ↑ and ↓ step through in the send panel.
@@ -25,7 +26,7 @@ type sendPanel struct {
 	panel *fixedHeight
 	title *widget.Text
 	area  *widget.TextArea
-	input *widget.TextInput
+	input *editor.Editor
 	open  bool
 	// focusPending focuses the message on the next update.
 	focusPending bool
@@ -47,18 +48,9 @@ func (app *app) newSendPanel(face *text.Face) {
 		widget.TextOpts.Padding(&widget.Insets{Left: int(10 * scale), Top: int(4 * scale), Bottom: int(4 * scale)}),
 	)
 	background := image.NewNineSliceColor(theme.Background)
-	panel.input = widget.NewTextInput(
-		widget.TextInputOpts.Face(face),
-		widget.TextInputOpts.Color(&widget.TextInputColor{
-			Idle: theme.Text, Disabled: theme.Dim, Caret: theme.Text, DisabledCaret: theme.Dim,
-		}),
-		widget.TextInputOpts.Image(&widget.TextInputImage{Idle: background, Disabled: background}),
-		widget.TextInputOpts.Padding(widget.NewInsetsSimple(int(6*scale))),
-		widget.TextInputOpts.Placeholder("Overall message (optional) — ↑ ↓ comment, approve or request changes, Enter sends, Escape closes"),
-		widget.TextInputOpts.SubmitOnEnter(true),
-		widget.TextInputOpts.SubmitHandler(func(args *widget.TextInputChangedEventArgs) {
-			app.sendReview(args.InputText)
-		}),
+	panel.input = app.newTextEditor(face,
+		"Overall message (optional) — Ctrl+↑ ↓ comment, approve or request changes, Enter sends, Shift+Enter new line, Escape closes",
+		app.sendReview,
 	)
 	row := widget.NewContainer(
 		widget.ContainerOpts.Layout(widget.NewGridLayout(
@@ -242,7 +234,8 @@ func (app *app) updateSend() {
 		panel.input.Focus(true)
 		panel.focusPending = false
 	}
-	if app.sendHasKeys() {
+	// The kind steps with Control held: plain arrows move in the message.
+	if app.sendHasKeys() && (ebiten.IsKeyPressed(ebiten.KeyControl) || ebiten.IsKeyPressed(ebiten.KeyMeta)) {
 		switch {
 		case inpututil.IsKeyJustPressed(ebiten.KeyArrowDown):
 			panel.kind = (panel.kind + 1) % len(kinds)

@@ -121,7 +121,7 @@ func BuildRows(file *review.File, settings FoldSettings, show ...int) []Row {
 
 // AddNotes inserts the rows of each change's note after its last line,
 // wrapped to columns, except the notes of the changes in hidden.
-func AddNotes(file *review.File, rows []Row, columns int, hidden map[int]bool) []Row {
+func AddNotes(file *review.File, rows []Row, columns int, tabWidth int, hidden map[int]bool) []Row {
 	if file.NoteCount() == 0 {
 		return rows
 	}
@@ -135,7 +135,7 @@ func AddNotes(file *review.File, rows []Row, columns int, hidden map[int]bool) [
 		if note == "" || hidden[row.Change] {
 			continue
 		}
-		for index, line := range Wrap(note, columns) {
+		for index, line := range Wrap(note, columns, tabWidth) {
 			result = append(result, Row{Kind: RowNote, Line: row.Line, Change: row.Change, Note: line, NoteFirst: index == 0})
 		}
 	}
@@ -193,44 +193,66 @@ func (row Row) AnyLine() int {
 	return row.Line
 }
 
-// Wrap breaks text into lines of at most columns characters, at spaces
-// where it can and mid-word where a word is longer than a line. Newlines in
-// the text start new lines.
-func Wrap(text string, columns int) []string {
+// Wrap breaks text into lines of at most columns characters: at the last
+// space that fits, dropping it, or mid-word when a word is longer than a
+// line. Newlines start new lines. Spaces are kept as written, leading ones
+// too, so code in a note keeps its shape; tabs are spaces to the next
+// multiple of tabWidth.
+func Wrap(text string, columns int, tabWidth int) []string {
 	columns = max(columns, 1)
 	var lines []string
-	for _, paragraph := range strings.Split(text, "\n") {
-		words := strings.Fields(paragraph)
-		if len(words) == 0 {
-			lines = append(lines, "")
-			continue
+	for _, line := range strings.Split(text, "\n") {
+		runes := []rune(strings.TrimRight(expandTabs(line, max(tabWidth, 1)), " "))
+		indent := 0
+		for indent < len(runes) && runes[indent] == ' ' {
+			indent++
 		}
-		current := ""
-		for _, word := range words {
-			for utf8.RuneCountInString(word) > columns {
-				if current != "" {
-					lines = append(lines, current)
-					current = ""
+		for len(runes) > columns {
+			cut := -1
+			// Not within the indentation: a break there leaves an empty row.
+			for at := columns; at > indent; at-- {
+				if runes[at] == ' ' {
+					cut = at
+					break
 				}
-				runes := []rune(word)
+			}
+			if cut < 0 {
 				lines = append(lines, string(runes[:columns]))
-				word = string(runes[columns:])
+				runes = runes[columns:]
+			} else {
+				lines = append(lines, strings.TrimRight(string(runes[:cut]), " "))
+				runes = runes[cut+1:]
 			}
-			switch {
-			case current == "":
-				current = word
-			case utf8.RuneCountInString(current)+1+utf8.RuneCountInString(word) <= columns:
-				current += " " + word
-			default:
-				lines = append(lines, current)
-				current = word
+			// A row wrapped on starts at its text, not at the spaces the
+			// break left.
+			for len(runes) > 0 && runes[0] == ' ' {
+				runes = runes[1:]
 			}
+			indent = 0
 		}
-		if current != "" {
-			lines = append(lines, current)
-		}
+		lines = append(lines, string(runes))
 	}
 	return lines
+}
+
+// expandTabs turns each tab into spaces to the next multiple of tabWidth.
+func expandTabs(line string, tabWidth int) string {
+	if !strings.Contains(line, "\t") {
+		return line
+	}
+	var builder strings.Builder
+	column := 0
+	for _, character := range line {
+		if character == '\t' {
+			width := tabWidth - column%tabWidth
+			builder.WriteString(strings.Repeat(" ", width))
+			column += width
+			continue
+		}
+		builder.WriteRune(character)
+		column++
+	}
+	return builder.String()
 }
 
 // Segment is a run of text of one colour at a display column.

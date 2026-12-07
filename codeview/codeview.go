@@ -380,13 +380,13 @@ func (view *CodeView) rebuildRows() {
 	shown := append(annotatedLines(annotations), rangeLines(view.file)...)
 	shown = append(shown, scopeLines(annotations)...)
 	view.scopeSlot = scopeSlots(annotations)
-	view.rows = AddNotes(view.file, BuildRows(view.file, view.folds, shown...), view.noteColumns, view.hiddenNotes[view.file])
+	view.rows = AddNotes(view.file, BuildRows(view.file, view.folds, shown...), view.noteColumns, view.tabWidth, view.hiddenNotes[view.file])
 	if view.splitRows {
 		view.rows = SplitRows(view.rows, view.file.Diff.Lines)
 	}
-	view.rows = AddRangeNotes(view.rows, view.file.Placed, view.noteColumns, view.splitRows, view.rangeStates)
-	view.rows = AddOldNotes(view.rows, view.file.Old, view.noteColumns)
-	view.rows = AddAnnotations(view.rows, annotations, view.isOpen, view.noteColumns, view.splitRows)
+	view.rows = AddRangeNotes(view.rows, view.file.Placed, view.noteColumns, view.tabWidth, view.splitRows, view.rangeStates)
+	view.rows = AddOldNotes(view.rows, view.file.Old, view.noteColumns, view.tabWidth)
+	view.rows = AddAnnotations(view.rows, annotations, view.isOpen, view.noteColumns, view.tabWidth, view.splitRows)
 	view.changeRow = make([]int, len(view.file.Changes))
 	for index, change := range view.file.Changes {
 		view.changeRow[index] = view.rowOfLine(change.First)
