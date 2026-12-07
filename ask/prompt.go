@@ -37,6 +37,8 @@ type Context struct {
 	Old bool
 	// Pull is the pull request under review: its title and description.
 	Pull string
+	// Commits are the commit messages under review, oldest first.
+	Commits string
 	// Threads are the review threads on the code asked about, written out.
 	Threads string
 	// Notes are the reviewer's notes on selected lines of the code asked
@@ -192,6 +194,9 @@ func writeContext(builder *strings.Builder, context Context) {
 	}
 	if context.Pull != "" {
 		fmt.Fprintf(builder, "\nThe pull request:\n%s\n", context.Pull)
+	}
+	if context.Commits != "" {
+		fmt.Fprintf(builder, "\nThe commit messages, oldest first (the author's account, not proof of what the code does):\n%s", context.Commits)
 	}
 	if context.Subject == "" {
 		fmt.Fprintf(builder, "\nThe change:\n%s", context.Change)

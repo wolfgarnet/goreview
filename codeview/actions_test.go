@@ -27,6 +27,7 @@ func hookedView(t *testing.T) *CodeView {
 	view.OnDiscussion = func() {}
 	view.OnStepThread = func(int) {}
 	view.OnSendReview = func() {}
+	view.OnGroups = func(bool) {}
 	view.goTo(0, 0)
 	return view
 }

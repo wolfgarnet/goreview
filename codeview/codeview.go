@@ -178,6 +178,9 @@ type CodeView struct {
 	// OnStepCommit fires on < and > to review the previous or next commit
 	// of the range.
 	OnStepCommit func(direction int)
+	// OnGroups is g, listing the changes by group or by file, and with
+	// regroup, Shift+G, grouping them by what they do.
+	OnGroups func(regroup bool)
 	// scope names the commit reviewed in the header, or "" for the range.
 	scope string
 	// canBack and canForward say whether there is somewhere to go back
@@ -871,6 +874,10 @@ func (view *CodeView) handleKeys() {
 		view.ToggleAllAnnotations()
 	case inpututil.IsKeyJustPressed(ebiten.KeyS):
 		view.SetSplit(!view.split)
+	case inpututil.IsKeyJustPressed(ebiten.KeyG):
+		if view.OnGroups != nil {
+			view.OnGroups(shift)
+		}
 	case inpututil.IsKeyJustPressed(ebiten.KeyM):
 		if view.OnExport != nil {
 			view.OnExport()
@@ -1704,7 +1711,7 @@ var help = []HelpKey{
 	{"n N", "change"}, {"u", "unreviewed"}, {"x", "review+next"}, {"space", "toggle+next"}, {"shift shift", "anything"}, {"shift+space", "file"},
 	{"right-click", "menu"}, {"a", "ask AI"}, {"c", "note"},
 	{"/", "find"}, {"< >", "commit"}, {"ctrl+click", "definition"}, {"alt+←", "back"},
-	{"m", "export"}, {"e", "folds"}, {"s", "split"}, {"[ ]", "file"}, {"esc", "quit"},
+	{"g G", "groups"}, {"m", "export"}, {"e", "folds"}, {"s", "split"}, {"[ ]", "file"}, {"esc", "quit"},
 }
 
 // helpExtraAt is where ExtraHelp goes in the help line: after the review

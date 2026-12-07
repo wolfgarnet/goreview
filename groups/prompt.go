@@ -1,0 +1,142 @@
+package groups
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/wolfgarnet/goreview/diff"
+	"github.com/wolfgarnet/goreview/review"
+)
+
+// DefaultMaxDiffLines is how much of each change's diff is sent.
+const DefaultMaxDiffLines = 40
+
+// DefaultInstructions say how to group; the answer's format is fixed and
+// added after them.
+const DefaultInstructions = `Group the changes below by the functionality they serve, so a reviewer can read and approve one piece of functionality at a time. Name groups after what they do, not after files. Order groups as they are best read: what others build on first; tests, renames, formatting, moves and generated code last. In each summary, say what the group does and anything a reviewer should look at closely.`
+
+// format is the answer asked for; Parse reads it.
+const format = `Answer with JSON only, in this shape:
+{"groups": [
+  {"title": "...", "summary": "...", "groups": [
+    {"title": "...", "summary": "...", "changes": ["c1", "c4"]},
+    {"title": "...", "summary": "...", "mechanical": true, "changes": ["c2"]}]}
+]}
+Rules:
+- Groups nest at most three levels. A group holds either groups or changes, never both.
+- Every change ID appears exactly once.
+- A title is at most 60 characters. A summary is two or three sentences.
+- Set "mechanical": true only on a group of renames, formatting, moved code or generated code.
+Do not change any files.`
+
+// Request is what goes with the changes when asking for groups.
+type Request struct {
+	// Instructions say how to group; DefaultInstructions when "".
+	Instructions string
+	// Reviewing names what is under review.
+	Reviewing string
+	// Pull is the pull request's title and description, "" for none.
+	Pull string
+	// Commits are the commit messages, oldest first, "" for none.
+	Commits string
+	// MaxDiffLines cuts each change's diff.
+	MaxDiffLines int
+	// Unit names the code unit around a change, such as "func fetch"; nil
+	// or "" for none.
+	Unit func(file *review.File, change int) string
+}
+
+// Prompt asks for the review's changes to be grouped. The changes are
+// named c1, c2, … in the prompt; refs maps those back, c1 first.
+func Prompt(reviewed *review.Review, request Request) (prompt string, refs []Ref) {
+	var builder strings.Builder
+	instructions := strings.TrimSpace(request.Instructions)
+	if instructions == "" {
+		instructions = DefaultInstructions
+	}
+	builder.WriteString(instructions + "\n\n" + format + "\n")
+	if request.Reviewing != "" {
+		fmt.Fprintf(&builder, "\nUnder review: %s\n", request.Reviewing)
+	}
+	if request.Pull != "" || request.Commits != "" {
+		builder.WriteString("\nThe author's account of the changes follows. It says what was meant, not proof of what the code does.\n")
+	}
+	if request.Pull != "" {
+		fmt.Fprintf(&builder, "\nThe pull request:\n%s\n", strings.TrimSpace(request.Pull))
+	}
+	if request.Commits != "" {
+		fmt.Fprintf(&builder, "\nThe commit messages, oldest first:\n%s\n", strings.TrimSpace(request.Commits))
+	}
+
+	builder.WriteString("\nThe files changed:\n")
+	for _, file := range reviewed.Files {
+		if len(file.Changes) == 0 {
+			continue
+		}
+		status := map[diff.Status]string{diff.Modified: "changed", diff.AddedFile: "added", diff.DeletedFile: "deleted"}[file.Diff.Status]
+		if file.Diff.Status == diff.Renamed {
+			status = "renamed from " + file.Diff.OldPath
+		}
+		fmt.Fprintf(&builder, "- %s (%s)\n", file.Diff.Path(), status)
+	}
+	builder.WriteString("\nThe changes:\n")
+	for _, file := range reviewed.Files {
+		for index, change := range file.Changes {
+			refs = append(refs, Ref{Path: file.Diff.Path(), ID: change.ID})
+			fmt.Fprintf(&builder, "\n[c%d] %s", len(refs), changePlace(file, change))
+			if request.Unit != nil {
+				if unit := request.Unit(file, index); unit != "" {
+					fmt.Fprintf(&builder, " in %s", unit)
+				}
+			}
+			builder.WriteString("\n")
+			builder.WriteString(changeDiff(file, change, request.MaxDiffLines))
+		}
+	}
+	return builder.String(), refs
+}
+
+// changePlace is where a change is: path and new lines, or old lines for a
+// change that only removes.
+func changePlace(file *review.File, change review.Change) string {
+	first, last := 0, 0
+	removed := ""
+	for _, line := range file.Diff.Lines[change.First : change.Last+1] {
+		number := line.New
+		if line.Kind == diff.Removed {
+			if change.Added > 0 {
+				continue
+			}
+			number, removed = line.Old, " (removed, old lines)"
+		}
+		if first == 0 {
+			first = number
+		}
+		last = number
+	}
+	if first == last {
+		return fmt.Sprintf("%s:%d%s", file.Diff.Path(), first, removed)
+	}
+	return fmt.Sprintf("%s:%d-%d%s", file.Diff.Path(), first, last, removed)
+}
+
+// changeDiff is a change's lines, +/- marked, cut to limit lines.
+func changeDiff(file *review.File, change review.Change, limit int) string {
+	var builder strings.Builder
+	lines := file.Diff.Lines[change.First : change.Last+1]
+	for index, line := range lines {
+		if limit > 0 && index == limit {
+			fmt.Fprintf(&builder, "… (%d more lines)\n", len(lines)-limit)
+			break
+		}
+		marker := " "
+		switch line.Kind {
+		case diff.Added:
+			marker = "+"
+		case diff.Removed:
+			marker = "-"
+		}
+		builder.WriteString(marker + line.Text + "\n")
+	}
+	return builder.String()
+}

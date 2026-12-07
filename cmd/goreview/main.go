@@ -167,12 +167,15 @@ func main() {
 	app.markViewed = settings.GitHub.MarkViewed
 	app.view.OnContextMenu = app.contextMenu
 	app.newCommandLine(&listFace, store.RecentPath(checksPath))
+	app.newGrouper(&listFace, checksPath)
+	app.view.OnGroups = app.groupsKeyPressed
 	// After usePull, so a pull request's picker offers since last review.
 	commitRange, err := session.Commits(*directory, loader.Arguments)
 	if err != nil {
 		log.Fatal(err)
 	}
 	app.setRange(app.withSince(commitRange))
+	app.placeGroups(reviewed)
 	app.view.OnNavigate = app.navigate
 	app.view.OnBack = app.goBack
 	app.view.OnForward = app.goForward
@@ -214,6 +217,8 @@ type app struct {
 	face         *text.Face
 	// commands is the command line Shift Shift opens.
 	commands *commandLine
+	// grouper shows the changes by group.
+	grouper *grouper
 	// quitting ends the program at the next update.
 	quitting bool
 	// screenSize is the screen in pixels, as Layout last gave it.
@@ -276,12 +281,16 @@ func newApp(reviewed *review.Review, codeFace *text.GoTextFace, listFace *text.F
 	result.setEntries(reviewed)
 
 	result.view.OnFileShown = func(index int) {
+		if result.grouper != nil && result.grouper.byGroup {
+			return // the list shows groups
+		}
 		result.following = true
 		result.list.SetSelectedEntry(result.entries[index])
 		result.following = false
 	}
 	result.view.OnProgress = func(file *review.File) {
 		result.list.UpdateEntry(file)
+		result.refreshGroups()
 		result.markSeen()
 		result.syncViewed(file)
 	}
@@ -310,10 +319,11 @@ func newApp(reviewed *review.Review, codeFace *text.GoTextFace, listFace *text.F
 	result.left = widget.NewContainer(
 		widget.ContainerOpts.Layout(widget.NewGridLayout(
 			widget.GridLayoutOpts.Columns(1),
-			widget.GridLayoutOpts.Stretch([]bool{true}, []bool{false, true}),
+			// The commit picker, By file or By group, the list.
+			widget.GridLayoutOpts.Stretch([]bool{true}, []bool{false, false, true}),
 		)),
 	)
-	result.left.AddChild(&fixedHeight{Container: widget.NewContainer()}, result.list)
+	result.left.AddChild(&fixedHeight{Container: widget.NewContainer()}, widget.NewContainer(), result.list)
 	root.AddChild(newSideWidth(result.left, int(380*scale), int(6*scale), scale))
 	root.AddChild(result.right)
 	result.ui = &ebitenui.UI{Container: root}
@@ -348,6 +358,8 @@ func (app *app) handleEscape() bool {
 		app.closeSearch()
 	case app.asker.running:
 		app.stopAsk()
+	case app.grouper != nil && app.grouper.running:
+		app.stopGrouping()
 	case app.asker.open:
 		app.closeAsk()
 	case app.pullListOpen():
@@ -389,6 +401,7 @@ func (app *app) setEntries(reviewed *review.Review) {
 		app.entries = append(app.entries, &otherNotes{notes: elsewhere})
 	}
 	app.list.SetEntries(app.entries)
+	app.placeGroups(reviewed)
 }
 
 // reload runs the diff again and swaps the result in, keeping the
@@ -462,13 +475,20 @@ func (app *app) newFileList(face *text.Face) *widget.List {
 	app.listCharacter = text.Advance("x", *face)
 	return app.newList(face, 0,
 		func(entry any) string {
-			if notes, ok := entry.(*otherNotes); ok {
-				return notes.label()
+			switch entry := entry.(type) {
+			case *otherNotes:
+				return entry.label()
+			case *groupRow:
+				return groupLabel(entry)
 			}
 			return fileLabel(entry.(*review.File))
 		},
 		func(entry any) {
 			if app.following {
+				return
+			}
+			if row, ok := entry.(*groupRow); ok {
+				app.pickGroupRow(row)
 				return
 			}
 			if notes, ok := entry.(*otherNotes); ok {
@@ -621,6 +641,7 @@ func (app *app) Update() error {
 		app.pollDiscussion()
 		app.pollDetect()
 		app.pollViewed()
+		app.pollGroups()
 		return nil
 	}
 	if app.quitting || app.handleEscape() {
@@ -631,6 +652,7 @@ func (app *app) Update() error {
 	app.pollDiscussion()
 	app.pollDetect()
 	app.pollViewed()
+	app.pollGroups()
 	app.updatePullList()
 	app.updateSend()
 	app.updateReply()

@@ -1,0 +1,610 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"image/color"
+	"strings"
+	"time"
+
+	"github.com/ebitenui/ebitenui/image"
+	"github.com/ebitenui/ebitenui/widget"
+	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2/text/v2"
+
+	"github.com/wolfgarnet/goreview/ask"
+	"github.com/wolfgarnet/goreview/codeview"
+	"github.com/wolfgarnet/goreview/diff"
+	"github.com/wolfgarnet/goreview/groups"
+	"github.com/wolfgarnet/goreview/review"
+	"github.com/wolfgarnet/goreview/scope"
+)
+
+// groupProgress is how many columns of a group's row its count takes,
+// after the box, so titles line up.
+const groupProgress = 8
+
+// grouper shows the review's changes by group: the groups an agent made,
+// else by folder, in the file list, and the selected group's summary above
+// the code.
+type grouper struct {
+	// set is the groups in use; agent says an agent made them.
+	set   groups.Set
+	nodes []*groups.Node
+	// byGroup lists groups instead of files.
+	byGroup bool
+	closed  map[*groups.Group]bool
+	rows    []any
+	// selected is the group whose summary shows, nil for none.
+	selected *groups.Node
+	// owner is the group holding each change directly.
+	owner map[groups.Change]*groups.Node
+	// focus is the change in focus when last looked at, so the selection
+	// follows it only when it moves.
+	focus groups.Change
+	// checksPath locates saved groups; "" saves none.
+	checksPath string
+	// key is the review the groups are for.
+	key string
+
+	// The agent grouping, while running.
+	running  bool
+	cancel   context.CancelFunc
+	events   <-chan ask.Event
+	answer   strings.Builder
+	final    string
+	refs     []groups.Ref
+	started  time.Time
+	activity string
+	failed   string
+	// status says how the groups were made, or what went wrong.
+	status string
+
+	face   *text.Face
+	toggle *widget.Container
+	byFile *widget.Button
+	byRows *widget.Button
+	line   *widget.Text
+
+	header  *widget.Container
+	title   *widget.Text
+	summary *widget.Text
+	shown   bool
+}
+
+// groupRow is a group as an entry of the file list.
+type groupRow struct {
+	node *groups.Node
+	// closed hides the groups in it.
+	closed bool
+}
+
+func (app *app) newGrouper(face *text.Face, checksPath string) {
+	theme := codeview.DarkTheme
+	scale := app.scale
+	grouper := &grouper{face: face, checksPath: checksPath, closed: map[*groups.Group]bool{}}
+	app.grouper = grouper
+
+	grouper.byFile = app.newButton(face, "By file", func() { app.showByGroup(false) })
+	grouper.byRows = app.newButton(face, "By group", func() { app.showByGroup(true) })
+	buttons := widget.NewContainer(widget.ContainerOpts.Layout(widget.NewRowLayout(
+		widget.RowLayoutOpts.Spacing(int(4 * scale)),
+	)))
+	buttons.AddChild(grouper.byFile, grouper.byRows)
+	grouper.line = widget.NewText(
+		widget.TextOpts.Text("", face, theme.Dim),
+		widget.TextOpts.Padding(&widget.Insets{Left: int(2 * scale), Top: int(3 * scale)}),
+	)
+	grouper.toggle = widget.NewContainer(
+		widget.ContainerOpts.BackgroundImage(image.NewNineSliceColor(theme.HeaderBackground)),
+		widget.ContainerOpts.Layout(widget.NewGridLayout(
+			widget.GridLayoutOpts.Columns(1),
+			widget.GridLayoutOpts.Stretch([]bool{true}, nil),
+			widget.GridLayoutOpts.Padding(widget.NewInsetsSimple(int(4*scale))),
+		)),
+	)
+	grouper.toggle.AddChild(buttons)
+
+	grouper.title = widget.NewText(widget.TextOpts.Text("", face, theme.Text))
+	grouper.summary = widget.NewText(widget.TextOpts.Text("", face, theme.Dim))
+	grouper.header = widget.NewContainer(
+		widget.ContainerOpts.BackgroundImage(image.NewNineSliceColor(color.NRGBA{0x1d, 0x23, 0x2b, 0xff})),
+		widget.ContainerOpts.Layout(widget.NewGridLayout(
+			widget.GridLayoutOpts.Columns(1),
+			widget.GridLayoutOpts.Stretch([]bool{true}, nil),
+			widget.GridLayoutOpts.Spacing(0, int(3*scale)),
+			widget.GridLayoutOpts.Padding(&widget.Insets{Left: int(12 * scale), Right: int(12 * scale), Top: int(6 * scale), Bottom: int(6 * scale)}),
+		)),
+	)
+	app.refreshToggle()
+}
+
+// groupsPath is where the groups of the review on show are kept.
+func (app *app) groupsPath() string {
+	if app.grouper.checksPath == "" {
+		return ""
+	}
+	return groups.Path(app.grouper.checksPath, app.grouper.key)
+}
+
+// groupsKey names the review on show: its diff arguments, the commit
+// picked included. Groups are kept by it, so they outlast a new push;
+// changes new since go to Ungrouped.
+func (app *app) groupsKey() string {
+	if app.loader == nil {
+		return ""
+	}
+	arguments := app.loader.Arguments
+	if len(app.loader.Selected) > 0 {
+		arguments = app.loader.Selected
+	}
+	return strings.Join(arguments, "\x00")
+}
+
+// placeGroups puts the groups on a freshly loaded review: those saved for
+// it, else by folder, made again so new files land in their folders. A
+// grouping under way for another review is stopped.
+func (app *app) placeGroups(reviewed *review.Review) {
+	grouper := app.grouper
+	if grouper == nil {
+		return
+	}
+	if key := app.groupsKey(); key != grouper.key || grouper.set.Agent == "" {
+		if grouper.running && key != grouper.key {
+			app.stopGrouping()
+		}
+		grouper.key = key
+		grouper.set, grouper.status = groups.ByFolder(reviewed), ""
+		if path := app.groupsPath(); path != "" {
+			saved, ok, err := groups.Read(path)
+			switch {
+			case err != nil:
+				grouper.status = err.Error()
+			case ok:
+				grouper.set = saved
+			}
+		}
+	}
+	app.useNodes(groups.Place(grouper.set, reviewed))
+	app.refreshToggle()
+}
+
+// useNodes puts groups placed on the review on show, none selected.
+func (app *app) useNodes(nodes []*groups.Node) {
+	grouper := app.grouper
+	grouper.nodes = nodes
+	grouper.owner = map[groups.Change]*groups.Node{}
+	var own func(nodes []*groups.Node)
+	own = func(nodes []*groups.Node) {
+		for _, node := range nodes {
+			for _, change := range node.Changes {
+				grouper.owner[change] = node
+			}
+			own(node.Children)
+		}
+	}
+	own(nodes)
+	grouper.closed = map[*groups.Group]bool{}
+	grouper.selected, grouper.focus = nil, groups.Change{}
+	app.hideGroupHeader()
+	if grouper.byGroup {
+		app.setGroupRows()
+	}
+}
+
+// followFocus selects the group holding the change in focus once it moves
+// out of the selected group, as Space or n may take it: the list and the
+// summary follow, as the file list follows the file.
+func (app *app) followFocus() {
+	grouper := app.grouper
+	if !grouper.byGroup || grouper.selected == nil {
+		return
+	}
+	focus := groups.Change{File: app.view.File(), Index: app.view.Current()}
+	if focus == grouper.focus || focus.File == nil || focus.Index < 0 {
+		return
+	}
+	grouper.focus = focus
+	owner := grouper.owner[focus]
+	if owner == nil {
+		return
+	}
+	for at := owner; at != nil; at = at.Parent {
+		if at == grouper.selected {
+			return // still in it
+		}
+	}
+	grouper.selected = owner
+	for at := owner.Parent; at != nil; at = at.Parent {
+		delete(grouper.closed, at.Group) // so its row shows
+	}
+	app.setGroupRows()
+	app.showGroupHeader()
+}
+
+// showByGroup lists the groups, or the files.
+func (app *app) showByGroup(byGroup bool) {
+	grouper := app.grouper
+	if grouper.byGroup == byGroup {
+		return
+	}
+	grouper.byGroup = byGroup
+	if byGroup {
+		app.setGroupRows()
+	} else {
+		grouper.selected = nil
+		app.hideGroupHeader()
+		app.list.SetEntries(app.entries)
+		app.selectShownFile()
+	}
+	app.refreshToggle()
+}
+
+// groupsKeyPressed is g, groups or files as the list doesn't show now, or
+// with regroup, Shift+G, grouping by the agent.
+func (app *app) groupsKeyPressed(regroup bool) {
+	if regroup {
+		app.startGrouping()
+		return
+	}
+	app.showByGroup(!app.grouper.byGroup)
+}
+
+// setGroupRows lists the groups that show: those under a closed group
+// don't.
+func (app *app) setGroupRows() {
+	grouper := app.grouper
+	grouper.rows = nil
+	var add func(nodes []*groups.Node)
+	add = func(nodes []*groups.Node) {
+		for _, node := range nodes {
+			grouper.rows = append(grouper.rows, &groupRow{node: node, closed: grouper.closed[node.Group]})
+			if !grouper.closed[node.Group] {
+				add(node.Children)
+			}
+		}
+	}
+	add(grouper.nodes)
+	app.list.SetEntries(grouper.rows)
+	for _, row := range grouper.rows {
+		if row.(*groupRow).node == grouper.selected {
+			app.following = true
+			app.list.SetSelectedEntry(row)
+			app.following = false
+		}
+	}
+}
+
+// groupLabel is a group's row: its box and count, like a file's, then the
+// title, indented by depth, with an arrow when it holds groups.
+func groupLabel(row *groupRow) string {
+	node := row.node
+	checked, total := node.Progress()
+	box := "[ ] "
+	switch {
+	case checked == total:
+		box = "[x] "
+	case checked > 0:
+		box = "[-] "
+	}
+	arrow := "  "
+	switch {
+	case len(node.Children) > 0 && row.closed:
+		arrow = "► "
+	case len(node.Children) > 0:
+		arrow = "▼ "
+	}
+	return fmt.Sprintf("%s%-*s%s%s%s", box, groupProgress, fmt.Sprintf("%d/%d", checked, total), strings.Repeat("  ", node.Depth-1), arrow, node.Group.Title)
+}
+
+// groupArrowColumn is the column of a group's arrow in its row.
+func groupArrowColumn(node *groups.Node) int {
+	return fileBox + groupProgress + 2*(node.Depth-1)
+}
+
+// pickGroupRow handles a click on a group's row: on the arrow it opens or
+// closes the group, elsewhere it selects it.
+func (app *app) pickGroupRow(row *groupRow) {
+	grouper := app.grouper
+	if len(row.node.Children) > 0 && app.onListColumns(groupArrowColumn(row.node), 2) {
+		grouper.closed[row.node.Group] = !grouper.closed[row.node.Group]
+		app.setGroupRows()
+		return
+	}
+	app.selectGroup(row.node)
+}
+
+// onListColumns says whether the mouse is on count columns of the file
+// list from column, after the entry's padding.
+func (app *app) onListColumns(column int, count int) bool {
+	x, _ := ebiten.CursorPosition()
+	left := float64(app.list.GetWidget().Rect.Min.X) + entryPadding*app.scale + float64(column)*app.listCharacter
+	return float64(x) >= left-2*app.scale && float64(x) < left+float64(count)*app.listCharacter
+}
+
+// selectGroup shows a group's summary above the code and goes to its first
+// change not checked, else its first.
+func (app *app) selectGroup(node *groups.Node) {
+	grouper := app.grouper
+	grouper.selected = node
+	app.showGroupHeader()
+	defer func() {
+		// The change gone to is in the group: nothing to follow.
+		grouper.focus = groups.Change{File: app.view.File(), Index: app.view.Current()}
+	}()
+	all := node.All()
+	if len(all) == 0 {
+		return
+	}
+	target := all[0]
+	for _, change := range all {
+		if !change.File.Checked[change.Index] {
+			target = change
+			break
+		}
+	}
+	for index, file := range app.view.Review().Files {
+		if file == target.File {
+			app.pushPlace(app.view.Place())
+			app.view.ShowReviewIndex(index, target.File.Changes[target.Index].First)
+		}
+	}
+}
+
+// showGroupHeader puts the selected group's title and summary above the
+// code.
+func (app *app) showGroupHeader() {
+	grouper := app.grouper
+	node := grouper.selected
+	if node == nil {
+		app.hideGroupHeader()
+		return
+	}
+	checked, total := node.Progress()
+	title := fmt.Sprintf("%s · %d/%d checked", groupPath(node), checked, total)
+	if node.Group.Mechanical {
+		title += " · mechanical, the AI says"
+	}
+	grouper.title.Label = title
+	grouper.header.RemoveChildren()
+	grouper.header.AddChild(grouper.title)
+	if node.Group.Summary != "" {
+		grouper.summary.Label = "AI summary: " + node.Group.Summary
+		grouper.header.AddChild(grouper.summary)
+	}
+	if !grouper.shown {
+		app.banner.AddChild(grouper.header)
+		grouper.shown = true
+	}
+}
+
+// groupPath is a group's title after its parents'.
+func groupPath(node *groups.Node) string {
+	var titles []string
+	for at := node; at != nil; at = at.Parent {
+		titles = append([]string{at.Group.Title}, titles...)
+	}
+	return strings.Join(titles, " › ")
+}
+
+func (app *app) hideGroupHeader() {
+	grouper := app.grouper
+	if grouper.shown {
+		app.banner.RemoveChild(grouper.header)
+		grouper.shown = false
+	}
+}
+
+// refreshGroups updates the counts on show after a check.
+func (app *app) refreshGroups() {
+	grouper := app.grouper
+	if grouper == nil || !grouper.byGroup {
+		return
+	}
+	for _, row := range grouper.rows {
+		app.list.UpdateEntry(row)
+	}
+	if grouper.selected != nil {
+		app.showGroupHeader()
+	}
+}
+
+// refreshToggle marks which of By file and By group is on, and shows the
+// status line while there is something to say.
+func (app *app) refreshToggle() {
+	grouper := app.grouper
+	active := &widget.ButtonImage{
+		Idle:    image.NewNineSliceColor(color.NRGBA{0x48, 0x50, 0x5a, 0xff}),
+		Hover:   image.NewNineSliceColor(color.NRGBA{0x52, 0x5a, 0x64, 0xff}),
+		Pressed: image.NewNineSliceColor(color.NRGBA{0x5a, 0x62, 0x6c, 0xff}),
+	}
+	idle := &widget.ButtonImage{
+		Idle:    image.NewNineSliceColor(color.NRGBA{0x30, 0x36, 0x3d, 0xff}),
+		Hover:   image.NewNineSliceColor(color.NRGBA{0x3d, 0x44, 0x4d, 0xff}),
+		Pressed: image.NewNineSliceColor(color.NRGBA{0x48, 0x50, 0x5a, 0xff}),
+	}
+	if grouper.byGroup {
+		grouper.byRows.SetImage(active)
+		grouper.byFile.SetImage(idle)
+	} else {
+		grouper.byFile.SetImage(active)
+		grouper.byRows.SetImage(idle)
+	}
+	line := app.groupStatus()
+	if grouper.line.Label != line {
+		grouper.line.Label = line
+		grouper.toggle.RemoveChild(grouper.line)
+		if line != "" {
+			grouper.toggle.AddChild(grouper.line)
+		}
+	}
+}
+
+// groupStatus is the line under the toggle: the grouping under way, how
+// the groups were made, or "" in the file view with nothing to say.
+func (app *app) groupStatus() string {
+	grouper := app.grouper
+	switch {
+	case grouper.running:
+		seconds := int(time.Since(grouper.started) / time.Second)
+		return fmt.Sprintf("Grouping… %d:%02d · %s · Esc stops", seconds/60, seconds%60, grouper.activity)
+	case grouper.status != "":
+		return grouper.status
+	case !grouper.byGroup:
+		return ""
+	case grouper.set.Agent == "":
+		return "By folder · Shift+G groups by what changes do"
+	}
+	return "Grouped by " + grouper.set.Agent + " · Shift+G groups again"
+}
+
+// startGrouping asks the agent to group the changes, in the background.
+func (app *app) startGrouping() {
+	grouper := app.grouper
+	panel := app.asker
+	switch {
+	case panel.agentErr != nil:
+		app.view.Notify(panel.agentErr.Error())
+		return
+	case grouper.running:
+		app.view.Notify("Already grouping — Escape stops it")
+		return
+	}
+	reviewed := app.view.Review()
+	prompt, refs := groups.Prompt(reviewed, groups.Request{
+		Instructions: app.settings.AI.Groups.Prompt,
+		Reviewing:    app.title,
+		Pull:         app.pullBackground(),
+		Commits:      app.commitMessages(),
+		MaxDiffLines: app.settings.AI.Groups.MaxDiffLines,
+		Unit:         app.unitName,
+	})
+	if len(refs) == 0 {
+		app.view.Notify("No changes to group")
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	grouper.running, grouper.cancel, grouper.refs = true, cancel, refs
+	grouper.answer.Reset()
+	grouper.final, grouper.failed, grouper.status, grouper.activity = "", "", "", "thinking"
+	grouper.started = time.Now()
+	grouper.events = ask.Run(ctx, panel.agent, app.agentDirectory(), "", prompt)
+	app.showByGroup(true)
+	app.refreshToggle()
+}
+
+// unitName names the code unit around a change, for the agent: "func
+// fetch", or "" when it is in none.
+func (app *app) unitName(file *review.File, change int) string {
+	if file.Diff.Binary || app.loader == nil {
+		return ""
+	}
+	oldSide, newSide := file.Diff.Sides()
+	first := file.Changes[change].First
+	side := newSide
+	if file.Diff.Lines[first].Kind == diff.Removed && file.Changes[change].Added == 0 {
+		side = oldSide
+	}
+	line := -1
+	for index := first; index <= file.Changes[change].Last && line < 0; index++ {
+		line = side.Index[index]
+	}
+	if line < 0 {
+		return ""
+	}
+	settings := app.loader.Scope
+	unit, ok := scope.Enclosing(side.Source, scope.Detect(file.Diff, newSide, oldSide, settings.FileTypes), line, settings.TabWidth)
+	if !ok {
+		return ""
+	}
+	return unit.Name
+}
+
+// pollGroups takes the agent's events while grouping, every tick, and
+// wraps the summary to the width on show.
+func (app *app) pollGroups() {
+	grouper := app.grouper
+	if grouper == nil {
+		return
+	}
+	if grouper.shown {
+		width := float64(app.banner.GetWidget().Rect.Dx()) - 24*app.scale
+		if width > 0 && grouper.summary.MaxWidth != width {
+			grouper.summary.MaxWidth = width
+		}
+	}
+	app.followFocus()
+	if !grouper.running {
+		return
+	}
+	defer app.refreshToggle()
+	for {
+		select {
+		case event, more := <-grouper.events:
+			if !more {
+				app.finishGrouping()
+				return
+			}
+			if event.Activity != "" {
+				grouper.activity = event.Activity
+			}
+			if event.Text != "" {
+				grouper.answer.WriteString(event.Text)
+				grouper.activity = "writing"
+			}
+			if event.Answer != "" {
+				grouper.final = event.Answer
+			}
+			if event.Error != "" {
+				grouper.failed = event.Error
+			}
+		default:
+			return
+		}
+	}
+}
+
+// finishGrouping reads the agent's answer: the groups it made replace
+// those on show and are saved. A failure keeps them.
+func (app *app) finishGrouping() {
+	grouper := app.grouper
+	agent := app.asker.agent.Name
+	grouper.running, grouper.cancel, grouper.events = false, nil, nil
+	answer := grouper.answer.String()
+	if strings.TrimSpace(answer) == "" {
+		answer = grouper.final
+	}
+	if grouper.failed != "" {
+		grouper.status = "Grouping failed: " + agent + ": " + grouper.failed
+		return
+	}
+	set, err := groups.Parse(answer, grouper.refs)
+	if err != nil {
+		grouper.status = "Grouping failed: " + err.Error()
+		return
+	}
+	set.Agent, set.Made = agent, time.Now()
+	grouper.set = set
+	grouper.status = "Grouped by " + agent
+	if repairs := set.Repairs.String(); repairs != "" {
+		grouper.status += " · " + repairs
+	}
+	if path := app.groupsPath(); path != "" {
+		if err := groups.Write(path, set); err != nil {
+			grouper.status += " · not saved: " + err.Error()
+		}
+	}
+	app.useNodes(groups.Place(set, app.view.Review()))
+}
+
+// stopGrouping stops the agent grouping, keeping the groups on show.
+func (app *app) stopGrouping() {
+	grouper := app.grouper
+	if !grouper.running {
+		return
+	}
+	grouper.cancel()
+	grouper.running, grouper.cancel, grouper.events = false, nil, nil
+	grouper.status = "Grouping stopped"
+	app.refreshToggle()
+}

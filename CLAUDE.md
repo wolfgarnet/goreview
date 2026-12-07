@@ -29,6 +29,7 @@ config/        YAML settings, user and repository
 export/        notes as Markdown
 navigate/      Go definitions and references (go/packages)
 ask/           AI agent profiles, runner and prompts
+groups/        changes grouped by what they do: prompt, answer, folders
 github/        pull requests through gh: read, fetch, worktree
 markdown/      Markdown as coloured text (BBCode) for descriptions
 syntax/        Go highlighting

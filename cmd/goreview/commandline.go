@@ -416,6 +416,9 @@ func (app *app) actions() []codeview.Action {
 		target := app.changeTarget(file, change, "")
 		actions = append(actions, codeview.Action{Name: "Explain this change", Run: func() { app.askNowAbout(target, app.explain.Change) }})
 	}
+	if app.grouper != nil && app.grouper.running {
+		actions = append(actions, codeview.Action{Name: "Stop grouping", Key: "esc", Run: app.stopGrouping})
+	}
 	return append(actions, codeview.Action{Name: "Quit goreview", Key: "esc", Run: func() { app.quitting = true }})
 }
 

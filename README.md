@@ -171,6 +171,8 @@ note on the change" without a change in focus.
 | `r` | reload: run the diff again, keeping checks and your place |
 | `c` | write or edit the note on the change, or with a selection, a note on the selected lines (Enter or a click elsewhere saves, Escape cancels, empty removes) |
 | `m` | export every note as Markdown: copied, and written to `.git/goreview/notes.md` |
+| `g` | list the changes by group or by file |
+| `Shift`+`G` | group the changes by what they do, with the AI agent |
 | `a` | ask an AI agent about the change in focus (see below) |
 | right-click, `Shift+F10` | the menu: explain or ask about the selection, the Go name, the change, or the function or block around the line; go to definition, references; mark, note, copy |
 | `i` | show or hide the pull request's description |
@@ -340,6 +342,29 @@ ai:
   command: [llm, -m, gpt-4o]        # simonw/llm
   # command: [ollama, run, qwen2.5-coder]
 ```
+
+## Changes by group
+
+A large change is easier to read by what it does than file by file. Above
+the file list, **By group** lists the changes in groups instead, each with
+how many of its changes are checked:
+
+- `Shift`+`G` asks the AI agent to group the changes by the functionality
+  they serve, in the background; `Escape` stops it. It is sent every
+  change, the function or type around it, its diff (up to
+  `ai.groups.maxDiffLines` lines), the pull request's description and the
+  commit messages. The groups nest up to three levels, in the order they
+  are best read.
+- Until then, and without an agent, changes are grouped by folder and file.
+- `g` switches between files and groups.
+- A click on a group shows its title and the AI's summary above the code,
+  and goes to its first unchecked change. A click on ▼ or ► closes or opens
+  it.
+
+The agent's groups are kept in `.git/goreview/groups/` for the range under
+review, so opening it again costs nothing. A change the groups don't hold,
+such as one pushed since, is listed under Ungrouped. A summary is the AI's
+reading of the code, not a fact: checking the changes is still what counts.
 
 ## Go to definition
 

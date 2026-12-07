@@ -442,7 +442,7 @@ func (app *app) threadTarget(thread github.Thread) askTarget {
 		}
 		target.key, target.about = "thread:"+thread.ID, "the thread on "+place
 	}
-	target.context.Pull = app.pullBackground()
+	target.context.Pull, target.context.Commits = app.pullBackground(), app.commitMessages()
 	target.context.Threads = capText(writeThread(thread), maxThreads)
 	return target
 }

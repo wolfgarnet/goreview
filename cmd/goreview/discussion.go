@@ -365,6 +365,19 @@ func (app *app) pullBackground() string {
 	return capText(pull.opened.Pull.Name()+"\n\n"+strings.TrimSpace(pull.opened.Pull.Body), maxBackground)
 }
 
+// maxCommitMessages caps the commit messages sent to an AI, in bytes.
+const maxCommitMessages = 4096
+
+// commitMessages are the messages of the commits under review, for an AI:
+// all the range's, not only the one picked, as they tell what the whole is
+// for.
+func (app *app) commitMessages() string {
+	if app.picker == nil {
+		return ""
+	}
+	return app.picker.commitRange.Messages(maxCommitMessages)
+}
+
 // threadsBetween are the threads on the lines first to last of a file,
 // written out for a question, cut to maxThreads.
 func (app *app) threadsBetween(file *review.File, first int, last int) string {

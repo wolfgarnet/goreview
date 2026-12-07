@@ -271,7 +271,7 @@ func (app *app) unitTarget(target codeview.Target) (unitAsk, bool) {
 	first, last := side.Lines[unit.First], side.Lines[unit.Last]
 	path := file.Diff.Path()
 	context := ask.UnitContext(file, first, last, target.Line, unit.Name, app.title, target.Selection)
-	context.Pull = app.pullBackground()
+	context.Pull, context.Commits = app.pullBackground(), app.commitMessages()
 	context.Threads = app.threadsBetween(file, first, last)
 	context.Notes = rangeNotesBetween(file, first, last)
 	return unitAsk{

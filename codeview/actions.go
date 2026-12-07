@@ -49,6 +49,8 @@ func (view *CodeView) Actions() []Action {
 	add(inFocus && view.OnEditNote != nil, "Write a note on the change", "c", func() { view.OnEditNote(view.file, view.current) })
 	add(inFocus && view.OnAsk != nil, "Ask AI about the change", "a", func() { view.OnAsk(view.file, view.current, view.SelectedText()) })
 	add(view.OnExport != nil, "Export notes as Markdown", "m", view.OnExport)
+	add(view.OnGroups != nil, "Show changes by group or by file", "g", func() { view.OnGroups(false) })
+	add(view.OnGroups != nil, "Group changes by what they do (AI)", "G", func() { view.OnGroups(true) })
 	add(view.OnStepCommit != nil, "Previous commit", "<", func() { view.OnStepCommit(-1) })
 	add(view.OnStepCommit != nil, "Next commit", ">", func() { view.OnStepCommit(1) })
 	add(view.OnReload != nil, "Reload the review", "r", view.OnReload)

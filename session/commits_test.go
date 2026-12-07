@@ -129,3 +129,26 @@ func TestCommitArgumentsForARootCommit(t *testing.T) {
 	require.Len(t, reviewed.Files, 1)
 	assert.Equal(t, "A", reviewed.Files[0].Diff.Status.Letter(), "the root commit adds its files, against the empty tree")
 }
+
+func TestCommitsHaveBodies(t *testing.T) {
+	repository := branchRepository(t)
+	writeLines(t, filepath.Join(repository, "a.txt"), "ONE", "TWO", "THREE")
+	git(t, repository, "commit", "-qam", "feature3\n\nWhy it was done.\n\nAnd more.")
+	commitRange, err := Commits(repository, []string{"master...feature"})
+	require.NoError(t, err)
+	require.Len(t, commitRange.Commits, 3)
+	assert.Equal(t, "feature3", commitRange.Commits[2].Subject)
+	assert.Equal(t, "Why it was done.\n\nAnd more.", commitRange.Commits[2].Body)
+	assert.Equal(t, "", commitRange.Commits[0].Body)
+}
+
+func TestMessages(t *testing.T) {
+	commitRange := Range{Commits: []Commit{
+		{Subject: "Add backoff"},
+		{Subject: "Wrap calls", Body: "Every call.\nEven the slow ones."},
+	}}
+	assert.Equal(t, "- Add backoff\n\n- Wrap calls\n  Every call.\n  Even the slow ones.\n", commitRange.Messages(4096))
+	assert.Equal(t, "- Add backoff\n\n- Wrap calls\n  Every ca…\n", commitRange.Messages(36), "bodies cut, subjects whole")
+	assert.Equal(t, "- Add backoff\n\n- Wrap calls\n", commitRange.Messages(10), "no room for bodies")
+	assert.Equal(t, "", Range{}.Messages(4096))
+}

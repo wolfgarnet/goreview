@@ -152,6 +152,9 @@ func (other *otherNotes) label() string {
 // selectShownFile selects the shown file in the file list again, without
 // showing it anew.
 func (app *app) selectShownFile() {
+	if app.grouper != nil && app.grouper.byGroup {
+		return // the list shows groups
+	}
 	app.following = true
 	if index := app.view.FileIndex(); index >= 0 && index < len(app.entries) {
 		app.list.SetSelectedEntry(app.entries[index])

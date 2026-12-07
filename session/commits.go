@@ -13,6 +13,8 @@ type Commit struct {
 	Hash    string
 	Short   string
 	Subject string
+	// Body is the message after the subject, "" for none.
+	Body string
 	// Time is when the commit was written: its author date.
 	Time time.Time
 }
@@ -71,17 +73,18 @@ func Commits(directory string, arguments []string) (Range, error) {
 	if !isCommit(directory, from) || !isCommit(directory, to) {
 		return Range{}, nil // a path, or something git diff reads its own way
 	}
-	output, ok := gitOutput(directory, "log", "--reverse", "--format=%H%x1f%h%x1f%at%x1f%s", from+".."+to)
+	output, ok := gitOutput(directory, "log", "--reverse", "--format=%H%x1f%h%x1f%at%x1f%s%x1f%b%x1e", from+".."+to)
 	if !ok {
 		return Range{}, nil
 	}
 	var commitRange Range
-	for _, line := range strings.Split(output, "\n") {
-		fields := strings.SplitN(line, "\x1f", 4)
-		if len(fields) != 4 {
+	// A body has lines of its own: records end with RS, not a newline.
+	for _, record := range strings.Split(output, "\x1e") {
+		fields := strings.SplitN(strings.TrimLeft(record, "\n"), "\x1f", 5)
+		if len(fields) != 5 {
 			continue
 		}
-		commit := Commit{Hash: fields[0], Short: fields[1], Subject: fields[3]}
+		commit := Commit{Hash: fields[0], Short: fields[1], Subject: fields[3], Body: strings.TrimSpace(fields[4])}
 		if seconds, err := strconv.ParseInt(fields[2], 10, 64); err == nil {
 			commit.Time = time.Unix(seconds, 0)
 		}
@@ -137,4 +140,42 @@ func gitOutput(directory string, arguments ...string) (string, bool) {
 		return "", false
 	}
 	return strings.TrimSpace(string(output)), true
+}
+
+// Messages are the range's commit messages, oldest first, for an AI: every
+// subject whole, the bodies cut to share what is left of limit bytes.
+func (commitRange Range) Messages(limit int) string {
+	if len(commitRange.Commits) == 0 {
+		return ""
+	}
+	subjects := 0
+	for _, commit := range commitRange.Commits {
+		subjects += len(commit.Subject) + 2
+	}
+	left := max(0, limit-subjects)
+	var builder strings.Builder
+	for index, commit := range commitRange.Commits {
+		if index > 0 {
+			builder.WriteString("\n")
+		}
+		builder.WriteString("- " + commit.Subject + "\n")
+		if commit.Body == "" {
+			continue
+		}
+		share := left / (len(commitRange.Commits) - index)
+		body := commit.Body
+		if len(body) > share {
+			body = strings.ToValidUTF8(body[:max(0, share-len("…"))], "") + "…"
+		}
+		if share > 0 {
+			builder.WriteString(indent(body) + "\n")
+			left -= len(body)
+		}
+	}
+	return builder.String()
+}
+
+// indent puts two spaces before every line of text.
+func indent(text string) string {
+	return "  " + strings.ReplaceAll(text, "\n", "\n  ")
 }

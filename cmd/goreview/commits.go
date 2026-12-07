@@ -130,6 +130,11 @@ func (app *app) setRange(commitRange session.Range) bool {
 	} else {
 		app.left.AddChild(picker.placeholder)
 	}
+	if app.grouper != nil {
+		app.left.AddChild(app.grouper.toggle)
+	} else {
+		app.left.AddChild(widget.NewContainer())
+	}
 	app.left.AddChild(app.list)
 	return changed
 }

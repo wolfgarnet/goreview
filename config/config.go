@@ -19,6 +19,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/wolfgarnet/goreview/groups"
 	"github.com/wolfgarnet/goreview/scope"
 )
 
@@ -70,6 +71,13 @@ type Config struct {
 		Quick []Quick `yaml:"quick"`
 		// Explain is what the context menu's Explain entries ask.
 		Explain Explain `yaml:"explain"`
+		// Groups is how changes are grouped by what they do.
+		Groups struct {
+			// Prompt says how to group; the answer's format is fixed.
+			Prompt string `yaml:"prompt"`
+			// MaxDiffLines is how much of each change's diff is sent.
+			MaxDiffLines int `yaml:"maxDiffLines"`
+		} `yaml:"groups"`
 	} `yaml:"ai"`
 
 	GitHub struct {
@@ -131,6 +139,8 @@ func Default() Config {
 	config.AI.Explain.Identifier = "Explain what this is and does, and what it does where it is used here."
 	config.AI.Explain.Selection = "Explain what the selected code does, in the context of the code around it."
 	config.AI.Explain.Thread = "Explain this review thread: what the reviewers ask or point out, whether the code addresses it, and what a good reply or fix would be."
+	config.AI.Groups.Prompt = groups.DefaultInstructions
+	config.AI.Groups.MaxDiffLines = groups.DefaultMaxDiffLines
 	config.FileTypes = map[string]string{}
 	return config
 }
@@ -236,6 +246,7 @@ func (config Config) validate() error {
 		{"context.json.maxLines", config.Context.JSON.MaxLines},
 		{"context.indentation.maxLines", config.Context.Indentation.MaxLines},
 		{"display.tabWidth", config.Display.TabWidth},
+		{"ai.groups.maxDiffLines", config.AI.Groups.MaxDiffLines},
 	}
 	for _, setting := range positive {
 		if setting.value < 1 {
