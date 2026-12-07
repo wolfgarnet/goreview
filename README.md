@@ -58,7 +58,10 @@ review is GitHub's comparison, from the merge base, and has the commit picker
 like any range. A line above the code shows the title, author, branches and
 state; `i` shows the description, with its Markdown in colour: headings,
 emphasis, code, links, lists, task lists, quotes and tables. `r` fetches again and says when the author
-has pushed. Nothing is written to GitHub.
+has pushed. While a pull request is fetched, on `r` or when opening
+another, the window is dimmed and takes no input, so nothing you click
+meanwhile lands when it is done; Escape cancels. Nothing is written to
+GitHub.
 
 `p` lists the open pull requests, those asking for your review first. Type to
 filter, ↑ ↓ to move, Enter to open one in place. Going back to one reopens the
@@ -100,6 +103,7 @@ pull requests that are no longer open. A revision named `pr` is reached with
 | `u` | next unreviewed change |
 | `x` / `Enter` | mark the change reviewed and go to the next unreviewed one |
 | `Space` | toggle the change in focus |
+| `Shift+Space` | check every change in the file, or uncheck them all when all are checked |
 | `e` | open every fold / close them all |
 | `s` | switch between the unified and the side-by-side layout |
 | `[` / `]` | previous / next file |
@@ -125,7 +129,9 @@ pull requests that are no longer open. A revision named `pr` is reached with
 | `j` `k`, arrows, PgUp/PgDn, Home/End, wheel | scroll |
 | `h` `l`, Shift+wheel | scroll sideways |
 
-Click a change's box to toggle it, a fold to open it, a thread to open or
+Click the box in front of a file in the list (`[ ]`, `[-]` part done, `[x]`
+done) to check or uncheck the whole file without opening it. Click a
+change's box to toggle it, a fold to open it, a thread to open or
 close it, and the scrollbar (one tick per change, grey once reviewed) to
 jump. Drag the top edge of a pane under the code (the description, the AI
 panel, references, pull requests) to resize it, and the right edge of the

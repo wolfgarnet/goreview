@@ -606,6 +606,29 @@ func (view *CodeView) setChecked(change int, checked bool) {
 	}
 }
 
+// CheckFile checks every change of a file, or unchecks every one, with one
+// progress event at the end.
+func (view *CodeView) CheckFile(file *review.File, checked bool) {
+	view.problem = ""
+	for change := range file.Changes {
+		if err := view.review.SetChecked(file, change, checked); err != nil {
+			view.problem = "Not saved: " + err.Error()
+			break
+		}
+	}
+	if view.OnProgress != nil {
+		view.OnProgress(file)
+	}
+}
+
+// ToggleFile checks a whole file, or unchecks it when it is all checked.
+func (view *CodeView) ToggleFile(file *review.File) {
+	if len(file.Changes) == 0 {
+		return
+	}
+	view.CheckFile(file, !file.Done())
+}
+
 // toggleAllFolds opens every fold, or closes them all when none is closed.
 func (view *CodeView) toggleAllFolds() {
 	anyFolded := false
@@ -753,6 +776,8 @@ func (view *CodeView) handleKeys() {
 		}
 	case repeating(ebiten.KeyU):
 		view.step(1, true)
+	case shift && inpututil.IsKeyJustPressed(ebiten.KeySpace):
+		view.ToggleFile(view.file)
 	case inpututil.IsKeyJustPressed(ebiten.KeySpace):
 		if view.current >= 0 {
 			view.setChecked(view.current, !view.file.Checked[view.current])
@@ -1567,7 +1592,7 @@ type HelpKey struct {
 // help is the footer's keys, most useful first: those that don't fit the
 // width are left off the end.
 var help = []HelpKey{
-	{"n N", "change"}, {"u", "unreviewed"}, {"x", "review+next"}, {"space", "toggle"},
+	{"n N", "change"}, {"u", "unreviewed"}, {"x", "review+next"}, {"space", "toggle"}, {"shift+space", "file"},
 	{"right-click", "menu"}, {"a", "ask AI"}, {"c", "note"},
 	{"/", "find"}, {"< >", "commit"}, {"ctrl+click", "definition"}, {"alt+←", "back"},
 	{"m", "export"}, {"e", "folds"}, {"s", "split"}, {"[ ]", "file"}, {"esc", "quit"},
@@ -1575,7 +1600,7 @@ var help = []HelpKey{
 
 // helpExtraAt is where ExtraHelp goes in the help line: after the review
 // keys, before the rest.
-const helpExtraAt = 7
+const helpExtraAt = 8
 
 // drawHelp draws the keys bright and what they do dim, entries a short gap
 // apart, as many as fit before limit.

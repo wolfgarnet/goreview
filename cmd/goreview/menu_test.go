@@ -191,3 +191,27 @@ func TestSelectionEntries(t *testing.T) {
 	waitForAnswer(t, application)
 	assert.Contains(t, application.asker.target.key, "selection:")
 }
+
+func TestFileLabel(t *testing.T) {
+	file := &review.File{Diff: &diff.File{NewPath: "a.go", OldPath: "a.go", Status: diff.Modified}, Changes: make([]review.Change, 2), Checked: make([]bool, 2), Fresh: make([]bool, 2)}
+	assert.Equal(t, "[ ] 0/2    M a.go", fileLabel(file))
+	file.Checked[0] = true
+	assert.Equal(t, "[-] 1/2    M a.go", fileLabel(file), "partly checked")
+	file.Checked[1] = true
+	assert.Equal(t, "[x] 2/2    M a.go", fileLabel(file))
+	file.Generated = "go-swagger"
+	assert.Equal(t, "[x] 2/2    M a.go · gen", fileLabel(file))
+}
+
+func TestToggleFile(t *testing.T) {
+	application := askApp(t, echoAgent)
+	file := application.view.Review().Files[0]
+	progressed := 0
+	application.view.OnProgress = func(*review.File) { progressed++ }
+
+	application.view.ToggleFile(file)
+	assert.True(t, file.Done(), "every change checked")
+	application.view.ToggleFile(file)
+	assert.Zero(t, file.Reviewed(), "all checked: unchecks all")
+	assert.Equal(t, 2, progressed, "one progress event each")
+}

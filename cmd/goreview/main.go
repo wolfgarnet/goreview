@@ -36,6 +36,7 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/ebitenui/ebitenui"
 	"github.com/ebitenui/ebitenui/image"
@@ -144,6 +145,7 @@ func main() {
 	app.loader = loader
 	app.exportPath = filepath.Join(folder, "notes.md")
 	app.view.OnReload = app.reload
+	app.face = &listFace
 	app.newCommitPicker(&listFace)
 	app.view.OnStepCommit = app.stepCommit
 	agent, agentErr := ask.Choose(settings.AI.Agent, settings.AI.Command, exec.LookPath)
@@ -196,6 +198,13 @@ type app struct {
 	asker *askPanel
 	// banner is the row above the code: the pull request's header, or empty.
 	banner *widget.Container
+	// blocked says what is loading while the window takes no input, since
+	// blockedAt; "" when it takes input. face draws it.
+	blocked   string
+	blockedAt time.Time
+	face      *text.Face
+	// listCharacter is the width of a character in the lists' font.
+	listCharacter float64
 	// pull is the pull request under review, or nil.
 	pull *pullRequest
 	// detecting is the branch's pull request being looked up, for
@@ -345,18 +354,23 @@ func (app *app) setEntries(reviewed *review.Review) {
 // stays picked while it is in the range, else the whole range is reviewed.
 // A failed reload leaves the review as it was.
 func (app *app) reload() {
-	moved := ""
-	if app.pull != nil && app.pull.opened.Pull.Number == 0 {
+	pull := app.pull
+	switch {
+	case pull != nil && pull.opened.Pull.Number == 0:
 		app.view.Notify("No pull request open: p lists them")
-		return
+	case pull != nil && !pull.detected:
+		app.refreshPull() // reloads once fetched
+	case pull != nil:
+		app.refreshDetected()
+		app.reloadReview("")
+	default:
+		app.reloadReview("")
 	}
-	if app.pull != nil {
-		var err error
-		if moved, err = app.refreshPull(); err != nil {
-			app.view.SetProblem("Reload failed: " + err.Error())
-			return
-		}
-	}
+}
+
+// reloadReview is reload's diff: moved says what a new push moved the
+// pull request's head from and to, or "".
+func (app *app) reloadReview(moved string) {
 	commitRange, err := session.Commits(app.loader.Directory, app.loader.Arguments)
 	if err != nil {
 		app.view.SetProblem("Reload failed: " + err.Error())
@@ -403,19 +417,39 @@ func (app *app) showReview(reviewed *review.Review) {
 }
 
 func (app *app) newFileList(face *text.Face) *widget.List {
+	app.listCharacter = text.Advance("x", *face)
 	return app.newList(face, 0,
 		func(entry any) string { return fileLabel(entry.(*review.File)) },
 		func(entry any) {
 			if app.following {
 				return
 			}
-			for index, file := range app.view.Review().Files {
-				if file == entry {
+			file := entry.(*review.File)
+			if app.onFileBox() {
+				app.view.ToggleFile(file)
+				app.following = true
+				if index := app.view.FileIndex(); index >= 0 && index < len(app.entries) {
+					app.list.SetSelectedEntry(app.entries[index]) // the box only checks
+				}
+				app.following = false
+				return
+			}
+			for index, reviewed := range app.view.Review().Files {
+				if reviewed == file {
 					app.view.ShowFile(index)
 				}
 			}
 		},
+		widget.ListOpts.AllowReselect(),
 	)
+}
+
+// onFileBox says whether the mouse is on the box in front of a file in the
+// list, the first fileBox columns after the entry's padding.
+func (app *app) onFileBox() bool {
+	x, _ := ebiten.CursorPosition()
+	left := float64(app.list.GetWidget().Rect.Min.X) + entryPadding*app.scale
+	return float64(x) >= left-2*app.scale && float64(x) < left+fileBox*app.listCharacter
 }
 
 // sliderParams styles a scrollbar the tool's way.
@@ -467,7 +501,7 @@ func (app *app) newList(face *text.Face, minimumWidth int, label func(entry any)
 		}),
 		widget.ListOpts.EntryLabelFunc(label),
 		widget.ListOpts.EntryTextPadding(&widget.Insets{
-			Left: int(10 * scale), Right: int(10 * scale), Top: int(4 * scale), Bottom: int(4 * scale),
+			Left: int(entryPadding * scale), Right: int(entryPadding * scale), Top: int(4 * scale), Bottom: int(4 * scale),
 		}),
 		widget.ListOpts.EntryTextPosition(widget.TextPositionStart, widget.TextPositionCenter),
 		widget.ListOpts.EntrySelectedHandler(func(args *widget.ListEntrySelectedEventArgs) {
@@ -480,11 +514,14 @@ func (app *app) newList(face *text.Face, minimumWidth int, label func(entry any)
 // fileLabel is a file's line in the list: a done mark or its progress, a
 // star when it has new changes still open, its status, and its path,
 // shortened from the left to fit.
+// fileBox is how many columns of a file's label are its box, "[x] ".
+const fileBox = 4
+
+// entryPadding is the space left of a list entry's text, before scaling.
+const entryPadding = 10
+
 func fileLabel(file *review.File) string {
 	progress := fmt.Sprintf("%d/%d", file.Reviewed(), len(file.Changes))
-	if file.Done() {
-		progress = "done"
-	}
 	name := file.Diff.Path()
 	const room = 30
 	if len(name) > room {
@@ -503,10 +540,30 @@ func fileLabel(file *review.File) string {
 	if file.Generated != "" {
 		name += " · gen"
 	}
-	return fmt.Sprintf("%-5s%s %s %s", progress, marker, file.Diff.Status.Letter(), name)
+	box := "[ ] "
+	switch {
+	case len(file.Changes) == 0:
+		box = "    "
+	case file.Done():
+		box = "[x] "
+	case file.Reviewed() > 0:
+		box = "[-] "
+	}
+	return fmt.Sprintf("%s%-5s%s %s %s", box, progress, marker, file.Diff.Status.Letter(), name)
 }
 
 func (app *app) Update() error {
+	if app.blocked != "" {
+		// Loading: the window takes no input, so nothing the reviewer does
+		// meanwhile lands when it is done. Escape cancels.
+		if inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
+			app.cancelFetch()
+			app.unblock()
+			app.view.Notify("Cancelled")
+		}
+		app.pollPull()
+		return nil
+	}
 	if app.handleEscape() {
 		return ebiten.Termination
 	}
@@ -527,6 +584,7 @@ func (app *app) Update() error {
 
 func (app *app) Draw(screen *ebiten.Image) {
 	app.ui.Draw(screen)
+	app.drawBlocked(screen)
 }
 
 func (app *app) Layout(outsideWidth int, outsideHeight int) (int, int) {

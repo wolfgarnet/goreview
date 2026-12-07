@@ -59,6 +59,8 @@ type pullRequest struct {
 type fetchResult struct {
 	opened github.Opened
 	err    error
+	// reload says it was read again for a reload, not to switch to it.
+	reload bool
 }
 
 // openPull runs goreview pr: it prunes when asked, and otherwise reads and
@@ -254,28 +256,53 @@ func (app *app) markSeen() {
 	pull.seen = pull.opened.Head
 }
 
-// refreshPull reads the pull request again and fetches it, before a reload.
-// It says what a new push moved the head from and to, or "".
-func (app *app) refreshPull() (string, error) {
+// refreshPull reads the pull request again and fetches it in the
+// background, the window blocked meanwhile; pollPull then reloads.
+func (app *app) refreshPull() {
 	pull := app.pull
 	if pull.fetching != nil {
-		return "", fmt.Errorf("still fetching #%d", pull.fetchingNumber)
+		app.view.Notify(fmt.Sprintf("Still fetching #%d", pull.fetchingNumber))
+		return
 	}
-	if pull.detected {
-		app.refreshDetected()
-		return "", nil
-	}
-	opened, err := github.Open(pull.client, strconv.Itoa(pull.opened.Pull.Number))
-	if err != nil {
-		return "", err
+	app.fetchPull(pull.opened.Pull.Number, true)
+}
+
+// fetchPull reads and fetches a pull request in the background, for a
+// reload or to switch to it, and blocks the window until it is in.
+func (app *app) fetchPull(number int, reload bool) {
+	pull := app.pull
+	results := make(chan fetchResult, 1)
+	pull.fetching, pull.fetchingNumber = results, number
+	app.block(fmt.Sprintf("Fetching #%d", number))
+	client := pull.client
+	go func() {
+		opened, err := github.Open(client, strconv.Itoa(number))
+		results <- fetchResult{opened: opened, err: err, reload: reload}
+	}()
+}
+
+// finishRefresh reloads with a pull request read again: it says when the
+// author pushed.
+func (app *app) finishRefresh(result fetchResult) {
+	pull := app.pull
+	if result.err != nil {
+		app.view.SetProblem("Reload failed: " + result.err.Error())
+		return
 	}
 	moved := ""
-	if opened.Head != pull.opened.Head {
-		moved = fmt.Sprintf("New push: %s → %s", shortCommit(pull.opened.Head), shortCommit(opened.Head))
+	if result.opened.Head != pull.opened.Head {
+		moved = fmt.Sprintf("New push: %s → %s", shortCommit(pull.opened.Head), shortCommit(result.opened.Head))
 	}
-	pull.opened = opened
+	pull.opened = result.opened
 	app.showPull()
-	return moved, nil
+	app.reloadReview(moved)
+}
+
+// cancelFetch drops a fetch under way: its result is ignored when it comes.
+func (app *app) cancelFetch() {
+	if app.pull != nil {
+		app.pull.fetching = nil
+	}
 }
 
 // switchPull opens another pull request: fetched in the background, then
@@ -291,14 +318,7 @@ func (app *app) switchPull(number int) {
 		app.view.Notify(fmt.Sprintf("#%d is the one open", number))
 		return
 	}
-	results := make(chan fetchResult, 1)
-	pull.fetching, pull.fetchingNumber = results, number
-	app.view.SetStatus(fmt.Sprintf("fetching #%d…", number))
-	client := pull.client
-	go func() {
-		opened, err := github.Open(client, strconv.Itoa(number))
-		results <- fetchResult{opened: opened, err: err}
-	}()
+	app.fetchPull(number, false)
 }
 
 // pollPull takes a pull request fetched in the background, on the UI's
@@ -311,7 +331,11 @@ func (app *app) pollPull() {
 	select {
 	case result := <-pull.fetching:
 		pull.fetching = nil
-		app.view.SetStatus("")
+		app.unblock()
+		if result.reload {
+			app.finishRefresh(result)
+			return
+		}
 		if result.err != nil {
 			app.view.SetProblem(fmt.Sprintf("Opening #%d failed: %s", pull.fetchingNumber, result.err.Error()))
 			return
