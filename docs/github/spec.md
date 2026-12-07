@@ -63,7 +63,7 @@ GitHub is a separate decision, not part of this plan yet.
   `github.detect`, a plain `goreview` looks up the branch's pull request
   in the background and shows its header, threads and CI beside the local
   diff.
-- [ ] **Phase 4 — Write back (proposed, undecided)**: notes posted as a
+- [ ] **Phase 4 — Write back (deferred)**: notes posted as a
   pending review with line comments, sent as comment, approval or change
   request; replying to and resolving threads; files marked viewed when every
   change is checked.
@@ -365,7 +365,8 @@ GitHub is a separate decision, not part of this plan yet.
   with no number? Only with `-prune` for now.
 - Does "last reviewed" mean the last check made, or the last time
   every change was checked? Proposed: last check made.
-- Phase 4 at all? Decide before phase 3 ends.
+- Phase 4: deferred after phase 3. Checks and notes stay local; `m`
+  exports notes as Markdown to paste into GitHub. Revisit when wanted.
 - Placing threads by content: 40 lines for now. Check against real pull
   requests.
 
@@ -393,3 +394,4 @@ GitHub is a separate decision, not part of this plan yet.
   checks in the header, the pull request and threads in questions,
   `github.detect`. One GraphQL call for all of it; threads placed by text
   within 40 lines. Phase 4 still undecided.
+- v8 (2026-12-07): phase 4 deferred; nothing is written to GitHub.
