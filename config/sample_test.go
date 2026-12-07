@@ -3,7 +3,6 @@ package config
 import (
 	"os"
 	"path/filepath"
-	"reflect"
 	"strings"
 	"testing"
 
@@ -40,7 +39,7 @@ func TestSampleHasEverySetting(t *testing.T) {
 	var written map[string]any
 	require.NoError(t, yaml.Unmarshal(content, &written))
 
-	for _, key := range settingKeys(reflect.TypeOf(Config{}), "") {
+	for _, key := range Keys() {
 		t.Run(key, func(t *testing.T) {
 			var node any = written
 			for _, part := range strings.Split(key, ".") {
@@ -52,24 +51,4 @@ func TestSampleHasEverySetting(t *testing.T) {
 			}
 		})
 	}
-}
-
-// settingKeys lists the dotted YAML keys of every setting: sections are
-// walked into, anything else (a value, a list, a map) is a setting.
-func settingKeys(structure reflect.Type, prefix string) []string {
-	var keys []string
-	for index := 0; index < structure.NumField(); index++ {
-		field := structure.Field(index)
-		name := strings.Split(field.Tag.Get("yaml"), ",")[0]
-		if name == "" || name == "-" {
-			continue
-		}
-		key := prefix + name
-		if field.Type.Kind() == reflect.Struct {
-			keys = append(keys, settingKeys(field.Type, key+".")...)
-			continue
-		}
-		keys = append(keys, key)
-	}
-	return keys
 }

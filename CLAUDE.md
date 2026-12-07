@@ -33,6 +33,8 @@ github/        pull requests through gh: read, fetch, worktree
 markdown/      Markdown as coloured text (BBCode) for descriptions
 syntax/        Go highlighting
 clip/          clipboard
+palette/       fuzzy matching for the command line
+sample.go      embeds goreview.sample.yaml for the settings' comments
 docs/          living specs
 ```
 

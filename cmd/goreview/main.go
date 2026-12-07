@@ -163,6 +163,7 @@ func main() {
 	}
 	app.view.OnPullList = app.openPullList
 	app.quick, app.explain = settings.AI.Quick, settings.AI.Explain
+	app.settings = settings
 	app.markViewed = settings.GitHub.MarkViewed
 	app.view.OnContextMenu = app.contextMenu
 	app.newCommandLine(&listFace, store.RecentPath(checksPath))
@@ -237,6 +238,9 @@ type app struct {
 	// explain what its Explain entries ask.
 	quick   []config.Quick
 	explain config.Explain
+	// settings are the settings in use: from the files, then as changed in
+	// the command line.
+	settings config.Config
 	// left holds the commit picker, when the range has one, and the files.
 	left   *widget.Container
 	picker *commitPicker

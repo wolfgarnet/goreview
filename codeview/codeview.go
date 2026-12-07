@@ -366,6 +366,23 @@ func (view *CodeView) SetSplit(split bool) {
 	}
 }
 
+// SetFolds changes how unchanged lines fold, keeping the line at the top
+// of the view in place.
+func (view *CodeView) SetFolds(folds FoldSettings) {
+	view.folds = folds
+	if view.file != nil {
+		view.relayout()
+	}
+}
+
+// SetTabWidth changes the columns a tab spans.
+func (view *CodeView) SetTabWidth(width int) {
+	view.tabWidth = max(1, width)
+	if view.file != nil {
+		view.relayout()
+	}
+}
+
 // Split reports whether the reviewer chose the side-by-side layout.
 func (view *CodeView) Split() bool { return view.split }
 

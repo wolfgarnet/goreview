@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"golang.org/x/image/font/gofont/gomono"
 
+	"github.com/wolfgarnet/goreview/config"
 	"github.com/wolfgarnet/goreview/store"
 )
 
@@ -52,6 +53,7 @@ func commandApp(t *testing.T) *app {
 	require.NoError(t, err)
 	face := text.Face(&text.GoTextFace{Source: source, Size: 12})
 	application.face = &face
+	application.settings = config.Default()
 	application.newCommandLine(&face, filepath.Join(t.TempDir(), "recent.json"))
 	return application
 }
@@ -105,6 +107,9 @@ func TestCommandLineRunsAndRemembers(t *testing.T) {
 
 	application.rememberCommand(store.Recent{Kind: "action", ID: "Next file"})
 	application.openCommandLine()
+	assert.Equal(t, "side by side", line.input.GetText(), "opens with the query last run")
+	line.input.SetText("")
+	application.buildCommands()
 	labels := commandLabels(line)
 	assert.Equal(t, []string{"# Recent", "Next file"}, labels[:2], "recent first; one not possible now left out")
 	assert.NotContains(t, labels[2:], "Next file", "not listed twice")
@@ -158,4 +163,24 @@ func TestQuitAction(t *testing.T) {
 		}
 	}
 	assert.True(t, application.quitting)
+}
+
+func TestCommandLineOpensWithTheLastQuery(t *testing.T) {
+	application := commandApp(t)
+	line := application.commands
+	application.openCommandLine()
+	line.input.SetText("all folds")
+	application.buildCommands()
+	application.runCommand()
+
+	application.openCommandLine()
+	assert.Equal(t, "all folds", line.input.GetText())
+	assert.True(t, line.input.Text().HasSelection(), "selected: typing replaces it")
+	assert.Equal(t, "Open or close all folds", line.entries[line.selected].label, "the list for it, Enter runs it again")
+
+	line.input.SetText("nothing run")
+	application.buildCommands()
+	application.closeCommandLine()
+	application.openCommandLine()
+	assert.Equal(t, "all folds", line.input.GetText(), "a query closed without running isn't kept")
 }

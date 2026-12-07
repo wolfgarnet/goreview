@@ -145,7 +145,8 @@ pull requests that are no longer open. A revision named `pr` is reached with
 finds actions by name, each with its key, so you needn't remember them, and
 files and text. Type a few letters of a name in order (`nxf` finds "Next
 file", `rowsgo` finds `codeview/rows.go`); ↑ ↓ pick, `Enter` runs, `Escape`
-closes. Files are the review's first, then the repository's. From three
+closes. It opens with what you typed last time, selected: `Enter` runs that
+again, typing replaces it. Files are the review's first, then the repository's. From three
 letters on, lines holding what you typed show too, the review's first, then
 the repository's (plain text, ignoring case, up to 200). Go functions,
 methods, types, constants and variables are found by name once navigation
@@ -156,7 +157,7 @@ note on the change" without a change in focus.
 
 | Key | Does |
 |---|---|
-| `Shift` `Shift` | find any action, file, symbol, text, note or thread, and go there |
+| `Shift` `Shift` | find any action, file, symbol, text, note, thread or setting, and go there |
 | `n` / `N` | next / previous change, across files |
 | `u` | next unreviewed change |
 | `x` / `Enter` | mark the change reviewed and go to the next unreviewed one |
@@ -393,3 +394,10 @@ never silently does nothing.
 Every setting, with its default and what it does, is in
 [`goreview.sample.yaml`](goreview.sample.yaml). Copy the parts you want to
 change.
+
+To try a setting, tap `Shift` twice and type part of its key (`tabw` finds
+`display.tabWidth`; "settings" offers them all). Each shows its value, and
+what it does under the list. `Enter` flips a switch, offers a choice's
+values, or edits a number or text in the box; once set, the box closes and
+the change takes effect at once, until goreview exits. The font size, `github.detect`, lists and
+maps are read only at start: they show, but are set in a file.

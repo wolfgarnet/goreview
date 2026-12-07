@@ -21,7 +21,7 @@ context:
     maxLines: 40      # longest indentation block shown whole
 
 display:
-  tabWidth: 4
+  tabWidth: 4         # columns a tab spans, in code and notes
   fontSize: 14        # before HiDPI scaling; -fontsize overrides
   layout: unified     # unified, or split: old and new side by side (s switches)
 

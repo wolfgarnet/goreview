@@ -77,7 +77,7 @@ learns the keys from the list as they go.
     constants and variables at package level, with their package.
   - The review's notes and the pull request's threads, by their text.
   - Enter goes to each.
-- [ ] **Phase 4 — Settings**:
+- [x] **Phase 4 — Settings**:
   - Every setting from the YAML, with its value and its comment from the
     sample.
   - Those the running tool can change (split view, tab width, fold
@@ -143,7 +143,10 @@ learns the keys from the list as they go.
   survive restarts.
 - An entry that no longer exists (a file gone, an action not possible now)
   is left out when shown, not deleted.
-- The query isn't kept: the box opens empty, showing recent entries.
+- The query typed for the last entry run is kept for this run of the tool.
+  The box opens with it, selected, so Enter runs that entry again and
+  typing replaces it. A query closed without running is not kept, and
+  Backspace empties the box to show recent entries.
 
 ### Actions
 - An action is `{name, key, available func() bool, run func()}`. Its key is
@@ -242,11 +245,45 @@ learns the keys from the list as they go.
 - Notes and threads aren't kept as recent: they change and go.
 - Sections: Recent, Actions, Files, Symbols, Text, Notes, Threads.
 
+### Built (phase 4)
+- The sample is embedded by a small package at the repository's root
+  (`goreview.Sample`). `config.Comments` reads each setting's comment from
+  it: the comment on its line, joined with the comment lines under it that
+  line up. A setting without one (the Explain questions) shows its
+  section's. `display.tabWidth` gained a comment in the sample.
+- `config.Keys`, `Kind`, `Get` and `With`. `With` sets a value written as
+  text, then runs the same check as loading a file, so a value out of range
+  is refused with the same message. The keys moved out of the sample test,
+  which now uses `Keys`.
+- Settings show once something is typed, matched on their key, with the
+  value on the right (cut at 24) and the comment under the list while
+  selected. A query matching "settings" offers "Show all settings", which
+  lists every one in order.
+- Enter:
+  - a switch flips, and the box closes;
+  - a choice (`display.layout`, `ai.agent`) lists its values, the current
+    one marked "now";
+  - anything else puts its value in the box to edit, "Set to …" applying
+    it.
+
+  Once set, the box closes, as after an action. A refused value shows why
+  in the heading, the box staying open. Escape goes back to the list, with
+  the query typed before.
+- Changes apply at once: the view's split, folds and tab width (new
+  `SetFolds` and `SetTabWidth`), the agent, the Explain questions and
+  marking viewed. The context and tab width settings reload the review,
+  as `r` does, so units are found again.
+- Read only, with why: `display.fontSize`, `github.detect`, and the lists
+  and maps.
+- **Differs from the plan:** "Show all settings" and the line under the
+  list were added, so the comments have somewhere to show.
+
 ## Open questions
 1. "Go to line": typing `:40` (or `a.go:40`) jumps to that line. That's
    cheap and useful; add it to phase 2?
 2. Whether settings changed here should be offered "Save to repository
-   settings". This is left out for now (see non-goals).
+   settings". This is left out for now (see non-goals); the comments in
+   the files would have to be kept.
 3. Whether Shift Shift should work while a text input has focus (a note
    being written). The proposal is no: it would surprise someone writing a
    capital letter twice.
@@ -259,3 +296,6 @@ learns the keys from the list as they go.
 - v3 (2026-12-07): phase 1 built.
 - v4 (2026-12-07): phase 2 built.
 - v5 (2026-12-07): phase 3 built.
+- v6 (2026-12-07): phase 4 built; every phase done.
+- v7 (2026-12-07): the box closes once a setting is set, and opens with the
+  query last run.

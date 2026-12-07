@@ -1,0 +1,248 @@
+package main
+
+import (
+	"fmt"
+	"os/exec"
+	"strings"
+
+	"github.com/wolfgarnet/goreview"
+	"github.com/wolfgarnet/goreview/ask"
+	"github.com/wolfgarnet/goreview/codeview"
+	"github.com/wolfgarnet/goreview/config"
+	"github.com/wolfgarnet/goreview/palette"
+)
+
+// maxValueShown is how much of a value shows beside its setting.
+const maxValueShown = 24
+
+// settingComments are the sample's comments, by key.
+var settingComments = config.Comments(goreview.Sample)
+
+// fixedSettings are read only when goreview starts: the command line shows
+// them but can't change them.
+var fixedSettings = map[string]string{
+	"display.fontSize": "the font is made at start; -fontsize sets it for a run",
+	"github.detect":    "the pull request is looked up at start",
+	"ai.command":       "a list: set it in a settings file",
+	"ai.quick":         "a list: set it in a settings file",
+	"generated":        "a list: set it in a settings file",
+	"fileTypes":        "a map: set it in a settings file",
+}
+
+// settingChoices are the values a setting takes, for those with few.
+var settingChoices = map[string][]string{
+	"display.layout": {"unified", "split"},
+	"ai.agent":       agentChoices(),
+}
+
+func agentChoices() []string {
+	choices := []string{""}
+	for _, profile := range ask.Profiles {
+		choices = append(choices, profile.Name)
+	}
+	return choices
+}
+
+// settingEdit is a setting being given a new value in the command line.
+type settingEdit struct {
+	key string
+	// query is what was typed before, to go back to.
+	query string
+	// problem says why the last value was refused.
+	problem string
+}
+
+// settingComment is a setting's comment from the sample, else its
+// section's.
+func settingComment(key string) string {
+	for at := key; at != ""; {
+		if comment, ok := settingComments[at]; ok {
+			return comment
+		}
+		dot := strings.LastIndex(at, ".")
+		if dot < 0 {
+			break
+		}
+		at = at[:dot]
+	}
+	return ""
+}
+
+// shownValue is a value as the list shows it: short, "" written as "".
+func shownValue(value string) string {
+	if value == "" {
+		return `""`
+	}
+	if runes := []rune(value); len(runes) > maxValueShown {
+		return string(runes[:maxValueShown-1]) + "…"
+	}
+	return value
+}
+
+// settingEntries are the settings whose keys match query, best first; all
+// of them, in order, for the Settings section in full.
+func (app *app) settingEntries(query string) []*commandEntry {
+	if query == "" && app.commands.expanded != sectionSettings {
+		return nil
+	}
+	var all []*commandEntry
+	if _, _, ok := palette.Match(query, "settings"); ok && query != "" && app.commands.expanded != sectionSettings {
+		all = append(all, &commandEntry{section: sectionSettings, label: "Show all settings", more: len(config.Keys()), clear: true})
+	}
+	type scored struct {
+		entry *commandEntry
+		score int
+	}
+	var found []scored
+	for _, key := range config.Keys() {
+		score, positions, ok := palette.Match(query, key)
+		if !ok {
+			continue
+		}
+		value, _ := app.settings.Get(key)
+		kind, _ := app.settings.Kind(key)
+		chosen := key
+		entry := &commandEntry{
+			section: sectionSettings, label: key, positions: positions, hint: shownValue(value),
+			detail: settingComment(key), stay: true,
+		}
+		switch {
+		case fixedSettings[key] != "":
+			entry.detail += " (" + fixedSettings[key] + ")"
+			entry.run = func() { app.view.Notify(chosen + ": " + fixedSettings[chosen]) }
+			entry.stay = false
+		case kind == "bool":
+			// Flipped and done: the box closes, as for an action.
+			entry.stay = false
+			entry.run = func() {
+				current, _ := app.settings.Get(chosen)
+				app.applySetting(chosen, fmt.Sprint(current != "true"))
+			}
+		default:
+			entry.run = func() { app.editSetting(chosen) }
+		}
+		found = append(found, scored{entry, score})
+	}
+	if query != "" {
+		sortScored(found, func(index int) int { return found[index].score })
+	}
+	entries := all
+	for _, one := range found {
+		entries = append(entries, one.entry)
+	}
+	return entries
+}
+
+// editSetting asks for a setting's new value in the box: its choices to
+// pick from, or the value to edit.
+func (app *app) editSetting(key string) {
+	line := app.commands
+	line.editing = &settingEdit{key: key, query: line.input.GetText()}
+	value, _ := app.settings.Get(key)
+	if _, ok := settingChoices[key]; ok {
+		value = ""
+	}
+	line.input.SetText(value)
+	app.buildCommands()
+}
+
+// stopEditing goes back from a setting's value to the list it was picked
+// from.
+func (app *app) stopEditing() {
+	line := app.commands
+	query := line.editing.query
+	line.editing = nil
+	line.input.SetText(query)
+	app.buildCommands()
+}
+
+// editEntries are the rows while a setting is edited: a heading with what
+// went wrong, if anything, then its choices that match what is typed, or
+// the value typed to set.
+func (app *app) editEntries() []*commandEntry {
+	line := app.commands
+	edit := line.editing
+	key := edit.key
+	current, _ := app.settings.Get(key)
+	heading := "Set " + key + " (now " + shownValue(current) + ")"
+	if edit.problem != "" {
+		heading = edit.problem
+	}
+	entries := []*commandEntry{{heading: true, section: sectionSettings, label: heading}}
+	set := func(value string) func() {
+		return func() {
+			// Set and done: the box closes. Refused, it stays to say why.
+			if app.applySetting(key, value) {
+				line.lastQuery = edit.query
+				line.editing = nil
+				app.closeCommandLine()
+			}
+		}
+	}
+	typed := line.input.GetText()
+	if choices, ok := settingChoices[key]; ok {
+		for _, choice := range choices {
+			label := choice
+			if choice == "" && key == "ai.agent" {
+				label = `"" (the first found on PATH)`
+			}
+			_, positions, matches := palette.Match(typed, label)
+			if !matches {
+				continue
+			}
+			entry := &commandEntry{section: sectionSettings, label: label, positions: positions, run: set(choice), stay: true}
+			if choice == current {
+				entry.hint = "now"
+			}
+			entries = append(entries, entry)
+		}
+		return entries
+	}
+	return append(entries, &commandEntry{
+		section: sectionSettings, label: "Set to " + typed, run: set(typed), stay: true,
+		detail: settingComment(key),
+	})
+}
+
+// applySetting changes a setting for this run, as a settings file would
+// set it, and puts it to use. A value refused says why in the box and
+// returns false.
+func (app *app) applySetting(key string, text string) bool {
+	changed, err := app.settings.With(key, text)
+	if err != nil {
+		if app.commands.editing != nil {
+			app.commands.editing.problem = err.Error()
+		}
+		app.view.Notify(err.Error())
+		return false
+	}
+	app.settings = changed
+	reload := false
+	switch {
+	case key == "display.layout":
+		app.view.SetSplit(changed.Display.Layout == "split")
+	case key == "fold.minimum" || key == "context.lines":
+		app.view.SetFolds(codeview.FoldSettings{Context: changed.Context.Lines, Minimum: changed.Fold.Minimum})
+		reload = key == "context.lines"
+	case key == "display.tabWidth":
+		app.view.SetTabWidth(changed.Display.TabWidth)
+		app.tabWidth = changed.Display.TabWidth
+		reload = true
+	case strings.HasPrefix(key, "context."):
+		reload = true
+	case key == "ai.agent":
+		agent, err := ask.Choose(changed.AI.Agent, changed.AI.Command, exec.LookPath)
+		app.asker.agent, app.asker.agentErr = agent, err
+	case strings.HasPrefix(key, "ai.explain."):
+		app.explain = changed.AI.Explain
+	case key == "github.markViewed":
+		app.markViewed = changed.GitHub.MarkViewed
+	}
+	if reload && app.loader != nil {
+		app.loader.Scope = changed.Scope()
+		app.reloadReview("")
+	}
+	value, _ := changed.Get(key)
+	app.view.Notify(key + " is " + shownValue(value) + " until goreview exits")
+	return true
+}

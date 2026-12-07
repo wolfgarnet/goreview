@@ -30,13 +30,14 @@ const (
 
 // Section headings, in the order sections show.
 const (
-	sectionRecent  = "Recent"
-	sectionActions = "Actions"
-	sectionFiles   = "Files"
-	sectionSymbols = "Symbols"
-	sectionText    = "Text"
-	sectionNotes   = "Notes"
-	sectionThreads = "Threads"
+	sectionRecent   = "Recent"
+	sectionActions  = "Actions"
+	sectionFiles    = "Files"
+	sectionSymbols  = "Symbols"
+	sectionText     = "Text"
+	sectionNotes    = "Notes"
+	sectionThreads  = "Threads"
+	sectionSettings = "Settings"
 )
 
 // commandLine is the box Shift Shift opens over the code: a query on top,
@@ -62,6 +63,11 @@ type commandLine struct {
 	// for none.
 	pressed int
 	search  commandSearch
+	// editing is the setting being given a value, nil for none.
+	editing *settingEdit
+	// lastQuery is what was typed for the last entry run: the box opens
+	// with it, selected, so Enter runs it again and typing replaces it.
+	lastQuery string
 }
 
 // commandEntry is a row: a section heading, an entry, or "… N more".
@@ -80,6 +86,12 @@ type commandEntry struct {
 	// runes fitMatch keeps.
 	fit    int
 	prefix int
+	// detail shows under the list while the entry is selected.
+	detail string
+	// stay keeps the box open after running, the list built again.
+	stay bool
+	// clear empties the query when "… more" opens the section.
+	clear bool
 }
 
 func (entry *commandEntry) selectable() bool { return !entry.heading }
@@ -104,8 +116,9 @@ func (app *app) newCommandLine(face *text.Face, recentPath string) {
 // openCommandLine opens the box empty, recent entries first.
 func (app *app) openCommandLine() {
 	line := app.commands
-	line.open, line.expanded, line.pressed = true, "", -1
-	line.input.SetText("")
+	line.open, line.expanded, line.pressed, line.editing = true, "", -1, nil
+	line.input.SetText(line.lastQuery)
+	line.input.Text().SelectAll()
 	line.input.Focus(true)
 	app.view.CloseMenu()
 	line.query = "\x00" // not a query typed: the list is built afresh
@@ -156,10 +169,16 @@ func (app *app) buildCommands() {
 	if line.query == query && line.selected >= 0 && line.selected < len(line.entries) {
 		kept = line.entries[line.selected]
 	}
-	if query != line.query {
+	if query != line.query && line.editing == nil {
 		app.scheduleGrep(query)
 	}
 	line.query = query
+	if line.editing != nil {
+		line.entries = app.editEntries()
+		line.selected, line.top = -1, 0
+		line.move(1)
+		return
+	}
 
 	actions := app.actions()
 	byRecent := map[store.Recent]codeview.Action{}
@@ -235,6 +254,7 @@ func (app *app) buildCommands() {
 		{sectionText, app.textEntries(query, inRecent)},
 		{sectionNotes, app.noteEntries(query)},
 		{sectionThreads, app.threadEntries(query)},
+		{sectionSettings, app.settingEntries(query)},
 	}
 	shown := 0
 	for _, section := range sections {
@@ -350,12 +370,23 @@ func (app *app) runCommand() {
 	entry := line.entries[line.selected]
 	if entry.more > 0 {
 		line.expanded = entry.section
+		if entry.clear {
+			line.input.SetText("")
+		}
 		app.buildCommands()
 		return
 	}
 	if entry.run == nil {
 		return
 	}
+	if entry.stay {
+		entry.run()
+		if line.open {
+			app.buildCommands()
+		}
+		return
+	}
+	line.lastQuery = line.query
 	app.closeCommandLine()
 	if entry.recent.Kind != "" {
 		app.rememberCommand(entry.recent)
@@ -402,7 +433,11 @@ func (app *app) updateCommandLine(typing bool) bool {
 		}
 	}
 	if inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
-		app.closeCommandLine()
+		if line.editing != nil {
+			app.stopEditing() // back to the settings, not out
+		} else {
+			app.closeCommandLine()
+		}
 		return true
 	}
 	geometry := app.commandGeometry()
@@ -466,6 +501,9 @@ type commandGeometry struct {
 	input     image.Rectangle
 	list      image.Rectangle
 	rowHeight int
+	// detail is the row under the list for the selected entry's detail,
+	// empty when no entry has one.
+	detail image.Rectangle
 }
 
 // rowAt is the entry index at a point in the list, -1 outside it.
@@ -491,12 +529,18 @@ func (app *app) commandGeometry() commandGeometry {
 	rows := max(1, min(len(line.entries), commandRows))
 	input := image.Rect(x+padding, y+padding, x+width-padding, y+padding+inputHeight)
 	list := image.Rect(x+padding, input.Max.Y+padding, x+width-padding, input.Max.Y+padding+rows*rowHeight)
-	return commandGeometry{
-		box:       image.Rect(x, y, x+width, list.Max.Y+padding),
-		input:     input,
-		list:      list,
-		rowHeight: rowHeight,
+	geometry := commandGeometry{input: input, list: list, rowHeight: rowHeight}
+	bottom := list.Max.Y
+	for _, entry := range line.entries {
+		if entry.detail != "" {
+			// Kept while any entry has one, so the box doesn't jump.
+			geometry.detail = image.Rect(list.Min.X, list.Max.Y, list.Max.X, list.Max.Y+rowHeight)
+			bottom = geometry.detail.Max.Y
+			break
+		}
 	}
+	geometry.box = image.Rect(x, y, x+width, bottom+padding)
+	return geometry
 }
 
 // listLineHeight is the height of a line in the list face.
@@ -530,6 +574,7 @@ func (app *app) drawCommandLine(screen *ebiten.Image) {
 	vector.FillRect(screen, float32(box.Min.X), float32(box.Min.Y), float32(box.Dx()), float32(box.Dy()), theme.TickChecked, false)
 	vector.FillRect(screen, float32(box.Min.X)+border, float32(box.Min.Y)+border, float32(box.Dx())-2*border, float32(box.Dy())-2*border, theme.HeaderBackground, false)
 	line.input.Render(screen)
+	app.drawCommandDetail(screen, geometry)
 
 	face := *app.face
 	characterWidth := text.Advance("x", face)
@@ -589,6 +634,25 @@ func (app *app) drawCommandLine(screen *ebiten.Image) {
 		offset := float64(list.Dy()) * float64(line.top) / float64(len(line.entries))
 		vector.FillRect(screen, float32(list.Max.X)+border, float32(float64(list.Min.Y)+offset), 2*border, float32(height), theme.ScrollThumb, false)
 	}
+}
+
+// drawCommandDetail draws the selected entry's detail under the list, dim,
+// cut to fit.
+func (app *app) drawCommandDetail(screen *ebiten.Image, geometry commandGeometry) {
+	line := app.commands
+	if geometry.detail.Empty() || line.selected < 0 || line.selected >= len(line.entries) {
+		return
+	}
+	detail := line.entries[line.selected].detail
+	if detail == "" {
+		return
+	}
+	face := *app.face
+	padding := 8 * app.scale
+	columns := int((float64(geometry.detail.Dx()) - 2*padding) / text.Advance("x", face))
+	shown, _ := fitLabel(detail, nil, columns, fitEnd, 0)
+	top := float64(geometry.detail.Min.Y) + (float64(geometry.rowHeight)-app.listLineHeight())/2
+	drawText(screen, shown, face, float64(geometry.detail.Min.X)+padding/2, top, codeview.DarkTheme.Dim)
 }
 
 func drawText(screen *ebiten.Image, value string, face text.Face, x float64, y float64, colour color.Color) {
