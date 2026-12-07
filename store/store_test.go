@@ -9,6 +9,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/wolfgarnet/goreview/review"
 )
 
 func TestRoundTrip(t *testing.T) {
@@ -42,8 +44,9 @@ func TestOpen(t *testing.T) {
 		{name: "empty document", contents: pointer(`{}`)},
 		{name: "corrupt file is refused, not emptied", contents: pointer(`{"version":1,"rev`), wantErr: true},
 		{name: "version 1 without notes", contents: pointer(`{"version":1,"reviewed":{"aaa":"2026-12-06T09:30:15Z"}}`)},
-		{name: "current version with notes", contents: pointer(`{"version":2,"reviewed":{},"notes":{"aaa":"why?"}}`)},
-		{name: "newer format is refused", contents: pointer(`{"version":3,"reviewed":{}}`), wantErr: true},
+		{name: "version 2 with notes", contents: pointer(`{"version":2,"reviewed":{},"notes":{"aaa":"why?"}}`)},
+		{name: "current version with range notes", contents: pointer(`{"version":3,"reviewed":{},"ranges":[{"id":"r1","path":"a.go","side":"new","first":1,"last":2,"text":"x\ny","note":"why?"}]}`)},
+		{name: "newer format is refused", contents: pointer(`{"version":4,"reviewed":{}}`), wantErr: true},
 	}
 
 	for _, testCase := range testCases {
@@ -121,4 +124,29 @@ func TestNotes(t *testing.T) {
 	assert.Equal(t, "why not a map?", reopened.Note("aaa"))
 	assert.Equal(t, "", reopened.Note("bbb"), "an empty note removes it")
 	assert.Equal(t, map[string]string{"aaa": "why not a map?"}, reopened.notes)
+}
+
+func TestRangeNotes(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "goreview", "checks.json")
+	store, err := Open(path)
+	require.NoError(t, err)
+	assert.Empty(t, store.RangeNotes())
+
+	note := review.RangeNote{ID: "r1", Path: "a.go", Side: review.SideNew, First: 3, Last: 4, Text: "x\ny", Note: "Why?"}
+	require.NoError(t, store.SetRangeNote(note))
+	require.NoError(t, store.SetRangeNote(review.RangeNote{ID: "r2", Path: "b.go", Side: review.SideOld, First: 1, Last: 1, Text: "z", Note: "Gone?"}))
+	note.Note = "Why both?"
+	require.NoError(t, store.SetRangeNote(note))
+
+	reopened, err := Open(path)
+	require.NoError(t, err)
+	kept := reopened.RangeNotes()
+	require.Len(t, kept, 2, "replaced by id, not added")
+	assert.Equal(t, note, kept[0])
+
+	require.NoError(t, reopened.DeleteRangeNote("r1"))
+	again, err := Open(path)
+	require.NoError(t, err)
+	require.Len(t, again.RangeNotes(), 1)
+	assert.Equal(t, "r2", again.RangeNotes()[0].ID)
 }

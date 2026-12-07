@@ -171,7 +171,8 @@ func TestSelectionEntries(t *testing.T) {
 
 	items := application.contextMenu(target)
 	assert.Equal(t, []string{
-		"Explain the selection", "Ask about the selection…",
+		"Write note on selection…",
+		"—", "Explain the selection", "Ask about the selection…",
 		"Explain this change", "Ask about this change…",
 		"Explain var x", "Ask about var x…",
 		"Risks",
@@ -179,7 +180,7 @@ func TestSelectionEntries(t *testing.T) {
 		"—", "Mark reviewed", "Write note", "Copy as Markdown",
 	}, labels(items))
 
-	items[0].Action()
+	items[2].Action()
 	waitForAnswer(t, application)
 	prompt := application.asker.turns[0].Answer
 	assert.Contains(t, prompt, "selected this text:\nx = 1", "the selection")
@@ -187,7 +188,7 @@ func TestSelectionEntries(t *testing.T) {
 	assert.Contains(t, prompt, application.explain.Selection)
 	assert.Equal(t, 0, application.asker.target.change, "an answer about a selection in a change can be saved as its note")
 
-	items[6].Action() // Risks: a quick question about the selection
+	items[8].Action() // Risks: a quick question about the selection
 	waitForAnswer(t, application)
 	assert.Contains(t, application.asker.target.key, "selection:")
 }

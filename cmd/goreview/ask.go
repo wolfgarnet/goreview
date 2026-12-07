@@ -205,6 +205,7 @@ func (app *app) changeTarget(file *review.File, change int, selection string) as
 	context := ask.ChangeContext(file, change, app.title, selection)
 	context.Pull = app.pullBackground()
 	context.Threads = app.threadsBetween(file, file.Changes[change].First, file.Changes[change].Last)
+	context.Notes = rangeNotesBetween(file, file.Changes[change].First, file.Changes[change].Last)
 	return askTarget{
 		key:     "change:" + file.Diff.Path() + ":" + file.Changes[change].ID,
 		about:   export.Location(file.Diff, file.Changes[change]),

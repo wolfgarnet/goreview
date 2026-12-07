@@ -4,6 +4,7 @@ package export
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 
 	"github.com/wolfgarnet/goreview/diff"
@@ -27,16 +28,95 @@ func Markdown(reviewed *review.Review, title string) string {
 			continue
 		}
 		fmt.Fprintf(&builder, "\n## %s\n", file.Diff.Path())
+		// Change notes and notes on selected lines, in line order.
+		type entry struct {
+			line int
+			text string
+		}
+		var entries []entry
 		for index, note := range file.Notes {
-			if note == "" {
-				continue
+			if note != "" {
+				entries = append(entries, entry{file.Changes[index].First, Change(file, index)})
 			}
+		}
+		for _, placed := range file.Placed {
+			entries = append(entries, entry{placed.First, Range(placed.RangeNote)})
+		}
+		sort.SliceStable(entries, func(first int, second int) bool { return entries[first].line < entries[second].line })
+		for _, item := range entries {
 			count++
-			builder.WriteString("\n" + Change(file, index))
+			builder.WriteString("\n" + item.text)
+		}
+	}
+	if elsewhere := Elsewhere(reviewed); len(elsewhere) > 0 {
+		builder.WriteString("\n## Other files\n")
+		for _, note := range elsewhere {
+			count++
+			builder.WriteString("\n" + Range(note))
 		}
 	}
 	if count == 0 {
 		builder.WriteString("\nNo notes.\n")
+	}
+	return builder.String()
+}
+
+// Elsewhere are the notes on selected lines of files not in the review.
+func Elsewhere(reviewed *review.Review) []review.RangeNote {
+	inReview := map[string]bool{}
+	for _, file := range reviewed.Files {
+		inReview[review.SideNew+":"+file.Diff.NewPath] = true
+		inReview[review.SideOld+":"+file.Diff.OldPath] = true
+	}
+	var elsewhere []review.RangeNote
+	for _, note := range reviewed.AllRangeNotes() {
+		if !inReview[note.Side+":"+note.Path] {
+			elsewhere = append(elsewhere, note)
+		}
+	}
+	sort.SliceStable(elsewhere, func(first int, second int) bool {
+		if elsewhere[first].Path != elsewhere[second].Path {
+			return elsewhere[first].Path < elsewhere[second].Path
+		}
+		return elsewhere[first].First < elsewhere[second].First
+	})
+	return elsewhere
+}
+
+// RangeLocation names a note's lines as Location names a change's:
+// path:first-last, saying when the numbers are the old file's.
+func RangeLocation(note review.RangeNote) string {
+	where := fmt.Sprintf("%s:%d", note.Path, note.First)
+	if note.Last != note.First {
+		where = fmt.Sprintf("%s:%d-%d", note.Path, note.First, note.Last)
+	}
+	if note.Side == review.SideOld {
+		where += " (old line numbers)"
+	}
+	return where
+}
+
+// Range is a note on selected lines in the export's shape: where, the lines
+// as they read when it was written, and the note quoted.
+func Range(note review.RangeNote) string {
+	var builder strings.Builder
+	fmt.Fprintf(&builder, "### %s\n\n", RangeLocation(note))
+	lines := strings.Split(note.Text, "\n")
+	fence := "```"
+	for strings.Contains(note.Text, fence) {
+		fence += "`"
+	}
+	builder.WriteString(fence + "\n")
+	for index, line := range lines {
+		if index == MaxSnippetLines {
+			fmt.Fprintf(&builder, "… %d more lines\n", len(lines)-MaxSnippetLines)
+			break
+		}
+		builder.WriteString(line + "\n")
+	}
+	builder.WriteString(fence + "\n\n")
+	for _, line := range strings.Split(note.Note, "\n") {
+		fmt.Fprintf(&builder, "> %s\n", line)
 	}
 	return builder.String()
 }

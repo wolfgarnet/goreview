@@ -6,7 +6,8 @@ change, and lets you check changes off one by one. Checks survive restarts and
 new commits, so after a fix only the changes that changed need another look.
 
 - Works on any git repository.
-- Notes on changes export as Markdown, to hand back to the author.
+- Notes on changes, or on any lines you select, export as Markdown, to hand
+  back to the author.
 - Go code gets go-to-definition and find-references.
 - Ask an AI agent (Claude, Codex, Gemini) about a change.
 
@@ -122,7 +123,7 @@ pull requests that are no longer open. A revision named `pr` is reached with
 | `s` | switch between the unified and the side-by-side layout |
 | `[` / `]` | previous / next file |
 | `r` | reload: run the diff again, keeping checks and your place |
-| `c` | write or edit the note on the change (Enter or a click elsewhere saves, Escape cancels, empty removes) |
+| `c` | write or edit the note on the change, or with a selection, a note on the selected lines (Enter or a click elsewhere saves, Escape cancels, empty removes) |
 | `m` | export every note as Markdown: copied, and written to `.git/goreview/notes.md` |
 | `a` | ask an AI agent about the change in focus (see below) |
 | right-click, `Shift+F10` | the menu: explain or ask about the selection, the Go name, the change, or the function or block around the line; go to definition, references; mark, note, copy |
@@ -170,6 +171,18 @@ says how many arrived and went.
 Notes show under their change and can be clicked to edit. Like checks, they
 are saved at once and keyed by the change's content: a note stays on a change
 that moves, and stays behind when the change is reworked.
+
+To note other lines — unchanged code, removed lines, or a file opened by Go to
+definition — select them and press `c`, or right-click the selection and
+choose **Write note on selection…**. The note covers every line the selection
+touches, on one side: in the split layout the pane you selected in; unified,
+the new file, or the old when only removed lines are selected. A bar beside
+the lines marks it. It keeps its lines' text and finds them again after a
+reload or a push, up to 40 lines away; if they're gone it shows at the top of
+the file, saying where it was. Click it to edit, or right-click it to edit or
+delete. Notes on selections go into the export, in line order with change
+notes (notes in files outside the review under "Other files"), and into what
+the AI is told about those lines. Sending them to GitHub is not done yet.
 
 `goreview -C ../some-repo -export [range]` prints the notes as Markdown
 without opening a window — each with its `path:lines`, the change as a diff,

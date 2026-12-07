@@ -40,6 +40,10 @@ type Target struct {
 	HasIdentifier bool
 	// Annotation is the key of the annotation right-clicked, or "".
 	Annotation string
+	// RangeNote is the index in File.Placed of the note on selected lines
+	// right-clicked, when HasRangeNote.
+	RangeNote    int
+	HasRangeNote bool
 }
 
 // menu is the open context menu, drawn over the code.
@@ -120,6 +124,9 @@ func (view *CodeView) targetAt(point image.Point) (Target, bool) {
 	target.Identifier, target.HasIdentifier = view.quietRequestAt(row, target.Column, right, false)
 	if view.rows[row].Kind == RowAnnotation {
 		target.Annotation = view.annotations[view.file][view.rows[row].Annotation].Key
+	}
+	if view.rows[row].Kind == RowRangeNote {
+		target.RangeNote, target.HasRangeNote = view.rows[row].RangeNote, true
 	}
 	return target, true
 }

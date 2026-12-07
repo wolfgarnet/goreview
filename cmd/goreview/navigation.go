@@ -45,6 +45,9 @@ type navigator struct {
 	// sources keeps the files outside the diff that were opened, so going
 	// back to one does not read it again.
 	sources map[string]*review.File
+	// rangeNotes are the notes on selected lines, to place on the files
+	// opened; nil places none.
+	rangeNotes func() []review.RangeNote
 
 	panel      *fixedHeight
 	panelTitle *widget.Text
@@ -415,6 +418,9 @@ func (navigator *navigator) source(path string) (*review.File, error) {
 		return nil, err
 	}
 	file := review.Source(path, string(content))
+	if navigator.rangeNotes != nil {
+		file.PlaceRangeNotes(navigator.rangeNotes())
+	}
 	navigator.sources[path] = file
 	return file, nil
 }

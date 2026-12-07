@@ -13,12 +13,14 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/wolfgarnet/goreview/review"
 )
 
 // formatVersion is written into the file; a file of a newer version is
-// refused rather than rewritten in the old shape. Version 2 added notes;
-// version 1 files read as having none.
-const formatVersion = 2
+// refused rather than rewritten in the old shape. Version 2 added notes,
+// version 3 notes on selected lines; older files read as having none.
+const formatVersion = 3
 
 // Store is the reviewed change ids and the notes of one repository. Every
 // change writes the file straight away, so there is nothing to save on exit.
@@ -26,6 +28,7 @@ type Store struct {
 	path     string
 	reviewed map[string]time.Time
 	notes    map[string]string
+	ranges   []review.RangeNote
 	now      func() time.Time
 }
 
@@ -37,6 +40,8 @@ type document struct {
 	Reviewed map[string]time.Time `json:"reviewed"`
 	// Notes maps a change id to the reviewer's note on it.
 	Notes map[string]string `json:"notes,omitempty"`
+	// Ranges are the notes on selected lines.
+	Ranges []review.RangeNote `json:"ranges,omitempty"`
 }
 
 // Locate is where checks for the repository at directory are kept:
@@ -78,6 +83,7 @@ func Open(path string) (*Store, error) {
 	if stored.Notes != nil {
 		store.notes = stored.Notes
 	}
+	store.ranges = stored.Ranges
 	return store, nil
 }
 
@@ -120,10 +126,39 @@ func (store *Store) SetNote(id string, note string) error {
 	return store.write()
 }
 
+// RangeNotes is every note on selected lines.
+func (store *Store) RangeNotes() []review.RangeNote {
+	return append([]review.RangeNote(nil), store.ranges...)
+}
+
+// SetRangeNote adds a note on selected lines, or replaces the one with its
+// id, and writes the file.
+func (store *Store) SetRangeNote(note review.RangeNote) error {
+	for index, kept := range store.ranges {
+		if kept.ID == note.ID {
+			store.ranges[index] = note
+			return store.write()
+		}
+	}
+	store.ranges = append(store.ranges, note)
+	return store.write()
+}
+
+// DeleteRangeNote removes a note on selected lines and writes the file.
+func (store *Store) DeleteRangeNote(id string) error {
+	for index, kept := range store.ranges {
+		if kept.ID == id {
+			store.ranges = append(store.ranges[:index], store.ranges[index+1:]...)
+			return store.write()
+		}
+	}
+	return nil
+}
+
 // write replaces the file through a temporary one, so a crash mid-write
 // leaves the old checks rather than half a file.
 func (store *Store) write() error {
-	data, err := json.MarshalIndent(document{Version: formatVersion, Reviewed: store.reviewed, Notes: store.notes}, "", "\t")
+	data, err := json.MarshalIndent(document{Version: formatVersion, Reviewed: store.reviewed, Notes: store.notes, Ranges: store.ranges}, "", "\t")
 	if err != nil {
 		return err
 	}

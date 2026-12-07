@@ -26,6 +26,9 @@ type noteEditor struct {
 	// file and change are the note being edited; file is nil when closed.
 	file   *review.File
 	change int
+	// rangeNote, when set, is the note on selected lines being edited
+	// instead of a change's; change is then -1.
+	rangeNote *review.RangeNote
 	// focusPending focuses the input on the next update rather than the one
 	// that opened it. (The view opens the editor on c's release, which is
 	// what keeps the "c" out of the note; see CodeView.handleNoteKey.)
@@ -79,14 +82,14 @@ func newNoteEditor(face *text.Face, scale float64, placeholder string, submit fu
 }
 
 func (editor *noteEditor) open(file *review.File, change int) {
-	editor.file, editor.change = file, change
+	editor.file, editor.change, editor.rangeNote = file, change, nil
 	editor.label.Label = "Note on " + export.Location(file.Diff, file.Changes[change])
 	editor.input.SetText(file.Notes[change])
 	editor.focusPending = true
 }
 
 func (editor *noteEditor) close() {
-	editor.file = nil
+	editor.file, editor.rangeNote = nil, nil
 	editor.input.Focus(false)
 }
 
@@ -107,7 +110,9 @@ func (app *app) finishNote(note string, save bool) {
 	if !app.editor.isOpen() {
 		return
 	}
-	if save {
+	if save && app.editor.rangeNote != nil {
+		app.saveRangeNote(*app.editor.rangeNote, note)
+	} else if save {
 		if err := app.view.Review().SetNote(app.editor.file, app.editor.change, note); err != nil {
 			app.view.SetProblem("Not saved: " + err.Error())
 		}

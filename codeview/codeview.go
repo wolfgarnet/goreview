@@ -79,6 +79,11 @@ type CodeView struct {
 	// OnEditNote fires when the reviewer asks to write or edit the note on a
 	// change; the host shows an editor and calls Refresh when it is saved.
 	OnEditNote func(file *review.File, change int)
+	// OnEditRangeNote fires on a click on a note on selected lines: the
+	// file and the index of the note in its Placed.
+	OnEditRangeNote func(file *review.File, index int)
+	// OnNoteSelection fires on c with a selection, to note its lines.
+	OnNoteSelection func()
 	// OnExport fires when the reviewer asks to export the notes.
 	OnExport func()
 
@@ -259,6 +264,9 @@ func (view *CodeView) showFile(file *review.File) {
 // Review is the review on show.
 func (view *CodeView) Review() *review.Review { return view.review }
 
+// File is the file shown, or nil.
+func (view *CodeView) File() *review.File { return view.file }
+
 // SetReview replaces the review, as after a reload, keeping the reviewer's
 // place: the same file by path (or the one now at its position), the same
 // change by identity, else the same scroll position.
@@ -351,10 +359,12 @@ func (view *CodeView) rebuildRows() {
 	view.splitRows = view.wantSplit()
 	view.noteColumns = view.wrapColumns()
 	annotations := view.annotations[view.file]
-	view.rows = AddNotes(view.file, BuildRows(view.file, view.folds, annotatedLines(annotations)...), view.noteColumns, view.hiddenNotes[view.file])
+	shown := append(annotatedLines(annotations), rangeLines(view.file)...)
+	view.rows = AddNotes(view.file, BuildRows(view.file, view.folds, shown...), view.noteColumns, view.hiddenNotes[view.file])
 	if view.splitRows {
 		view.rows = SplitRows(view.rows, view.file.Diff.Lines)
 	}
+	view.rows = AddRangeNotes(view.rows, view.file.Placed, view.noteColumns, view.splitRows)
 	view.rows = AddAnnotations(view.rows, annotations, view.isOpen, view.noteColumns, view.splitRows)
 	view.changeRow = make([]int, len(view.file.Changes))
 	for index, change := range view.file.Changes {
@@ -997,6 +1007,10 @@ func (view *CodeView) handleNoteKey() {
 	}
 	open := view.notePressed && !view.Suspended
 	view.notePressed = false
+	if open && !view.selection.Empty() && view.OnNoteSelection != nil {
+		view.OnNoteSelection()
+		return
+	}
 	if open && view.current >= 0 && view.OnEditNote != nil {
 		view.OnEditNote(view.file, view.current)
 	}
@@ -1158,6 +1172,12 @@ func (view *CodeView) click(cursor image.Point, geometry layout) {
 		view.toggleAnnotation(row)
 		return
 	}
+	if row.Kind == RowRangeNote {
+		if view.OnEditRangeNote != nil {
+			view.OnEditRangeNote(view.file, row.RangeNote)
+		}
+		return
+	}
 	if row.Change < 0 {
 		return
 	}
@@ -1244,6 +1264,8 @@ func (view *CodeView) drawBody(screen *ebiten.Image, geometry layout) {
 			view.drawText(body, row.Note, geometry.codeX, top, theme.Text, text.AlignStart)
 		case row.Kind == RowAnnotation:
 			view.drawAnnotationRow(body, geometry, row, left, top, width)
+		case row.Kind == RowRangeNote:
+			view.drawRangeNoteRow(body, geometry, row, left, top, width)
 		case geometry.split:
 			view.drawSplitRow(screen, body, geometry, index, row, top)
 		default:
@@ -1309,6 +1331,9 @@ func (view *CodeView) drawUnifiedRow(screen *ebiten.Image, body *ebiten.Image, g
 		view.drawText(body, strconv.Itoa(line.New), geometry.newNumberX, top, view.theme.LineNumber, text.AlignEnd)
 	}
 	view.drawMarker(body, line.Kind, geometry.markerX, top)
+	if view.covered(row.Line, "") {
+		view.drawRangeBar(body, geometry.markerX, top)
+	}
 	view.drawCode(screen, geometry, false, float64(geometry.body.Max.X), index, row.Line, top, checked)
 }
 
@@ -1341,12 +1366,18 @@ func (view *CodeView) drawSplitRow(screen *ebiten.Image, body *ebiten.Image, geo
 		line := view.file.Diff.Lines[row.Line]
 		view.drawText(body, strconv.Itoa(line.Old), geometry.oldNumberX, top, theme.LineNumber, text.AlignEnd)
 		view.drawMarker(body, line.Kind, geometry.markerX, top)
+		if view.covered(row.Line, review.SideOld) {
+			view.drawRangeBar(body, geometry.markerX, top)
+		}
 		view.drawCode(screen, geometry, false, geometry.dividerX, index, row.Line, top, checked)
 	}
 	if row.Right >= 0 {
 		line := view.file.Diff.Lines[row.Right]
 		view.drawText(body, strconv.Itoa(line.New), geometry.newNumberX, top, theme.LineNumber, text.AlignEnd)
 		view.drawMarker(body, line.Kind, geometry.rightMarkerX, top)
+		if view.covered(row.Right, review.SideNew) {
+			view.drawRangeBar(body, geometry.rightMarkerX, top)
+		}
 		view.drawCode(screen, geometry, true, paneRight, index, row.Right, top, checked)
 	}
 }

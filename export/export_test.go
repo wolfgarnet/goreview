@@ -106,3 +106,31 @@ func TestChange(t *testing.T) {
 	assert.Equal(t, "### a.go:2\n\n```diff\n-old\n+new\n```\n\n> Why?\n", Change(file, 0), "with its note")
 	assert.Equal(t, "### a.go:4\n\n```diff\n+x\n```\n", Change(file, 1), "without a note, no quote")
 }
+
+type memoryRanges []review.RangeNote
+
+func (memory *memoryRanges) RangeNotes() []review.RangeNote { return *memory }
+func (memory *memoryRanges) SetRangeNote(note review.RangeNote) error {
+	*memory = append(*memory, note)
+	return nil
+}
+func (memory *memoryRanges) DeleteRangeNote(string) error { return nil }
+
+func TestMarkdownWithRangeNotes(t *testing.T) {
+	reviewed := review.New([]*diff.File{fileOf("a.go", " one", " two", "+three", " four")})
+	reviewed.Files[0].Notes[0] = "Change note"
+	reviewed.UseRangeNotes(&memoryRanges{
+		{Path: "a.go", Side: review.SideNew, First: 1, Last: 2, Text: "one\ntwo", Note: "Before the change"},
+		{Path: "a.go", Side: review.SideNew, First: 4, Last: 4, Text: "four", Note: "After it"},
+		{Path: "z.go", Side: review.SideOld, First: 7, Last: 7, Text: "func z() {}", Note: "Elsewhere"},
+	})
+
+	want := "# Review notes: HEAD\n" +
+		"\n## a.go\n" +
+		"\n### a.go:1-2\n\n```\none\ntwo\n```\n\n> Before the change\n" +
+		"\n### a.go:3\n\n```diff\n+three\n```\n\n> Change note\n" +
+		"\n### a.go:4\n\n```\nfour\n```\n\n> After it\n" +
+		"\n## Other files\n" +
+		"\n### z.go:7 (old line numbers)\n\n```\nfunc z() {}\n```\n\n> Elsewhere\n"
+	assert.Equal(t, want, Markdown(reviewed, "HEAD"))
+}

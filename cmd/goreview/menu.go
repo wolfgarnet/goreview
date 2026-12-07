@@ -28,6 +28,9 @@ func (app *app) contextMenu(target codeview.Target) []codeview.MenuItem {
 	if target.Annotation != "" {
 		return app.threadItems(target.Annotation)
 	}
+	if target.HasRangeNote && target.File != nil {
+		return app.rangeNoteItems(target.File, target.RangeNote)
+	}
 	var ai, navigation, actions []codeview.MenuItem
 	var change, unit, selection *askTarget
 	if target.File != nil && target.Change >= 0 && target.Change < len(target.File.Changes) {
@@ -39,9 +42,11 @@ func (app *app) contextMenu(target codeview.Target) []codeview.MenuItem {
 	if hasUnit {
 		unit = &found.askTarget
 	}
+	var notes []codeview.MenuItem
 	if target.Selection != "" {
 		selected := app.selectionTarget(target, firstOf(change, unit))
 		selection = &selected
+		notes = append(notes, codeview.MenuItem{Label: "Write note on selection…", Hint: "c", Action: app.noteSelection})
 		ai = append(ai,
 			codeview.MenuItem{Label: "Explain the selection", Action: func() { app.askNowAbout(selected, app.explain.Selection) }},
 			codeview.MenuItem{Label: "Ask about the selection…", Action: func() { app.startAskAbout(selected) }},
@@ -95,7 +100,7 @@ func (app *app) contextMenu(target codeview.Target) []codeview.MenuItem {
 		}
 	}
 	var items []codeview.MenuItem
-	for _, group := range [][]codeview.MenuItem{ai, navigation, actions} {
+	for _, group := range [][]codeview.MenuItem{notes, ai, navigation, actions} {
 		if len(group) == 0 {
 			continue
 		}
@@ -132,6 +137,8 @@ func (app *app) selectionTarget(target codeview.Target, around *askTarget) askTa
 	}
 	if around != nil {
 		selected.context, selected.file, selected.change = around.context, around.file, around.change
+	} else if first, last, _, ok := app.view.SelectedLines(); ok {
+		selected.context.Notes = rangeNotesBetween(target.File, first, last)
 	}
 	selected.context.Selection = target.Selection
 	return selected
@@ -263,6 +270,7 @@ func (app *app) unitTarget(target codeview.Target) (unitAsk, bool) {
 	context := ask.UnitContext(file, first, last, target.Line, unit.Name, app.title, target.Selection)
 	context.Pull = app.pullBackground()
 	context.Threads = app.threadsBetween(file, first, last)
+	context.Notes = rangeNotesBetween(file, first, last)
 	return unitAsk{
 		askTarget: askTarget{
 			key:     fmt.Sprintf("unit:%s:%d:%s", path, first, unit.Name),

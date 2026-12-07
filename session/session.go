@@ -74,6 +74,9 @@ func (loader *Loader) Load(previous *review.Review) (*review.Review, Summary, er
 	}
 	if loader.Notes != nil {
 		reviewed.UseNotes(loader.Notes)
+		if ranges, ok := loader.Notes.(review.RangeNotes); ok {
+			reviewed.UseRangeNotes(ranges)
+		}
 	}
 	var summary Summary
 	if previous != nil {

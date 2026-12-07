@@ -43,7 +43,7 @@ link to those lines, which GitHub shows as a code snippet.
 - `github/`: links to lines at a commit (phase 2).
 
 ## Phases
-- [ ] **Phase 1 — Notes on selections**: right-click inside a selection for
+- [x] **Phase 1 — Notes on selections**: right-click inside a selection for
   "Write note on selection…", or press `c` with a selection. The note shows
   under the selection's last line, with a bar beside the lines it covers.
   Click it to edit; empty removes it. It works on unchanged lines, on
@@ -109,6 +109,32 @@ link to those lines, which GitHub shows as a code snippet.
 - Asking about a change, unit or selection includes the selection notes on
   its lines, as "The reviewer's notes on these lines".
 
+### Built (phase 1)
+- `review.RangeNote` holds a note; `review.RangeNoteOn` makes one from diff
+  line indexes and a side; `File.PlaceRangeNotes` finds its lines
+  (`File.Placed`). The store keeps them (format 3); the loader places them
+  when its note store keeps them, and navigation places them on the files it
+  opens.
+- The view draws note rows under the last line (`RowRangeNote`) and a bar
+  left of the +/- marker on every covered line, on the note's pane when
+  split. Covered lines stay out of folds.
+- `c` with a selection, or the menu's first entry, opens the note editor
+  labelled with the lines. The note is trimmed; empty deletes it. A
+  right-click on a note offers Edit note and Delete note.
+- The export lists them in line order with change notes, quoting their
+  lines as code; notes on files outside the review come last under
+  "Other files". Changes, units and selections asked about carry the notes
+  on their lines.
+- **Differs from the plan:**
+  - Locations read like change locations, `a.go:40-52`, with
+    "(old line numbers)" for the old side.
+  - A lost note shows at the top as "(on lines 40–52, no longer found)" and
+    its note, without its old lines; the export still quotes them.
+  - No footer count of notes in other files: the footer's status slot is
+    taken by indexing. The export's "Other files" lists them instead.
+  - Asking about a selection outside any change or unit also carries the
+    notes on its lines.
+
 ### Sending (phase 2)
 - **GitHub's hunks**: `git diff -U3 base...head` for the pull request,
   parsed into line ranges per file and side. A note whose lines, found
@@ -135,12 +161,9 @@ link to those lines, which GitHub shows as a code snippet.
   instead.
 
 ## Open questions
-- Should `c` with a selection note the selection, or should only the menu
-  do it? Proposed: `c` too. A selection made on purpose is what the
-  reviewer means.
-- Notes in files outside the review are easy to forget. Show a count in the
-  footer ("2 notes in other files")? Proposed: yes, in phase 1, if it's
-  cheap.
+- Notes in files outside the review are easy to forget, and there's no
+  count of them in the window yet. Show one in the header, or in the send
+  panel in phase 2?
 - 40 lines as the furthest a note's lines may move, as threads use. Revisit
   together.
 
@@ -148,3 +171,5 @@ link to those lines, which GitHub shows as a code snippet.
 - v1 (2026-12-07): draft. Two phases: notes on selections, then sending
   them (line comments inside GitHub's hunks, links in the review's message
   outside them).
+- v2 (2026-12-07): phase 1 built. `c` with a selection notes it (decided).
+  No footer count of notes elsewhere; the export lists them.

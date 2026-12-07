@@ -21,6 +21,8 @@ const (
 	RowNote
 	// RowAnnotation shows a row of an annotation (see Annotation) under Line.
 	RowAnnotation
+	// RowRangeNote shows a row of a note on selected lines (review.Placed).
+	RowRangeNote
 )
 
 // Row is one visible row. For RowLine, Line indexes the file's lines; for
@@ -42,6 +44,8 @@ type Row struct {
 	// Annotation indexes the file's annotations for a RowAnnotation row,
 	// whose text is in Note; NoteFirst marks its summary.
 	Annotation int
+	// RangeNote indexes the file's Placed notes for a RowRangeNote row.
+	RangeNote int
 }
 
 // FoldSettings decide how much unchanged code stays around a change.

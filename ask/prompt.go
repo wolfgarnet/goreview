@@ -39,6 +39,9 @@ type Context struct {
 	Pull string
 	// Threads are the review threads on the code asked about, written out.
 	Threads string
+	// Notes are the reviewer's notes on selected lines of the code asked
+	// about, written out.
+	Notes string
 	// Selection is the text the reviewer selected, if any.
 	Selection string
 }
@@ -213,5 +216,8 @@ func writeContext(builder *strings.Builder, context Context) {
 	}
 	if context.Threads != "" {
 		fmt.Fprintf(builder, "\nReview threads on it:\n%s\n", context.Threads)
+	}
+	if context.Notes != "" {
+		fmt.Fprintf(builder, "\nThe reviewer's notes on these lines:\n%s\n", context.Notes)
 	}
 }

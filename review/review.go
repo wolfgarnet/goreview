@@ -63,6 +63,10 @@ type File struct {
 	// when the file says, else "generated"; "" for a file written by hand.
 	Generated string
 
+	// Placed are the notes on selected lines of this file (see RangeNote),
+	// in the order they were kept.
+	Placed []PlacedNote
+
 	// Expanded holds the folds opened by the reviewer, keyed by the index of
 	// the fold's first line. It lives here so a file keeps its folds when the
 	// reviewer moves away and back.
@@ -71,9 +75,10 @@ type File struct {
 
 // Review is the whole set of files.
 type Review struct {
-	Files  []*File
-	checks Checks
-	notes  Notes
+	Files      []*File
+	checks     Checks
+	notes      Notes
+	rangeNotes RangeNotes
 }
 
 // New builds a review from parsed diff files.
@@ -206,9 +211,9 @@ func (review *Review) SetNote(file *File, index int, note string) error {
 	return review.notes.SetNote(file.Changes[index].ID, note)
 }
 
-// NoteCount counts the changes with a note.
+// NoteCount counts the notes: on changes, and on selected lines.
 func (file *File) NoteCount() int {
-	count := 0
+	count := len(file.Placed)
 	for _, note := range file.Notes {
 		if note != "" {
 			count++

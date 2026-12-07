@@ -154,6 +154,7 @@ func main() {
 	app.clipboard = clip.Open()
 	app.view.OnCopy = app.copyToClipboard
 	app.newNavigator(*directory, &listFace)
+	app.navigator.rangeNotes = func() []review.RangeNote { return app.view.Review().AllRangeNotes() }
 	if pull != nil {
 		app.usePull(*directory, folder, *pull, false, &listFace)
 	} else if settings.GitHub.Detect {
@@ -283,6 +284,8 @@ func newApp(reviewed *review.Review, codeFace *text.GoTextFace, listFace *text.F
 	result.right.AddChild(result.banner, result.view)
 	result.editor = newNoteEditor(listFace, scale, notePlaceholder, func(note string) { result.finishNote(note, true) })
 	result.view.OnEditNote = result.editNote
+	result.view.OnEditRangeNote = result.editRangeNote
+	result.view.OnNoteSelection = result.noteSelection
 	result.search = newSearchBar(listFace, scale, result.view.SetSearch, result.view.StepMatch)
 	result.view.OnFind = result.find
 	result.view.OnExport = result.exportNotes
