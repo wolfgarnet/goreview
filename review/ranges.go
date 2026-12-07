@@ -34,6 +34,9 @@ type RangeNote struct {
 	Text    string    `json:"text"`
 	Note    string    `json:"note"`
 	Written time.Time `json:"written"`
+	// Pull is the pull request under review when it was written, or 0. A
+	// note on a file the pull request doesn't touch is sent only with it.
+	Pull int `json:"pull,omitempty"`
 }
 
 // RangeNotes keeps range notes.
@@ -120,16 +123,18 @@ func (file *File) PlaceRangeNotes(notes []RangeNote) {
 			note.Side == SideOld && (note.Path != file.Diff.OldPath || file.Diff.Status == diff.AddedFile) {
 			continue
 		}
-		first, last := locate(file.Diff, note)
+		first, last := file.Locate(note)
 		file.Placed = append(file.Placed, PlacedNote{RangeNote: note, First: first, Last: last})
 	}
 }
 
-// locate finds a note's lines on its side: where they were if they read
+// Locate finds a note's lines on its side: where they were if they read
 // the same, else the nearest place they appear in a row, up to maxMove
-// lines away. It gives diff line indexes, or -1 and -1.
-func locate(file *diff.File, note RangeNote) (int, int) {
-	oldSide, newSide := file.Sides()
+// lines away. It gives diff line indexes, or -1 and -1. The note's path
+// isn't checked.
+func (file *File) Locate(note RangeNote) (int, int) {
+	lines := file.Diff
+	oldSide, newSide := lines.Sides()
 	side := newSide
 	if note.Side == SideOld {
 		side = oldSide
@@ -140,7 +145,7 @@ func locate(file *diff.File, note RangeNote) (int, int) {
 			return false
 		}
 		for offset, text := range want {
-			if file.Lines[side.Lines[start+offset]].Text != text {
+			if lines.Lines[side.Lines[start+offset]].Text != text {
 				return false
 			}
 		}

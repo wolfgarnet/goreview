@@ -156,6 +156,24 @@ func (client Client) run(arguments ...string) ([]byte, error) {
 	return client.runInput(nil, arguments...)
 }
 
+// BlobURL links to lines first to last of a file at a commit, in the pull
+// request's repository: GitHub shows such a link as a snippet of code.
+func (pull Pull) BlobURL(commit string, path string, first int, last int) string {
+	repository := pull.URL
+	if cut := strings.LastIndex(repository, "/pull/"); cut >= 0 {
+		repository = repository[:cut]
+	}
+	var segments []string
+	for _, segment := range strings.Split(path, "/") {
+		segments = append(segments, url.PathEscape(segment))
+	}
+	anchor := fmt.Sprintf("#L%d", first)
+	if last != first {
+		anchor = fmt.Sprintf("#L%d-L%d", first, last)
+	}
+	return repository + "/blob/" + commit + "/" + strings.Join(segments, "/") + anchor
+}
+
 // runInput is run with input on gh's standard input, for a request body.
 func (client Client) runInput(input []byte, arguments ...string) ([]byte, error) {
 	program := client.Program

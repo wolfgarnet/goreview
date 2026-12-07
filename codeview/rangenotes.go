@@ -55,10 +55,32 @@ func rangeLines(file *review.File) []int {
 	return lines
 }
 
+// RangeNoteState is what became of a note on selected lines on GitHub.
+type RangeNoteState int
+
+const (
+	// RangeNoteShown is a note not posted, or edited since.
+	RangeNoteShown RangeNoteState = iota
+	// RangeNotePosted was posted; it shows, labelled so.
+	RangeNotePosted
+	// RangeNoteHidden was posted, and a thread on its lines shows it.
+	RangeNoteHidden
+)
+
+// SetRangeNoteStates says which notes on selected lines were posted, by
+// note id. ClearAnnotations forgets them.
+func (view *CodeView) SetRangeNoteStates(states map[string]RangeNoteState) {
+	view.rangeStates = states
+	if view.file != nil {
+		view.relayout()
+	}
+}
+
 // AddRangeNotes puts each note on selected lines after the row that shows
 // its last line, on its side's pane in split rows, wrapped to columns. A
-// note whose lines are lost goes at the top, saying where they were.
-func AddRangeNotes(rows []Row, placed []review.PlacedNote, columns int, split bool) []Row {
+// note whose lines are lost goes at the top, saying where they were. A
+// note states hides is left out.
+func AddRangeNotes(rows []Row, placed []review.PlacedNote, columns int, split bool, states map[string]RangeNoteState) []Row {
 	if len(placed) == 0 {
 		return rows
 	}
@@ -69,14 +91,18 @@ func AddRangeNotes(rows []Row, placed []review.PlacedNote, columns int, split bo
 			text = fmt.Sprintf("(on lines %d–%d, no longer found) %s", note.RangeNote.First, note.RangeNote.Last, note.Note)
 		}
 		var result []Row
+		posted := states[note.ID] == RangeNotePosted
 		for wrapped, part := range Wrap(text, columns) {
-			result = append(result, Row{Kind: RowRangeNote, Line: line, Right: line, Change: -1, RangeNote: index, Note: part, NoteFirst: wrapped == 0})
+			result = append(result, Row{Kind: RowRangeNote, Line: line, Right: line, Change: -1, RangeNote: index, Note: part, NoteFirst: wrapped == 0, Posted: posted})
 		}
 		return result
 	}
 	var top, result []Row
 	byLine := map[int][]int{}
 	for index, note := range placed {
+		if states[note.ID] == RangeNoteHidden {
+			continue
+		}
 		if note.Lost() {
 			top = append(top, rowsOf(index, 0)...)
 			continue
@@ -151,7 +177,11 @@ func (view *CodeView) drawRangeNoteRow(body *ebiten.Image, geometry layout, row 
 		if geometry.split {
 			labelX = geometry.oldNumberX
 		}
-		view.drawText(body, "note", labelX, top, view.theme.Note, text.AlignEnd)
+		label := "note"
+		if row.Posted {
+			label = "posted"
+		}
+		view.drawText(body, label, labelX, top, view.theme.Note, text.AlignEnd)
 	}
 	view.drawText(body, row.Note, geometry.codeX, top, view.theme.Text, text.AlignStart)
 }

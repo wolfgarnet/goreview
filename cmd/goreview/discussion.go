@@ -137,6 +137,37 @@ func (app *app) placeDiscussion() {
 			app.view.HideNotes(file, hidden)
 		}
 	}
+	app.view.SetRangeNoteStates(postedRangeNotes(app.view.Review(), pull.placed, posted))
+}
+
+// postedRangeNotes say which notes on selected lines were posted: hidden
+// when a thread on their lines has a comment that reads as the note, else
+// labelled posted, as a note in the review's message is.
+func postedRangeNotes(reviewed *review.Review, placed map[*review.File][]placedThread, posted github.Posted) map[string]codeview.RangeNoteState {
+	states := map[string]codeview.RangeNoteState{}
+	for _, note := range reviewed.AllRangeNotes() {
+		if posted.Has(rangeKey(note), note.Note) {
+			states[note.ID] = codeview.RangeNotePosted
+		}
+	}
+	for _, file := range reviewed.Files {
+		for _, note := range file.Placed {
+			if states[note.ID] != codeview.RangeNotePosted || note.Lost() {
+				continue
+			}
+			for _, thread := range placed[file] {
+				if thread.line < note.First || thread.line > note.Last {
+					continue
+				}
+				for _, comment := range thread.thread.Comments {
+					if strings.TrimSpace(comment.Body) == strings.TrimSpace(note.Note) {
+						states[note.ID] = codeview.RangeNoteHidden
+					}
+				}
+			}
+		}
+	}
+	return states
 }
 
 // postedNotes are the changes whose note was posted and is now a comment in

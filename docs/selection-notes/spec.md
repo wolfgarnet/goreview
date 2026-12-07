@@ -50,7 +50,7 @@ link to those lines, which GitHub shows as a code snippet.
   removed lines (the old side), and in files opened by navigation. Notes
   find their lines again after a reload or a push. The export and Ask AI
   include them.
-- [ ] **Phase 2 — Sending them**: Ctrl+S sends selection notes with the
+- [x] **Phase 2 — Sending them**: Ctrl+S sends selection notes with the
   change notes. Lines inside one of GitHub's hunks get a line comment over
   exactly those lines. Other lines, and files the pull request doesn't
   touch, go into the review's message as a link plus the note. The panel
@@ -160,6 +160,29 @@ link to those lines, which GitHub shows as a code snippet.
   message can't be hidden by a thread. Once posted it shows `note · posted`
   instead.
 
+### Built (phase 2)
+- `planRangeNotes` (cmd/goreview/sendranges.go) adds them to the review
+  plan. A note is found on the pull request's whole diff, or for a file the
+  diff lacks, in the file at the head (new side) or base (old side) through
+  `git show`. In one hunk it is a line comment; otherwise a message entry
+  with `Pull.BlobURL`; not found, it is listed as not posted.
+- The send panel lists the message entries between the line comments and
+  the notes not posted. A review with only message entries is not empty.
+- Posted notes are recorded as `range:<id>`. After reading the threads, a
+  posted note is hidden when a thread on its lines has a comment that reads
+  as the note; otherwise its label reads `posted`.
+- **Differs from the plan:**
+  - GitHub's hunks are worked out from the whole diff already loaded
+    (changes 6 or fewer lines apart share a hunk, as in git), not from a
+    second `git diff -U3`. GitHub's own diff may still differ from git's.
+  - A note on a file the pull request doesn't touch is sent only with the
+    pull request it was written for: notes keep a `pull` number (set when
+    written in `goreview pr`). Without this, every such note in the
+    repository would go with every review. Notes on the pull request's own
+    files go regardless.
+  - The posted label is `posted`, not `note · posted`, to fit the gutter. A
+    line comment whose thread isn't read yet is labelled `posted` too.
+
 ## Open questions
 - Notes in files outside the review are easy to forget, and there's no
   count of them in the window yet. Show one in the header, or in the send
@@ -173,3 +196,5 @@ link to those lines, which GitHub shows as a code snippet.
   outside them).
 - v2 (2026-12-07): phase 1 built. `c` with a selection notes it (decided).
   No footer count of notes elsewhere; the export lists them.
+- v3 (2026-12-07): phase 2 built. Hunks from the loaded diff; notes on
+  untouched files only go with their own pull request.

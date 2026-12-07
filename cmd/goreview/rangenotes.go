@@ -21,6 +21,9 @@ func (app *app) noteSelection() {
 		app.view.Notify("Nothing to note: the selection has no lines on that side")
 		return
 	}
+	if app.pull != nil {
+		note.Pull = app.pull.opened.Pull.Number
+	}
 	app.openRangeNote(file, note)
 }
 

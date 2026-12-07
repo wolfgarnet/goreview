@@ -109,3 +109,9 @@ func TestPosted(t *testing.T) {
 	_, err = ReadPosted(folder, 9)
 	assert.Error(t, err, "unreadable is an error, not empty")
 }
+
+func TestBlobURL(t *testing.T) {
+	pull := Pull{URL: "https://github.com/owner/repo/pull/7"}
+	assert.Equal(t, "https://github.com/owner/repo/blob/abc/dir/a%20b.go#L4-L9", pull.BlobURL("abc", "dir/a b.go", 4, 9))
+	assert.Equal(t, "https://github.com/owner/repo/blob/abc/a.go#L4", pull.BlobURL("abc", "a.go", 4, 4))
+}

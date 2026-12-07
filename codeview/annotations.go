@@ -74,6 +74,7 @@ func (view *CodeView) HideNotes(file *review.File, changes map[int]bool) {
 func (view *CodeView) ClearAnnotations() {
 	view.annotations = nil
 	view.hiddenNotes = nil
+	view.rangeStates = nil
 	if view.file != nil {
 		view.relayout()
 	}

@@ -10,20 +10,32 @@ import (
 	"github.com/wolfgarnet/goreview/review"
 )
 
-// plannedComment is a note to be posted: the comment, and its change and
-// text to remember it by once posted.
+// plannedComment is a note to be posted: the comment, and its key (a
+// change id, or rangeKey of a note on selected lines) and text to remember
+// it by once posted.
 type plannedComment struct {
-	comment  github.ReviewComment
-	changeID string
-	note     string
+	comment github.ReviewComment
+	key     string
+	note    string
 	// where says where it goes, for the panel: "a.go:10–12".
 	where string
 }
 
-// reviewPlan is what sending would post: the comments, and the notes that
-// can't go or have gone already.
+// messageEntry is a note on selected lines that can't be a line comment,
+// posted in the review's message with a link to its lines.
+type messageEntry struct {
+	key  string
+	note string
+	// where says where it is, for the panel; text is it in the message.
+	where string
+	text  string
+}
+
+// reviewPlan is what sending would post: the comments, the notes in the
+// message, and the notes that can't go or have gone already.
 type reviewPlan struct {
 	comments []plannedComment
+	entries  []messageEntry
 	// unplaced are notes on changes the pull request's diff doesn't have,
 	// by location.
 	unplaced []string
@@ -50,10 +62,10 @@ func planReview(full *review.Review, shown *review.Review, posted github.Posted)
 			}
 			comment := commentFor(file.Diff, change, note)
 			plan.comments = append(plan.comments, plannedComment{
-				comment:  comment,
-				changeID: change.ID,
-				note:     note,
-				where:    commentWhere(comment),
+				comment: comment,
+				key:     change.ID,
+				note:    note,
+				where:   commentWhere(comment),
 			})
 		}
 	}
@@ -105,9 +117,17 @@ func commentWhere(comment github.ReviewComment) string {
 	return where
 }
 
-// review is the plan as GitHub takes it.
+// review is the plan as GitHub takes it: the notes in the message follow
+// the reviewer's own text.
 func (plan reviewPlan) review(commit string, kind github.Kind, body string) github.Review {
-	sent := github.Review{Commit: commit, Kind: kind, Body: strings.TrimSpace(body)}
+	parts := []string{}
+	if text := strings.TrimSpace(body); text != "" {
+		parts = append(parts, text)
+	}
+	for _, entry := range plan.entries {
+		parts = append(parts, entry.text)
+	}
+	sent := github.Review{Commit: commit, Kind: kind, Body: strings.Join(parts, "\n\n")}
 	for _, planned := range plan.comments {
 		sent.Comments = append(sent.Comments, planned.comment)
 	}
@@ -118,17 +138,21 @@ func (plan reviewPlan) review(commit string, kind github.Kind, body string) gith
 func (plan reviewPlan) sentNotes() map[string]string {
 	notes := map[string]string{}
 	for _, planned := range plan.comments {
-		notes[planned.changeID] = planned.note
+		notes[planned.key] = planned.note
+	}
+	for _, entry := range plan.entries {
+		notes[entry.key] = entry.note
 	}
 	return notes
 }
 
 // refusal says why a review can't be sent as it is, or "".
 func (plan reviewPlan) refusal(kind github.Kind, body string) string {
-	if kind == github.KindComment && len(plan.comments) == 0 && strings.TrimSpace(body) == "" {
+	empty := len(plan.comments) == 0 && len(plan.entries) == 0 && strings.TrimSpace(body) == ""
+	if kind == github.KindComment && empty {
 		return "Nothing to send: no notes to post and no message"
 	}
-	if kind == github.KindRequestChanges && len(plan.comments) == 0 && strings.TrimSpace(body) == "" {
+	if kind == github.KindRequestChanges && empty {
 		return "Say what to change: write a message or notes"
 	}
 	return ""

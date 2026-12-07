@@ -87,7 +87,15 @@ Escape closes the panel and sends nothing. A note goes on its change's added
 lines, or its removed lines when it only removes, and is found on the pull
 request's whole diff by its content, so notes written while reviewing one
 commit, or since your last review, land on the right lines. A note is posted
-once; edit it and it goes again as a new comment. Right-click a thread to
+once; edit it and it goes again as a new comment. A note on selected lines
+becomes a line comment over exactly those lines when they lie in one of the
+pull request's hunks (the changes and 3 lines around them). Otherwise — lines
+further away, across two hunks, or in a file the pull request doesn't touch —
+it goes in the review's message as a link to its lines, which GitHub shows as
+a snippet, with the note under it; the panel lists which go where. A note on
+a file the pull request doesn't touch goes only to the pull request it was
+written for. Once posted, it is labelled `posted`, or hidden when a thread on
+its lines shows it. Right-click a thread to
 reply to it (Enter sends) or resolve it. With `github.markViewed: true`, a
 file is marked viewed on GitHub when you check its last change, and unmarked
 when you uncheck one. Nothing else is written to GitHub, and nothing at all
@@ -182,7 +190,7 @@ reload or a push, up to 40 lines away; if they're gone it shows at the top of
 the file, saying where it was. Click it to edit, or right-click it to edit or
 delete. Notes on selections go into the export, in line order with change
 notes (notes in files outside the review under "Other files"), and into what
-the AI is told about those lines. Sending them to GitHub is not done yet.
+the AI is told about those lines. Ctrl+S sends them too (see below).
 
 `goreview -C ../some-repo -export [range]` prints the notes as Markdown
 without opening a window — each with its `path:lines`, the change as a diff,

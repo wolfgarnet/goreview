@@ -19,6 +19,7 @@ func TestAddRangeNotes(t *testing.T) {
 		pattern string
 		notes   []review.PlacedNote
 		split   bool
+		states  map[string]RangeNoteState
 		want    []string
 	}{
 		{
@@ -26,6 +27,13 @@ func TestAddRangeNotes(t *testing.T) {
 			pattern: "...+",
 			notes:   []review.PlacedNote{placed(review.SideNew, 0, 1, "why")},
 			want:    []string{"0", "1", "note:why", "2", "3"},
+		},
+		{
+			name:    "hidden once its thread shows it; posted is labelled",
+			pattern: "..+",
+			notes:   []review.PlacedNote{withID(placed(review.SideNew, 0, 0, "gone"), "a"), withID(placed(review.SideNew, 1, 1, "sent"), "b")},
+			states:  map[string]RangeNoteState{"a": RangeNoteHidden, "b": RangeNotePosted},
+			want:    []string{"0", "1", "posted:sent", "2"},
 		},
 		{
 			name:    "lost: on top",
@@ -48,10 +56,12 @@ func TestAddRangeNotes(t *testing.T) {
 			if testCase.split {
 				rows = SplitRows(rows, file.Diff.Lines)
 			}
-			rows = AddRangeNotes(rows, testCase.notes, 60, testCase.split)
+			rows = AddRangeNotes(rows, testCase.notes, 60, testCase.split, testCase.states)
 			var got []string
 			for _, row := range rows {
 				switch {
+				case row.Kind == RowRangeNote && row.Posted:
+					got = append(got, "posted:"+row.Note)
 				case row.Kind == RowRangeNote:
 					got = append(got, "note:"+row.Note)
 				case testCase.split:
@@ -63,6 +73,11 @@ func TestAddRangeNotes(t *testing.T) {
 			assert.Equal(t, testCase.want, got)
 		})
 	}
+}
+
+func withID(placed review.PlacedNote, id string) review.PlacedNote {
+	placed.ID = id
+	return placed
 }
 
 func TestSelectedLines(t *testing.T) {

@@ -138,6 +138,8 @@ type CodeView struct {
 	opened      map[string]bool
 	// hiddenNotes are notes an annotation already shows, by file and change.
 	hiddenNotes map[*review.File]map[int]bool
+	// rangeStates say which notes on selected lines were posted, by id.
+	rangeStates map[string]RangeNoteState
 	// ExtraHelp are keys the app adds to the footer's help line.
 	ExtraHelp []HelpKey
 	// OnContextMenu gives the entries for a right-click on a target; none
@@ -364,7 +366,7 @@ func (view *CodeView) rebuildRows() {
 	if view.splitRows {
 		view.rows = SplitRows(view.rows, view.file.Diff.Lines)
 	}
-	view.rows = AddRangeNotes(view.rows, view.file.Placed, view.noteColumns, view.splitRows)
+	view.rows = AddRangeNotes(view.rows, view.file.Placed, view.noteColumns, view.splitRows, view.rangeStates)
 	view.rows = AddAnnotations(view.rows, annotations, view.isOpen, view.noteColumns, view.splitRows)
 	view.changeRow = make([]int, len(view.file.Changes))
 	for index, change := range view.file.Changes {

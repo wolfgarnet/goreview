@@ -116,6 +116,15 @@ func (app *app) openSend() {
 		return
 	}
 	panel.plan = planReview(full, app.view.Review(), posted)
+	directory := app.loader.Directory
+	panel.plan.planRangeNotes(rangeTarget{
+		full:   full,
+		pull:   pull.opened.Pull,
+		head:   pull.opened.Head,
+		base:   pull.opened.Base,
+		number: pull.opened.Pull.Number,
+		read:   func(commit string, path string) (string, error) { return showFile(directory, commit, path) },
+	}, app.view.Review().AllRangeNotes(), posted)
 	panel.head = pull.opened.Head
 	panel.area.SetText(panel.plan.preview())
 	app.showSendTitle()
@@ -155,8 +164,18 @@ func (plan reviewPlan) preview() string {
 	for _, planned := range plan.comments {
 		builder.WriteString("  " + markdown.Text(planned.where, note) + "  " + markdown.Text(firstLine(planned.note), "") + "\n")
 	}
+	if count := len(plan.entries); count > 0 {
+		label := "1 note goes in the message, with a link to its lines:"
+		if count > 1 {
+			label = fmt.Sprintf("%d notes go in the message, with links to their lines:", count)
+		}
+		builder.WriteString("\n" + label + "\n")
+		for _, entry := range plan.entries {
+			builder.WriteString("  " + markdown.Text(entry.where, note) + "  " + markdown.Text(firstLine(entry.note), "") + "\n")
+		}
+	}
 	if len(plan.unplaced) > 0 {
-		builder.WriteString("\n" + markdown.Text("Not posted — their changes aren't in the pull request's diff:", dim) + "\n")
+		builder.WriteString("\n" + markdown.Text("Not posted — their lines aren't in the pull request:", dim) + "\n")
 		for _, where := range plan.unplaced {
 			builder.WriteString("  " + markdown.Text(where, dim) + "\n")
 		}
