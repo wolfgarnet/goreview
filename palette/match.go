@@ -135,3 +135,29 @@ func inOrder(wanted []rune, runes []rune) bool {
 	}
 	return index == len(wanted)
 }
+
+// bonusName favours a path whose file name matches over one matched across
+// its folders.
+const bonusName = 64
+
+// MatchPath matches query against a file path: against its file name
+// first, which wins, else against the whole path. Positions are in the
+// whole path.
+func MatchPath(query string, path string) (int, []int, bool) {
+	slash := -1
+	for index, character := range []rune(path) {
+		if character == '/' {
+			slash = index
+		}
+	}
+	name := string([]rune(path)[slash+1:])
+	if score, positions, ok := Match(query, name); ok && len(query) > 0 {
+		for index := range positions {
+			positions[index] += slash + 1
+		}
+		// Scored as the whole path's length would be, so a deeper path
+		// with the same name ranks below a shallower one.
+		return score + bonusName - penaltyLength*(utf8.RuneCountInString(path)-utf8.RuneCountInString(name)), positions, true
+	}
+	return Match(query, path)
+}

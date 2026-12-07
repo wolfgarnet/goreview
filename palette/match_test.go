@@ -68,3 +68,22 @@ func TestOnlyTheStandardLibrary(t *testing.T) {
 		assert.False(t, strings.Contains(strings.SplitN(imported, "/", 2)[0], "."), "%s is not in the standard library", imported)
 	}
 }
+
+func TestMatchPath(t *testing.T) {
+	_, positions, ok := MatchPath("rows", "codeview/rows.go")
+	require.True(t, ok)
+	assert.Equal(t, []int{9, 10, 11, 12}, positions, "in the name, placed in the whole path")
+
+	_, positions, ok = MatchPath("cvr", "codeview/rows.go")
+	require.True(t, ok, "across folders when the name alone doesn't match")
+	assert.Equal(t, []int{0, 4, 9}, positions)
+
+	name, _, _ := MatchPath("rows", "codeview/rows.go")
+	folder, _, _ := MatchPath("rows", "rows/view.go")
+	assert.Greater(t, name, folder, "the file's name before a folder's")
+	shallow, _, _ := MatchPath("rows", "rows.go")
+	assert.Greater(t, shallow, name, "the shallower path first")
+
+	_, _, ok = MatchPath("zz", "a/b.go")
+	assert.False(t, ok)
+}

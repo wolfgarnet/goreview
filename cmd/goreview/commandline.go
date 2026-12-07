@@ -32,6 +32,8 @@ const (
 const (
 	sectionRecent  = "Recent"
 	sectionActions = "Actions"
+	sectionFiles   = "Files"
+	sectionText    = "Text"
 )
 
 // commandLine is the box Shift Shift opens over the code: a query on top,
@@ -56,6 +58,7 @@ type commandLine struct {
 	// pressed is the row a left press began on, run if released there; -1
 	// for none.
 	pressed int
+	search  commandSearch
 }
 
 // commandEntry is a row: a section heading, an entry, or "… N more".
@@ -70,6 +73,10 @@ type commandEntry struct {
 	recent    store.Recent
 	// more is how many entries the "… more" row stands for.
 	more int
+	// fit is how the label is cut when too wide (fitEnd, …); prefix is the
+	// runes fitMatch keeps.
+	fit    int
+	prefix int
 }
 
 func (entry *commandEntry) selectable() bool { return !entry.heading }
@@ -85,7 +92,7 @@ func (app *app) newCommandLine(face *text.Face, recentPath string) {
 		}
 		line.recent = recent
 	}
-	options := app.editorOptions(face, "Type to find an action — ↑ ↓ pick, Enter runs, Escape closes", func(string) { app.runCommand() })
+	options := app.editorOptions(face, "Find an action, file or text — ↑ ↓ pick, Enter runs, Escape closes", func(string) { app.runCommand() })
 	options.MaxLines, options.Intercept = 1, app.commandKey
 	line.input = editor.New(options)
 	app.commands = line
@@ -98,13 +105,16 @@ func (app *app) openCommandLine() {
 	line.input.SetText("")
 	line.input.Focus(true)
 	app.view.CloseMenu()
+	line.query = "\x00" // not a query typed: the list is built afresh
 	app.buildCommands()
+	app.loadRepositoryFiles()
 }
 
 func (app *app) closeCommandLine() {
 	line := app.commands
 	line.open = false
 	line.input.Focus(false)
+	app.scheduleGrep("") // drops a search under way
 }
 
 // commandRecent is the recent entry for an action.
@@ -112,62 +122,114 @@ func commandRecent(action codeview.Action) store.Recent {
 	return store.Recent{Kind: "action", ID: action.Name}
 }
 
+// sortScored sorts a slice best first, by the score of each index, keeping
+// the order of equals.
+func sortScored[T any](items []T, score func(index int) int) {
+	scores := make([]int, len(items))
+	for index := range items {
+		scores[index] = score(index)
+	}
+	order := make([]int, len(items))
+	for index := range order {
+		order[index] = index
+	}
+	sort.SliceStable(order, func(first int, second int) bool { return scores[order[first]] > scores[order[second]] })
+	sorted := make([]T, len(items))
+	for index, from := range order {
+		sorted[index] = items[from]
+	}
+	copy(items, sorted)
+}
+
 // buildCommands fills the list for the query: recent entries that match,
-// then actions that match, best first. With a query only one section
-// shows in full; with several, each shows sectionCap and a "… more" row.
+// then actions, files and lines of text. With entries in more than one
+// section each shows sectionCap and a "… more" row. The selection stays on
+// the same entry when it is still listed, so results that arrive later
+// don't move it.
 func (app *app) buildCommands() {
 	line := app.commands
 	query := line.input.GetText()
+	var kept *commandEntry
+	if line.query == query && line.selected >= 0 && line.selected < len(line.entries) {
+		kept = line.entries[line.selected]
+	}
+	if query != line.query {
+		app.scheduleGrep(query)
+	}
 	line.query = query
+
 	actions := app.actions()
 	byRecent := map[store.Recent]codeview.Action{}
 	for _, action := range actions {
 		byRecent[commandRecent(action)] = action
+	}
+	actionEntry := func(section string, action codeview.Action) (*commandEntry, int, bool) {
+		score, positions, ok := palette.Match(query, action.Name)
+		return &commandEntry{section: section, label: action.Name, hint: action.Key, positions: positions, run: action.Run, recent: commandRecent(action)}, score, ok
+	}
+
+	var recent []*commandEntry
+	inRecent := map[store.Recent]bool{}
+	for _, remembered := range line.recent {
+		var entry *commandEntry
+		if action, ok := byRecent[remembered]; ok {
+			found, _, matches := actionEntry(sectionRecent, action)
+			if !matches {
+				continue
+			}
+			entry = found
+		} else {
+			found, ok := app.recentEntry(remembered)
+			if !ok {
+				continue // not possible now, or gone: left out, not forgotten
+			}
+			_, positions, matches := palette.Match(query, found.label)
+			if !matches {
+				continue
+			}
+			if query != "" {
+				found.positions = positions
+			}
+			entry = found
+		}
+		recent = append(recent, entry)
+		inRecent[remembered] = true
 	}
 
 	type scored struct {
 		entry *commandEntry
 		score int
 	}
-	matched := func(section string, action codeview.Action) (scored, bool) {
-		score, positions, ok := palette.Match(query, action.Name)
-		run := action.Run
-		return scored{&commandEntry{section: section, label: action.Name, hint: action.Key, positions: positions, run: run, recent: commandRecent(action)}, score}, ok
-	}
-
-	var recent []*commandEntry
-	inRecent := map[store.Recent]bool{}
-	for _, remembered := range line.recent {
-		action, ok := byRecent[remembered]
-		if !ok {
-			continue // not possible now, or gone: left out, not forgotten
-		}
-		if found, ok := matched(sectionRecent, action); ok {
-			recent = append(recent, found.entry)
-			inRecent[remembered] = true
-		}
-	}
 	var found []scored
 	for _, action := range actions {
 		if inRecent[commandRecent(action)] {
 			continue
 		}
-		if one, ok := matched(sectionActions, action); ok {
-			found = append(found, one)
+		if entry, score, ok := actionEntry(sectionActions, action); ok {
+			found = append(found, scored{entry, score})
 		}
 	}
 	if query != "" {
-		sort.SliceStable(found, func(first int, second int) bool { return found[first].score > found[second].score })
+		sortScored(found, func(index int) int { return found[index].score })
 	}
 	var listed []*commandEntry
 	for _, one := range found {
 		listed = append(listed, one.entry)
 	}
+	var files []*commandEntry
+	if query != "" {
+		files = app.fileEntries(query, inRecent)
+	}
 
 	sections := []struct {
 		name    string
 		entries []*commandEntry
-	}{{sectionRecent, recent}, {sectionActions, listed}}
+	}{
+		{sectionRecent, recent},
+		{sectionActions, listed},
+		{sectionFiles, files},
+		{sectionText, app.textEntries(query, inRecent)},
+	}
 	shown := 0
 	for _, section := range sections {
 		if len(section.entries) > 0 {
@@ -188,6 +250,15 @@ func (app *app) buildCommands() {
 		line.entries = append(line.entries, entries...)
 	}
 	line.selected, line.top = -1, 0
+	if kept != nil {
+		for index, entry := range line.entries {
+			if entry.section == kept.section && entry.label == kept.label {
+				line.selected = index
+				line.keepSelectedShown()
+				return
+			}
+		}
+	}
 	line.move(1)
 }
 
@@ -332,7 +403,7 @@ func (app *app) updateCommandLine(typing bool) bool {
 	if !line.open {
 		return true // Enter ran an entry
 	}
-	if line.input.GetText() != line.query {
+	if line.input.GetText() != line.query || app.pollCommandSearch() {
 		app.buildCommands()
 	}
 	app.commandMouse(geometry)
@@ -454,6 +525,8 @@ func (app *app) drawCommandLine(screen *ebiten.Image) {
 
 	face := *app.face
 	characterWidth := text.Advance("x", face)
+	// Rows are drawn clipped to the list, whatever their text.
+	screen = screen.SubImage(geometry.list.Inset(-1)).(*ebiten.Image)
 	textTop := (float64(geometry.rowHeight) - app.listLineHeight()) / 2
 	padding := 8 * app.scale
 	list := geometry.list
@@ -474,15 +547,20 @@ func (app *app) drawCommandLine(screen *ebiten.Image) {
 			continue
 		}
 		x := float64(list.Min.X) + padding*2
+		room := float64(list.Max.X) - padding - x
+		if entry.hint != "" {
+			room -= text.Advance(entry.hint, face) + 2*padding
+		}
+		label, positions := fitLabel(entry.label, entry.positions, int(room/characterWidth), entry.fit, entry.prefix)
 		labelColour := theme.Text
 		if entry.more > 0 {
 			labelColour = theme.Dim
 		}
 		bright := map[int]bool{}
-		for _, position := range entry.positions {
+		for _, position := range positions {
 			bright[position] = true
 		}
-		for at, character := range []rune(entry.label) {
+		for at, character := range []rune(label) {
 			colour := labelColour
 			if bright[at] {
 				colour = theme.Note

@@ -142,15 +142,18 @@ pull requests that are no longer open. A revision named `pr` is reached with
 ## Keys
 
 **Anything, by name.** Tap `Shift` twice to open a box over the code that
-finds actions by name, each with its key, so you needn't remember them. Type
-a few letters of the name in order (`nxf` finds "Next file"); ↑ ↓ pick,
-`Enter` runs, `Escape` closes. Empty, it lists what you ran last first. Only
-actions possible now are listed: no "Write a note on the change" without a
-change in focus.
+finds actions by name, each with its key, so you needn't remember them, and
+files and text. Type a few letters of a name in order (`nxf` finds "Next
+file", `rowsgo` finds `codeview/rows.go`); ↑ ↓ pick, `Enter` runs, `Escape`
+closes. Files are the review's first, then the repository's. From three
+letters on, lines holding what you typed show too, the review's first, then
+the repository's (plain text, ignoring case, up to 200). Empty, it lists
+what you ran last first. Only actions possible now are listed: no "Write a
+note on the change" without a change in focus.
 
 | Key | Does |
 |---|---|
-| `Shift` `Shift` | find any action by name, and run it |
+| `Shift` `Shift` | find any action, file or text, and go there |
 | `n` / `N` | next / previous change, across files |
 | `u` | next unreviewed change |
 | `x` / `Enter` | mark the change reviewed and go to the next unreviewed one |

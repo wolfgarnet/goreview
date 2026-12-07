@@ -65,7 +65,7 @@ learns the keys from the list as they go.
     left out.
   - Typing filters by fuzzy match; ↑ ↓ pick, Enter runs, Escape closes.
   - Empty, it shows recent entries first, then all actions.
-- [ ] **Phase 2 — Files and text**:
+- [x] **Phase 2 — Files and text**:
   - Files: the review's files first, then the repository's
     (`git ls-files`, read once in the background).
   - Text: lines in the review's files whose text contains the query, at
@@ -193,6 +193,36 @@ learns the keys from the list as they go.
   - With only one section, it isn't cut to 8: the whole list shows.
   - The footer shows "shift shift anything".
 
+### Built (phase 2)
+- Sections: Recent, Actions, Files, Text. Files show once something is
+  typed; text from three characters.
+- `palette.MatchPath` matches the file's name first (positions placed in
+  the whole path), else the whole path. A name match gets a bonus, less for
+  a deeper path.
+- The repository is the folder navigation reads (`navigator.root`), at the
+  head under review. `git ls-files -z` runs in the background when the box
+  opens, until it succeeds once: a pull request's worktree may not be
+  ready yet.
+- Text in the review's files is searched at once, over lines as they are
+  now (not removed lines). The repository is searched by
+  `git grep -F -i -n -I -z` once the query has stood 9 ticks (150 ms), in
+  the background. A newer query cancels the older search, and reading
+  stops at 200 lines. Repository lines in the review's files are dropped,
+  being listed already.
+- When results arrive the list is built again, and the selection stays on
+  the same entry.
+- Enter on a file: the review's at its top, else opened as navigation opens
+  one. On a line: `jump` to it, in the review or at the head.
+- Recent files and lines come back as recent entries ("file" by path,
+  "line" by path:line). They are left out when the file is gone, once the
+  repository's files are known.
+- A label too wide for its row is cut with "…" (`fitLabel`). A file cuts
+  at its start, keeping its name. A line keeps its `path:line` and shows
+  its text from a little before the first match. Anything else cuts at
+  its end. The room is what the key or kind on the right leaves, and rows
+  are clipped to the list.
+- **Differs from the plan:** "go to line" (open question 1) is not built.
+
 ## Open questions
 1. "Go to line": typing `:40` (or `a.go:40`) jumps to that line. That's
    cheap and useful; add it to phase 2?
@@ -208,3 +238,4 @@ learns the keys from the list as they go.
 - v2 (2026-12-07): the keys in the box spelled out: ↑ ↓ move the selection,
   Enter runs it.
 - v3 (2026-12-07): phase 1 built.
+- v4 (2026-12-07): phase 2 built.
