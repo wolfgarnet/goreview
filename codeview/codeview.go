@@ -164,6 +164,9 @@ type CodeView struct {
 	// OnDiscussion fires on d, to show or hide everything said on the
 	// review: comments, reviews and threads.
 	OnDiscussion func()
+	// OnStepThread fires on . and , to go to the next or previous
+	// unresolved review thread: direction is 1 or -1.
+	OnStepThread func(direction int)
 	// OnAsk fires when the reviewer asks the AI about the change in focus
 	// (a), with the selected text if any.
 	OnAsk func(file *review.File, change int, selection string)
@@ -695,6 +698,14 @@ func (view *CodeView) Update(updateObject *widget.UpdateObject) {
 	}
 	if !view.Suspended && inpututil.IsKeyJustPressed(ebiten.KeyD) && !controlPressed() && view.OnDiscussion != nil {
 		view.OnDiscussion()
+	}
+	if !view.Suspended && view.OnStepThread != nil {
+		switch {
+		case typed('.'):
+			view.OnStepThread(1)
+		case typed(','):
+			view.OnStepThread(-1)
+		}
 	}
 	// < and > step commits here, before the check for a file: a commit
 	// with nothing to show must not trap the reviewer in it.

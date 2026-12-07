@@ -59,7 +59,7 @@ lines; the rest is never read.
   failing ones first: name, app or workflow, state and time taken. Selected,
   a check shows its output (title, summary and text, as Markdown), its
   messages on lines, each jumpable, and a link to its page.
-- [ ] **Phase 5 — Filter and step**: toggles show only unresolved threads,
+- [x] **Phase 5 — Filter and step**: toggles show only unresolved threads,
   or hide bots. Stepping keys go through unresolved threads, jumping to
   each.
 
@@ -194,6 +194,24 @@ lines; the rest is never read.
 - The detail, the selected entry in full, has a lighter background than
   the list, to set it apart.
 
+### Built (phase 5)
+- Two buttons in the panel's title row: "Unresolved only" (then "All
+  entries") keeps unresolved threads only, dropping comments, reviews and
+  resolved threads; "Hide bots" (then "Show bots") drops comments, reviews
+  and threads a bot started. Checks stay either way. The filters are the
+  panel's: threads under lines all still show.
+- `.` and `,` step to the next and previous unresolved thread
+  (`CodeView.OnStepThread`), wrapping round: the review's files in order,
+  each by line, then threads in files outside the review by path and line.
+  Bots' threads are skipped while the panel hides bots. The notice says
+  "Unresolved thread 2 of 5 · a.go:12"; the panel, when open, selects the
+  thread and shows it in full.
+- Stepping goes on from the thread last stepped to, not from where the
+  view is.
+- **Differs from the plan:** the plan named neither keys nor controls;
+  `.`/`,` were free and sit side by side, typed as characters so other
+  layouts work.
+
 ### The header (phase 1)
 - After the checks summary: "· 5 threads, 2 unresolved · 3 comments". No
   threads and no comments adds nothing.
@@ -215,3 +233,5 @@ lines; the rest is never read.
 - v5 (2026-12-07): phase 3 is a thread's scope, bar and box; checks move
   to phase 4, filters and stepping to phase 5.
 - v6 (2026-12-07): phase 4 built: checks with their output and messages.
+- v7 (2026-12-07): phase 5 built: filters and stepping through unresolved
+  threads.

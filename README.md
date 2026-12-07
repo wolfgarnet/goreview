@@ -87,7 +87,9 @@ After them come the checks on the pull request's head, failing ones on top,
 each with what ran it, how it went and how long it took, and how many
 messages on lines it left. A check selected shows its output and a link to
 its page, and lists its messages under it; a click on one goes to its line.
-Bots are marked "(bot)". The header counts threads, unresolved ones and
+Two buttons on the panel filter it: "Unresolved only" leaves unresolved
+threads, "Hide bots" leaves out what bots wrote (also when stepping
+through threads with `.` and `,`). Bots are marked "(bot)". The header counts threads, unresolved ones and
 comments. A bar beside the code marks the lines each thread is about (all of them, for
 a comment on several lines), dim once resolved or outdated; an open thread,
 or the one picked in the panel, also has its lines boxed. Right-click a
@@ -155,6 +157,7 @@ pull requests that are no longer open. A revision named `pr` is reached with
 | right-click, `Shift+F10` | the menu: explain or ask about the selection, the Go name, the change, or the function or block around the line; go to definition, references; mark, note, copy |
 | `i` | show or hide the pull request's description |
 | `d` | show or hide the discussion: the pull request's comments, reviews and every thread; click one to read it, a thread to go to its line |
+| `.` `,` | go to the next or previous unresolved thread, file by file and line by line |
 | `p` | list open pull requests and open one (in `goreview pr`) |
 | `t` | open or close every thread and check message in the file |
 | `Ctrl+S` | send your notes to the pull request as a review (in `goreview pr`) |

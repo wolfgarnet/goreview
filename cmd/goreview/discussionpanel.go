@@ -48,6 +48,14 @@ type discussionPanel struct {
 	entries []any
 	// expanded is the check whose messages are listed under it.
 	expanded *github.Check
+	// unresolvedOnly and hideBots filter the discussion, not the checks.
+	unresolvedOnly bool
+	hideBots       bool
+	unresolved     *widget.Button
+	bots           *widget.Button
+	// stepped is the entry stepping selected; its selection event, which
+	// comes a tick later, has nothing left to do.
+	stepped *discussionEntry
 }
 
 func (app *app) newDiscussionPanel(face *text.Face) {
@@ -93,7 +101,22 @@ func (app *app) newDiscussionPanel(face *text.Face) {
 			widget.GridLayoutOpts.Stretch([]bool{true}, []bool{false, false, true}),
 		)),
 	)
-	container.AddChild(panel.title, listBox, panel.area)
+	panel.unresolved = app.newButton(face, "", func() {
+		panel.unresolvedOnly = !panel.unresolvedOnly
+		app.fillDiscussion()
+	})
+	panel.bots = app.newButton(face, "", func() {
+		panel.hideBots = !panel.hideBots
+		app.fillDiscussion()
+	})
+	header := widget.NewContainer(widget.ContainerOpts.Layout(widget.NewGridLayout(
+		widget.GridLayoutOpts.Columns(3),
+		widget.GridLayoutOpts.Stretch([]bool{true, false, false}, nil),
+		widget.GridLayoutOpts.Spacing(int(6*scale), 0),
+		widget.GridLayoutOpts.Padding(&widget.Insets{Right: int(10 * scale), Top: int(3 * scale), Bottom: int(3 * scale)}),
+	)))
+	header.AddChild(panel.title, panel.unresolved, panel.bots)
+	container.AddChild(header, listBox, panel.area)
 	panel.panel = newResizable(container, int(360*scale), scale)
 	app.discussion = panel
 }
@@ -131,7 +154,15 @@ func (app *app) discussionOpen() bool { return app.discussion != nil && app.disc
 // selection when its entry is still there.
 func (app *app) fillDiscussion() {
 	panel, discussion := app.discussion, app.pull.discussion
-	entries := append(discussionEntries(discussion), checkEntries(discussion, panel.expanded)...)
+	var entries []*discussionEntry
+	for _, entry := range discussionEntries(discussion) {
+		if panel.keeps(entry) {
+			entries = append(entries, entry)
+		}
+	}
+	entries = append(entries, checkEntries(discussion, panel.expanded)...)
+	panel.unresolved.SetText(map[bool]string{false: "Unresolved only", true: "All entries"}[panel.unresolvedOnly])
+	panel.bots.SetText(map[bool]string{false: "Hide bots", true: "Show bots"}[panel.hideBots])
 	panel.entries = make([]any, len(entries))
 	for index, entry := range entries {
 		panel.entries[index] = entry
@@ -304,6 +335,10 @@ func (entry *discussionEntry) detail(now time.Time) string {
 
 // selectDiscussion shows an entry in full, and goes to a thread's line.
 func (app *app) selectDiscussion(entry *discussionEntry) {
+	if panel := app.discussion; entry == panel.stepped {
+		panel.stepped = nil
+		return
+	}
 	if panel := app.discussion; entry.check != nil && panel.expanded != entry.check {
 		// Show this check's messages only, so the list stays short. The
 		// list selects its new entry for the check a tick later, which
@@ -316,7 +351,7 @@ func (app *app) selectDiscussion(entry *discussionEntry) {
 			}
 		}
 	}
-	app.discussion.area.SetText(markdown.Render(entry.detail(time.Now()), markdownStyle))
+	app.showDetail(entry)
 	switch {
 	case entry.thread != nil:
 		app.goToThread(entry.thread)
@@ -477,6 +512,11 @@ func (app *app) discussionMenu() {
 		return
 	}
 	app.discussion.list.SetSelectedEntry(entry)
-	app.discussion.area.SetText(markdown.Render(entry.detail(time.Now()), markdownStyle))
+	app.showDetail(entry)
 	app.view.OpenMenuAt(app.threadActions(*entry.thread), stdimage.Pt(x, y))
+}
+
+// showDetail shows an entry in full under the list.
+func (app *app) showDetail(entry *discussionEntry) {
+	app.discussion.area.SetText(markdown.Render(entry.detail(time.Now()), markdownStyle))
 }

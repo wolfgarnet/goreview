@@ -21,6 +21,8 @@ import (
 // pullRequest is the pull request under review in goreview pr.
 type pullRequest struct {
 	client github.Client
+	// stepped is the ID of the thread last stepped to with . or ,.
+	stepped string
 	// folder is goreview's folder in git's common directory.
 	folder string
 	// opened is the pull request on show; its number is 0 when none is
@@ -177,7 +179,8 @@ func (app *app) usePull(directory string, folder string, opened github.Opened, d
 	app.view.OnSendReview = app.openSend
 	app.view.OnDescription = app.toggleDescription
 	app.view.OnDiscussion = app.toggleDiscussion
-	app.view.ExtraHelp = []codeview.HelpKey{{Key: "p", Label: "pull requests"}, {Key: "i", Label: "description"}, {Key: "d", Label: "discussion"}, {Key: "t", Label: "threads"}, {Key: "ctrl+s", Label: "send review"}}
+	app.view.OnStepThread = app.stepThread
+	app.view.ExtraHelp = []codeview.HelpKey{{Key: "p", Label: "pull requests"}, {Key: "i", Label: "description"}, {Key: "d", Label: "discussion"}, {Key: ", .", Label: "unresolved threads"}, {Key: "t", Label: "threads"}, {Key: "ctrl+s", Label: "send review"}}
 	app.showPull()
 	if opened.Pull.Number == 0 {
 		app.openPullList()
