@@ -83,6 +83,9 @@ func TestLoadRefuses(t *testing.T) {
 		{name: "bad pattern", files: map[string]string{"repo.yaml": "fileTypes:\n  \"[\": json\n"}},
 		{name: "unknown agent", files: map[string]string{"repo.yaml": "ai:\n  agent: chatgpt\n"}},
 		{name: "empty agent command", files: map[string]string{"repo.yaml": "ai:\n  command: [\"\"]\n"}},
+		{name: "empty explain question", files: map[string]string{"repo.yaml": "ai:\n  explain:\n    change: \"\"\n"}},
+		{name: "quick question without a question", files: map[string]string{"repo.yaml": "ai:\n  quick:\n    - label: Risks\n"}},
+		{name: "quick question with an unknown key", files: map[string]string{"repo.yaml": "ai:\n  quick:\n    - label: Risks\n      prompt: x\n"}},
 	}
 
 	for _, testCase := range testCases {
@@ -148,4 +151,25 @@ func TestLoadAI(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "codex", config.AI.Agent)
 	assert.Equal(t, []string{"ollama", "run", "small"}, config.AI.Command, "the repository's command replaces the user's whole")
+}
+
+func TestLoadQuickQuestions(t *testing.T) {
+	directory := write(t, map[string]string{
+		"user.yaml": "ai:\n  quick:\n    - label: Risks\n      question: What could this break?\n",
+		"repo.yaml": "ai:\n  quick:\n    - label: Tests\n      question: Which tests cover this?\n",
+	})
+	config, _, err := Load([]string{filepath.Join(directory, "user"), filepath.Join(directory, "repo")})
+	require.NoError(t, err)
+	assert.Equal(t, []Quick{{Label: "Tests", Question: "Which tests cover this?"}}, config.AI.Quick, "the repository's list replaces the user's whole")
+}
+
+func TestLoadExplain(t *testing.T) {
+	assert.Contains(t, Default().AI.Explain.Change, "Explain what this change does", "built in")
+
+	directory := write(t, map[string]string{
+		"repo.yaml": "ai:\n  explain:\n    change: |\n      Explain this change for a newcomer.\n      Mention the tests that cover it.\n",
+	})
+	config, _, err := Load([]string{filepath.Join(directory, "repo")})
+	require.NoError(t, err)
+	assert.Equal(t, "Explain this change for a newcomer.\nMention the tests that cover it.\n", config.AI.Explain.Change, "several lines with |")
 }

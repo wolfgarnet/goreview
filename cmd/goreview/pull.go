@@ -4,7 +4,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"image/color"
 	"os"
 	"strconv"
 
@@ -17,7 +16,6 @@ import (
 	"github.com/wolfgarnet/goreview/markdown"
 	"github.com/wolfgarnet/goreview/review"
 	"github.com/wolfgarnet/goreview/session"
-	"github.com/wolfgarnet/goreview/syntax"
 )
 
 // pullRequest is the pull request under review in goreview pr.
@@ -173,7 +171,7 @@ func (app *app) showPull() {
 	app.rangeTitle = pull.opened.Pull.Name()
 	app.loader.Arguments = pull.opened.Arguments()
 	pull.banner.Label = pull.opened.Pull.Header() + "   ·   i: description   ·   p: pull requests"
-	body := markdown.Render(pull.opened.Pull.Body, descriptionStyle)
+	body := markdown.Render(pull.opened.Pull.Body, markdownStyle)
 	if body == "" {
 		body = "No description."
 	}
@@ -347,22 +345,6 @@ func (app *app) applyPull(opened github.Opened) {
 		app.view.ShowFile(target)
 	}
 	app.view.Notify("Reviewing " + opened.Pull.Name())
-}
-
-// descriptionStyle colours a description's Markdown from the code's
-// palette: headings like builtins, code like strings, links like notes.
-var descriptionStyle = markdown.Style{
-	Heading:  hexColour(codeview.DarkTheme.Syntax[syntax.Builtin]),
-	Strong:   "#ffffff",
-	Emphasis: hexColour(codeview.DarkTheme.Syntax[syntax.Function]),
-	Code:     hexColour(codeview.DarkTheme.Syntax[syntax.String]),
-	Link:     hexColour(codeview.DarkTheme.Note),
-	Dim:      hexColour(codeview.DarkTheme.Dim),
-}
-
-func hexColour(colour color.Color) string {
-	value := color.NRGBAModel.Convert(colour).(color.NRGBA)
-	return fmt.Sprintf("#%02x%02x%02x", value.R, value.G, value.B)
 }
 
 func shortCommit(commit string) string {

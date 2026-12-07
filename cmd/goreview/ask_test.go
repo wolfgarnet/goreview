@@ -147,3 +147,19 @@ func TestAskAboutAnotherChangeStartsAfresh(t *testing.T) {
 	assert.Empty(t, application.asker.turns)
 	assert.Empty(t, application.asker.area.GetText())
 }
+
+func TestAnswersShowAsMarkdown(t *testing.T) {
+	agent := ask.Agent{Name: "fixed", Arguments: func(string) []string {
+		return []string{"sh", "-c", "cat > /dev/null; printf 'It adds **one** \\140x\\140.'"}
+	}}
+	application := askApp(t, agent)
+	application.startAsk(application.view.Review().Files[0], 0, "")
+
+	answer(t, application, "What is [link]?")
+	shown := application.asker.area.GetText()
+	assert.Contains(t, shown, "[color="+markdownStyle.Strong+"]one[/color]", "the answer's Markdown in colour")
+	assert.Contains(t, shown, "[color="+markdownStyle.Code+"]x[/color]")
+	assert.Contains(t, shown, "› What is [ link]?", "the question as typed, kept from reading as BBCode")
+	require.Len(t, application.asker.turns, 1)
+	assert.Equal(t, "It adds **one** `x`.", application.asker.turns[0].Answer, "the answer kept as Markdown, to copy and save")
+}

@@ -91,6 +91,7 @@ pull requests that are no longer open. A revision named `pr` is reached with
 | `c` | write or edit the note on the change (Enter or a click elsewhere saves, Escape cancels, empty removes) |
 | `m` | export every note as Markdown: copied, and written to `.git/goreview/notes.md` |
 | `a` | ask an AI agent about the change in focus (see below) |
+| right-click, `Shift+F10` | the menu for a change: explain it, ask, mark, note, copy |
 | `i` | show or hide the pull request's description |
 | `p` | list open pull requests and open one (in `goreview pr`) |
 | `<` / `>` | review the previous / next commit of the range (see below) |
@@ -103,7 +104,7 @@ pull requests that are no longer open. A revision named `pr` is reached with
 | drag in the code | select text |
 | `Ctrl+C` | copy the selection, or with none the change in focus (its new lines) |
 | `Ctrl+Shift+C` | copy the change in focus as Markdown — location, diff and its note, as in the export |
-| `Escape` | close the first open thing: the note editor (dropping the edit), the search row, an AI answer under way, the AI panel, the pull request list, the description, the references list, search highlights, the selection, then the tool — checks and notes are already saved |
+| `Escape` | close the first open thing: the right-click menu, the note editor (dropping the edit), the search row, an AI answer under way, the AI panel, the pull request list, the description, the references list, search highlights, the selection, then the tool — checks and notes are already saved |
 | `j` `k`, arrows, PgUp/PgDn, Home/End, wheel | scroll |
 | `h` `l`, Shift+wheel | scroll sideways |
 
@@ -169,7 +170,27 @@ and the agent runs read-only in the repository, so it can read other files
 but changes nothing. The answer streams into a panel under the code, the title
 saying what the agent is doing. Ask again in the same panel to follow up — the
 conversation continues — and use **Save answer as note** or **Copy answer**.
+Answers show their Markdown in colour; copying and saving keep it as text.
 Escape stops an answer under way, and closes the panel when none is.
+
+Right-click a change for a menu: **Explain this change** asks at once, **Ask
+about this change…** opens the question box, and below them are mark
+reviewed, note and copy. Shift+F10 or the menu key opens it for the change
+in focus. Questions you ask often go in the configuration, each becoming an
+entry in the menu. The label is what the menu shows; the question can be as
+long as you like, over several lines with `|`. `ai.explain.change` rewords
+what **Explain this change** asks, its label staying the same:
+
+```yaml
+ai:
+  explain:
+    change: |
+      Explain what this change does and why it might have been made.
+      Name the tests that cover it, and point out anything that looks wrong.
+  quick:
+    - label: What could break?
+      question: What could this change break elsewhere in the repository?
+```
 
 The agent is the first of `claude`, `codex` and `gemini` found on your PATH,
 or the one `ai.agent` names, run as:
@@ -257,6 +278,9 @@ ai:
   agent: ""           # claude, codex or gemini; empty: the first found on PATH
   command: []         # any other agent: program and arguments, reading the
                       # prompt on standard input; wins over agent
+  quick: []           # questions for the right-click menu: {label, question}
+  explain:
+    change: "Explain what this change does and why it might have been made. Point out anything that looks wrong."
 fileTypes:            # override how units are found: go, json, indentation, lines
   "*.data": json      # a pattern without a slash matches the file name,
   "vendor/*": lines   # with a slash the path from the repository root

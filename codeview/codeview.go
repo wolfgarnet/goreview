@@ -127,6 +127,11 @@ type CodeView struct {
 	hover   hoverMark
 	// pointer is set while the mouse cursor is the hand, to set it once.
 	pointer bool
+	// OnContextMenu gives the entries for a right-click on a target; none
+	// means no menu.
+	OnContextMenu func(target Target) []MenuItem
+	// menu is the context menu while it is open.
+	menu *menu
 	// OnPullList fires when p is released, to list pull requests.
 	OnPullList func()
 	// OnDescription fires on i, to show or hide what the review is about:
@@ -637,8 +642,15 @@ func (view *CodeView) Update(updateObject *widget.UpdateObject) {
 			return
 		}
 	}
+	if view.handleMenu() {
+		return // the open menu has the mouse and keys
+	}
 	view.handlePullListKey()
 	if view.file == nil {
+		return
+	}
+	view.handleMenuOpening()
+	if view.menu != nil {
 		return
 	}
 	if view.wantSplit() != view.splitRows {
@@ -1140,6 +1152,7 @@ func (view *CodeView) Render(screen *ebiten.Image) {
 	view.drawScrollbar(screen, geometry)
 	view.drawHeader(screen, geometry)
 	view.drawFooter(screen, geometry)
+	view.drawMenu(screen)
 }
 
 func (view *CodeView) drawBody(screen *ebiten.Image, geometry layout) {

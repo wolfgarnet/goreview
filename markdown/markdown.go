@@ -432,6 +432,11 @@ func render(pieces []piece, style Style) string {
 	return builder.String()
 }
 
+// Text is plain text in one colour, safe from being read as BBCode.
+func Text(text string, hex string) string {
+	return colour(hex, escape(text))
+}
+
 // colour wraps text in a colour tag; an empty colour leaves it as it is.
 func colour(hex string, text string) string {
 	if hex == "" || text == "" {

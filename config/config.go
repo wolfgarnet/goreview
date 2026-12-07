@@ -65,12 +65,31 @@ type Config struct {
 		// gets the prompt on standard input and prints the answer; it wins
 		// over Agent.
 		Command []string `yaml:"command"`
+		// Quick are questions asked in one click from the context menu,
+		// besides the built-in Explain.
+		Quick []Quick `yaml:"quick"`
+		// Explain is what the context menu's Explain entries ask.
+		Explain Explain `yaml:"explain"`
 	} `yaml:"ai"`
 
 	// FileTypes maps a file-name pattern to how its code units are found:
 	// go, json, indentation or lines. A pattern with a slash matches the
 	// path from the repository root, otherwise just the file name.
 	FileTypes map[string]string `yaml:"fileTypes"`
+}
+
+// Explain is what the context menu's Explain entries ask, so the wording
+// can be changed while the entry's label stays short.
+type Explain struct {
+	// Change is asked by Explain this change.
+	Change string `yaml:"change"`
+}
+
+// Quick is a question asked from the context menu: Label is the entry,
+// Question what is asked.
+type Quick struct {
+	Label    string `yaml:"label"`
+	Question string `yaml:"question"`
 }
 
 // Default is the configuration with no files.
@@ -85,6 +104,7 @@ func Default() Config {
 	config.Display.TabWidth = scope.DefaultSettings.TabWidth
 	config.Display.FontSize = 14
 	config.Display.Layout = "unified"
+	config.AI.Explain.Change = "Explain what this change does and why it might have been made. Point out anything that looks wrong."
 	config.FileTypes = map[string]string{}
 	return config
 }
@@ -214,6 +234,14 @@ func (config Config) validate() error {
 	}
 	if len(config.AI.Command) > 0 && config.AI.Command[0] == "" {
 		return errors.New("ai.command starts with an empty program name")
+	}
+	if strings.TrimSpace(config.AI.Explain.Change) == "" {
+		return errors.New("ai.explain.change is empty; leave it out for the built-in question")
+	}
+	for index, quick := range config.AI.Quick {
+		if strings.TrimSpace(quick.Label) == "" || strings.TrimSpace(quick.Question) == "" {
+			return fmt.Errorf("ai.quick entry %d needs both a label and a question", index+1)
+		}
 	}
 	if config.Display.FontSize < 6 {
 		return fmt.Errorf("display.fontSize is %g; it must be at least 6", config.Display.FontSize)

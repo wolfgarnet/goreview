@@ -1,0 +1,192 @@
+# Context menu — Living Spec
+
+## Goal
+Right-click anywhere in the code for what fits that spot, most specific
+first. A change, the function or block around a line, an identifier, or a
+selection. The two most common questions take one click: what does this
+change do, and what does this function do. Each opens the Ask AI panel
+already answering, so follow-ups work as they do now. The menu also holds
+the actions that already have keys (mark reviewed, note, copy, go to
+definition, references), so they can be found without knowing the key.
+
+## Non-goals
+- Menus elsewhere: the file list, the commit picker, the panes under the
+  code.
+- Identifiers outside Go. Code units work for every language `scope`
+  knows, but identifiers need the Go index.
+- Submenus, or menus defined in the configuration beyond quick questions.
+- Saving an answer as a note on its own. "Save answer as note" stays a
+  button.
+- Asking about many things at once (two changes, a whole file).
+
+## Assumptions & constraints
+- The menu is drawn by the code view itself, on top of the code, and takes
+  the mouse and keys before the code does. ebitenui popups would need the
+  view's input to go through ebitenui, which it doesn't: it polls the mouse
+  and keys itself.
+- The view knows what is under the mouse: line, change, selection,
+  identifier (by asking the app). The app knows what can be done (AI,
+  navigation). So the view asks the app for the menu's entries and shows
+  them, and the entries carry their own actions.
+- The Ask AI panel's conversation is about one change today. Asking about
+  a function or an identifier needs it to be about any target.
+
+## Affected areas
+- `codeview/`: the menu (geometry, drawing, keys, mouse) and the target
+  under the mouse.
+- `cmd/goreview/`: building the entries; Ask AI about any target.
+- `ask/`: prompt context for targets other than changes.
+- `scope/`: the unit around one line, with a name, for the menu label.
+- `navigate/`: a definition's whole declaration, for explaining an
+  identifier.
+- `config/`: `ai.quick`, the quick questions.
+
+## Phases
+- [x] **Phase 1 — The menu, on changes**: right-click a change for Explain
+  this change (asks at once), Ask about this change…, the quick questions,
+  Mark reviewed / unreviewed, Note, and Copy as Markdown. Shift+F10 and the
+  menu key open it for the change in focus. `ai.quick` in the configuration
+  adds questions.
+- [ ] **Phase 2 — Code units**: right-click any line, in the diff or in a
+  file opened by navigation, for Explain `func fetch` and Ask about `func
+  fetch`…, about the unit the line is in: a Go declaration, a JSON object,
+  an indented block. Ask AI works on any target, not only changes.
+- [ ] **Phase 3 — Identifiers and selections**: right-click a Go
+  identifier for Explain `parseRemote`, which sends its declaration, and
+  Go to definition and Find references. With a selection, Explain the
+  selection, Ask about it…, and Copy.
+
+## Design notes
+
+### The menu (phase 1)
+- `codeview.MenuItem{Label, Hint, Action func(), Separator bool}`. `Hint`
+  is a key shown dim on the right (`x`, `c`, `Ctrl+Shift+C`).
+- On a right-click the view works out a `Target`: the file, the line index
+  under the mouse, the change there (or -1), the pane (split layout), the
+  column, and the selection if the click is inside it. It calls
+  `OnContextMenu(target) []MenuItem`. No entries means no menu.
+- The menu opens at the mouse and flips left or up to stay inside the view.
+  It is drawn last, over everything, with the panel background, a border,
+  and the font of the code.
+- While it is open it has the keys and the mouse: ↑ ↓ move, Enter or a
+  click runs an entry, hovering selects. Escape, a right-click or a click
+  outside closes it, and that click does nothing else. Scrolling closes it.
+  The app's Escape handler asks the view first, so one Escape closes the
+  menu and nothing more.
+- An entry runs after the menu closes, outside the view's input handling.
+  The same as a key does, so entries can open the Ask panel or note editor.
+- Keyboard: Shift+F10 and the menu key (`KeyContextMenu`) open it for the
+  change in focus, at its first line. With no change in focus they say
+  so.
+
+### Entries and their order
+- Groups, separated, from the most specific to the most general:
+  identifier (phase 3), selection (phase 3), change, code unit (phase 2).
+- Change group:
+  - **Explain this change**: asks at once. The question: "Explain what
+    this change does and why it might have been made. Point out anything
+    that looks wrong."
+  - **Ask about this change…**: opens the question box, as `a` does.
+  - One entry per quick question, asked at once.
+  - Mark reviewed (or unreviewed) · Write note (or Edit note) · Copy as
+    Markdown.
+- Asking at once starts a fresh conversation about the target, the same as
+  `a` followed by typing the question.
+
+### Quick questions (phase 1)
+- `ai.quick` in either configuration file: a list of `{label, question}`.
+  Each becomes an entry in every AI group, labelled `label`.
+  ```yaml
+  ai:
+    quick:
+      - label: What could break?
+        question: What could this break elsewhere in the repository?
+  ```
+- The built-in Explain entries are always there. Quick questions add to
+  them, never replace them.
+
+### Code units (phase 2)
+- `scope.Enclosing(source, kind, line) (first, last, name, ok)`: the
+  innermost unit around one line of one side, whole, capped at 400 lines.
+  The cap is larger than the context caps, since this is sent to the agent,
+  not shown.
+  - Go: the innermost declaration (func, method, type, const or var
+    group). Function literals don't count, so the named function around
+    them is used. Name: `func fetch`, `method (*Worktree) Prepare`, `type
+    Pull`.
+  - JSON: the innermost object or array. Name: its key path, `scripts.test`.
+  - Indentation: the block. Name: its first line, trimmed and cut at 40.
+- The line's side decides the source: removed lines use the old file,
+  others the new. Files opened by navigation have only one side.
+- The menu says `Explain func fetch` and `Ask about func fetch…`. With no
+  unit (a top-level line, a `lines` file), there is no unit group.
+
+### Ask about any target (phase 2)
+- `ask.Context` gets `Subject`, which says what is asked about: "the
+  change", "func fetch in github/fetch.go", "the identifier parseRemote".
+  `Change` becomes optional. `Code` is the unit's code, numbered, for a
+  unit, and the declaration for an identifier.
+- The panel keys its conversation by a target id (`change:<id>`,
+  `unit:<path>:<first>`, `identifier:<path>:<line>:<column>`) instead of
+  file and change. The same target continues the conversation; another
+  starts a fresh one.
+- The panel's title names the subject.
+
+### Identifiers (phase 3)
+- `navigate.Index.Declaration(location) (code string, name string, ok
+  bool)`: the whole declaration a definition is in, from the index's own
+  source. That works for the standard library and modules outside the
+  repository too. Capped at 400 lines.
+- Explain `parseRemote` sends the declaration, where it is (path and
+  line), and the line clicked, so the agent knows how it is used there.
+- Go to definition and Find references in the menu do what Ctrl+click and
+  Ctrl+Shift+click do.
+
+### Selections (phase 3)
+- A right-click inside the selection keeps it and adds Explain the
+  selection, Ask about it…, and Copy. A right-click outside clears it, as a
+  left-click does.
+
+### Built (phase 1)
+- `codeview/menu.go`: `MenuItem`, `Target`, the menu's state, geometry,
+  drawing and input. `cmd/goreview/menu.go` builds the entries and asks at
+  once (`askNow`: a fresh conversation, then the question).
+- **A right-click opens it even while a text input has the keys**, such as
+  the question box right after Explain. The app takes the keys back for the
+  menu. The note editor is the exception: no menu while it is open, so a
+  note being written isn't disturbed. Shift+F10 and the menu key still need
+  the view to have the keys, as every key does. Not in the plan.
+- **Press, drag, release** picks the entry released on, as desktop menus
+  do. A plain right-click's release picks nothing: the menu opens under the
+  mouse, so the release would otherwise land near an entry. Not in the
+  plan.
+- **A right-click on a change brings it into focus**, as a left-click
+  would, so the header and the keys follow it.
+- **`ai.quick`**: a repository's list replaces the user's whole, as
+  `ai.command` does. An entry missing its label or question is an error at
+  startup.
+- **Explain's wording is configurable** (asked for after the phase):
+  `ai.explain.change` replaces the question while the label stays "Explain
+  this change". It is a group, so phases 2 and 3 add `unit` and
+  `identifier` beside it. The built-in question is the default, so a file
+  sets only what it changes. Empty is an error.
+- **AI answers show as Markdown** (asked for after the phase): the Ask
+  panel keeps the conversation as parts (question, answer, notice) and
+  renders it again when it changes, at most once per poll, so a streamed
+  answer isn't rendered for every piece. A half-arrived code block renders
+  as code to the end until it closes. Questions and notices are plain text.
+  Copy answer and Save answer as note keep the Markdown as written. The
+  style is shared with descriptions (`cmd/goreview/style.go`).
+- **Open questions closed as proposed**: Explain sends the unit the view
+  keeps, and there is no direct key beyond the menu key and Shift+F10.
+
+## Open questions
+- None open for phase 2 yet.
+
+## Revision history
+- v1 (2026-12-07): draft. Three phases; three open questions.
+- v2 (2026-12-07): phase 1: the menu on changes, Shift+F10 and the menu
+  key, `ai.quick`. A right-click works while a text input has the keys;
+  press-drag-release picks. Open questions closed as proposed.
+- v3 (2026-12-07): `ai.explain.change` rewords Explain; AI answers render
+  as Markdown.

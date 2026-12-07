@@ -83,6 +83,12 @@ func TestBlocks(t *testing.T) {
 	}
 }
 
+func TestText(t *testing.T) {
+	assert.Equal(t, tag("D", "› why *not*?"), Text("› why *not*?", "D"), "no Markdown read")
+	assert.Equal(t, tag("D", "[\u00a0link]x"), Text("[link]x", "D"))
+	assert.Equal(t, "as is", Text("as is", ""))
+}
+
 func TestTable(t *testing.T) {
 	source := "| Name | Value |\n|------|:-----:|\n| a | `x\\|y` |\n| longer | 2 |"
 	lines := strings.Split(Render(source, style), "\n")

@@ -18,6 +18,7 @@ import (
 	"github.com/wolfgarnet/goreview/ask"
 	"github.com/wolfgarnet/goreview/codeview"
 	"github.com/wolfgarnet/goreview/export"
+	"github.com/wolfgarnet/goreview/markdown"
 	"github.com/wolfgarnet/goreview/review"
 )
 
@@ -44,6 +45,11 @@ type askPanel struct {
 	session string
 	turns   []ask.Turn
 
+	// transcript is the conversation as shown, in parts, rendered as
+	// Markdown into area when dirty.
+	transcript []askPart
+	dirty      bool
+
 	// The question being answered, when running.
 	running  bool
 	question string
@@ -54,6 +60,63 @@ type askPanel struct {
 	started  time.Time
 	activity string
 	failed   string
+}
+
+// askPart is one part of the conversation on show.
+type askPart struct {
+	kind askPartKind
+	text string
+}
+
+type askPartKind int
+
+const (
+	questionPart askPartKind = iota
+	answerPart
+	// noticePart is a word from goreview: stopped, failed.
+	noticePart
+)
+
+// askWrite adds text to the conversation on show: to the last part when it
+// is an answer still arriving, else as a new part.
+func (app *app) askWrite(kind askPartKind, text string) {
+	panel := app.asker
+	if last := len(panel.transcript) - 1; kind == answerPart && last >= 0 && panel.transcript[last].kind == answerPart {
+		panel.transcript[last].text += text
+	} else {
+		panel.transcript = append(panel.transcript, askPart{kind: kind, text: text})
+	}
+	panel.dirty = true
+}
+
+// renderAsk draws the conversation again when it changed: answers as
+// Markdown, questions and notices as they are. Once per poll at most, so a
+// streamed answer isn't rendered for every piece.
+func (app *app) renderAsk() {
+	panel := app.asker
+	if !panel.dirty {
+		return
+	}
+	panel.dirty = false
+	var parts []string
+	for _, part := range panel.transcript {
+		switch part.kind {
+		case questionPart:
+			parts = append(parts, markdown.Text("› "+part.text, markdownStyle.Strong))
+		case noticePart:
+			parts = append(parts, markdown.Text(part.text, markdownStyle.Dim))
+		default:
+			parts = append(parts, markdown.Render(part.text, markdownStyle))
+		}
+	}
+	panel.area.SetText(strings.Join(parts, "\n\n"))
+}
+
+// clearAsk empties the conversation on show.
+func (app *app) clearAsk() {
+	app.asker.transcript = nil
+	app.asker.dirty = true
+	app.renderAsk()
 }
 
 func (app *app) newAskPanel(face *text.Face, agent ask.Agent, agentErr error) {
@@ -76,7 +139,7 @@ func (app *app) newAskPanel(face *text.Face, agent ask.Agent, agentErr error) {
 		widget.TextAreaOpts.FontFace(face),
 		widget.TextAreaOpts.FontColor(theme.Text),
 		widget.TextAreaOpts.TextPadding(widget.Insets{Left: int(10 * scale), Right: int(10 * scale), Top: int(6 * scale), Bottom: int(6 * scale)}),
-		widget.TextAreaOpts.ProcessBBCode(false),
+		widget.TextAreaOpts.ProcessBBCode(true),
 	)
 	buttons := widget.NewContainer(widget.ContainerOpts.Layout(widget.NewRowLayout(
 		widget.RowLayoutOpts.Spacing(int(8*scale)),
@@ -139,7 +202,7 @@ func (app *app) startAsk(file *review.File, change int, selection string) {
 		app.resetAsk()
 		panel.file, panel.change = file, change
 		panel.context = ask.ChangeContext(file, change, app.title, selection)
-		panel.area.SetText("")
+		app.clearAsk()
 	}
 	if !panel.open {
 		app.right.AddChild(panel.panel, panel.row)
@@ -172,10 +235,8 @@ func (app *app) submitQuestion(question string) {
 		prompt = ask.TranscriptPrompt(panel.context, panel.turns, question)
 	}
 	panel.input.SetText("")
-	if len(panel.turns) > 0 {
-		panel.area.AppendText("\n\n")
-	}
-	panel.area.AppendText("› " + question + "\n\n")
+	app.askWrite(questionPart, question)
+	app.renderAsk()
 
 	ctx, cancel := context.WithCancel(context.Background())
 	panel.cancel, panel.running = cancel, true
@@ -202,6 +263,7 @@ func (app *app) pollAsk() {
 	if !panel.running {
 		return
 	}
+	defer app.renderAsk()
 	for {
 		select {
 		case event, more := <-panel.events:
@@ -227,7 +289,7 @@ func (app *app) takeEvent(event ask.Event) {
 	}
 	if event.Text != "" {
 		panel.answer.WriteString(event.Text)
-		panel.area.AppendText(event.Text)
+		app.askWrite(answerPart, event.Text)
 		panel.activity = "writing"
 	}
 	if event.Answer != "" {
@@ -235,7 +297,7 @@ func (app *app) takeEvent(event ask.Event) {
 	}
 	if event.Error != "" {
 		panel.failed = event.Error
-		panel.area.AppendText("\n[" + panel.agent.Name + " failed: " + event.Error + "]")
+		app.askWrite(noticePart, panel.agent.Name+" failed: "+event.Error)
 	}
 }
 
@@ -245,7 +307,7 @@ func (app *app) finishAnswer() {
 	answer := panel.answer.String()
 	if answer == "" && panel.final != "" {
 		answer = panel.final
-		panel.area.AppendText(answer)
+		app.askWrite(answerPart, answer)
 	}
 	if answer != "" {
 		panel.turns = append(panel.turns, ask.Turn{Question: panel.question, Answer: strings.TrimSpace(answer)})
@@ -261,8 +323,9 @@ func (app *app) stopAsk() {
 		return
 	}
 	panel.cancel()
-	panel.area.AppendText("\n[stopped]")
+	app.askWrite(noticePart, "stopped")
 	app.finishAnswer()
+	app.renderAsk()
 }
 
 // closeAsk closes the panel, stopping the agent; the conversation is kept,
@@ -286,7 +349,7 @@ func (app *app) resetAsk() {
 	app.stopAsk()
 	panel.file, panel.change, panel.session, panel.turns = nil, 0, "", nil
 	panel.context = ask.Context{}
-	panel.area.SetText("")
+	app.clearAsk()
 }
 
 func (app *app) refreshAskTitle() {

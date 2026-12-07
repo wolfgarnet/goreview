@@ -155,6 +155,8 @@ func main() {
 		app.usePull(*directory, folder, *pull, &listFace)
 	}
 	app.view.OnPullList = app.openPullList
+	app.quick, app.explain = settings.AI.Quick, settings.AI.Explain
+	app.view.OnContextMenu = app.contextMenu
 	// After usePull, so a pull request's picker offers since last review.
 	commitRange, err := session.Commits(*directory, loader.Arguments)
 	if err != nil {
@@ -193,6 +195,10 @@ type app struct {
 	banner *widget.Container
 	// pull is the pull request under review, or nil.
 	pull *pullRequest
+	// quick are the configured questions the context menu offers, and
+	// explain what its Explain entries ask.
+	quick   []config.Quick
+	explain config.Explain
 	// left holds the commit picker, when the range has one, and the files.
 	left   *widget.Container
 	picker *commitPicker
@@ -271,9 +277,9 @@ func newApp(reviewed *review.Review, codeFace *text.GoTextFace, listFace *text.F
 	return result
 }
 
-// handleEscape gives Escape to the first thing it closes: the note editor
-// (dropping the edit), then the Find row, then an AI answer under way
-// (stopped), then the AI panel, then the references panel, then
+// handleEscape gives Escape to the first thing it closes: the context menu,
+// the note editor (dropping the edit), then the Find row, then an AI answer
+// under way (stopped), then the AI panel, then the references panel, then
 // search highlights brought back by F3, then the selection, then the tool
 // itself, reported as true. It lives here, before the UI updates, so one
 // press closes one thing: were the view to handle it too, cancelling the editor would let
@@ -284,6 +290,8 @@ func (app *app) handleEscape() bool {
 		return false
 	}
 	switch {
+	case app.view.MenuOpen():
+		app.view.CloseMenu()
 	case app.editor.isOpen():
 		app.finishNote("", false)
 	case app.search.open:
