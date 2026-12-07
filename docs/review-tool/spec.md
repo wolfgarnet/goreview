@@ -13,6 +13,7 @@ git repository.
 ## Non-goals
 - Syntax colours for languages other than Go.
 - Side-by-side layout is its own spec: `docs/side-by-side/spec.md`.
+- GitHub pull requests are their own spec: `docs/github/spec.md`.
 - Posting review comments to GitHub. Export goes to Markdown; the reviewer
   pastes it where it belongs.
 - Editing code. The tool is read-only.
@@ -71,8 +72,8 @@ git repository.
 - [x] **Phase 9 — Ask AI**: ask a question about the change in focus; an
   agent CLI (configured, else the first of claude / codex / gemini found on
   PATH) answers read-only, streamed into a panel, savable as the note.
-- [ ] **Phase 10 — GitHub pull requests**: `goreview pr <number>` fetches a
-  pull request's diff through `gh`.
+- [ ] **Phase 10 — GitHub pull requests**: moved to its own spec,
+  `docs/github/spec.md`.
 
 ## Design notes
 
@@ -519,3 +520,4 @@ git repository.
 - v13 (2026-12-06) — renamed codereview → goreview (module, command,
   `.git/goreview/` store, `~/.config/goreview/` and `.goreview.yaml`
   config). No migration code: the one existing store was moved by hand.
+- v14 (2026-12-07) — phase 10 moved to its own spec, `docs/github/spec.md`.

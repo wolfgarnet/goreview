@@ -1,0 +1,234 @@
+# GitHub pull requests — Living Spec
+
+## Goal
+Review a GitHub pull request with everything goreview already does for a
+local diff: whole files, folds by code unit, checks that survive new
+pushes, notes, the commit picker, code navigation and Ask AI.
+`goreview pr <number>` fetches the pull request's commits, shows what it is
+about, and reloads when the author pushes. In a checkout of a branch with a
+pull request, `goreview pr` finds it without a number. Later phases show what is already
+on GitHub (review threads, CI results) beside the code. Writing back to
+GitHub is a separate decision, not part of this plan yet.
+
+## Non-goals
+- Writing to GitHub in phases 1–3: no comments, approvals or "viewed"
+  marks. Phase 4 is proposed only. It would reverse a non-goal of the review
+  tool spec, so it needs its own decision.
+- Hosts other than GitHub (GitLab, Gitea, Bitbucket).
+- Reviewing without a local clone. Navigation, scope and whole files need
+  the repository on disk.
+- Talking to the GitHub API directly. Everything goes through `gh`, which
+  already handles sign-in, hosts and enterprise servers.
+- Merging, closing or checking out the pull request in the reviewer's own
+  working tree.
+
+## Assumptions & constraints
+- `gh` is installed and signed in. Without it, `goreview pr` stops with a
+  message saying what to run (`gh auth login`). Nothing else changes.
+- goreview runs inside a clone of the pull request's base repository, or a
+  fork with a remote pointing at it. `gh` resolves the repository the same
+  way it does for `gh pr view`.
+- Loading speed stays as it is: the fetch happens before the diff, and a
+  reload that finds no new push costs one `gh` call and one `git fetch`.
+
+## Affected areas
+- `github/` (new): runs `gh`, parses its JSON, fetches the refs.
+- `session/`: a pull request becomes a source of diff arguments, so
+  `Loader` and `Commits` work on it unchanged.
+- `cmd/goreview/`: the `pr` command, header, description panel and reload.
+- `store/`: what each pull request was last reviewed at (phase 2).
+- `codeview/`: review threads and annotations as rows (phase 3).
+- `ask/`: the description and threads in the prompt (phase 3).
+
+## Phases
+- [ ] **Phase 1 — Open a pull request**: `goreview pr <number|url>` reads
+  the pull request through `gh`, fetches its head and base into
+  `refs/goreview/`, and reviews `base...head`. `goreview pr` alone opens
+  the current branch's pull request. A header shows number,
+  title, author, branches and state; a key opens the description. `r`
+  fetches again. The commit picker, checks, notes and export work as for
+  any range. Navigation uses the checkout when it is at the pull request's
+  head, else a worktree at the head.
+- [ ] **Phase 2 — Picker and "since last review"**: `goreview pr` with no
+  number, on a branch without a pull request, lists open pull requests,
+  those waiting for your review first, and opens the one picked. Each pull request remembers the head it was last
+  reviewed at, and the commit picker gets "since last review" as a range.
+- [ ] **Phase 3 — What is already on GitHub**: review threads shown
+  read-only under the lines they are on, with author, replies and
+  resolved state; CI results in the header, and check annotations on their
+  lines. Ask AI gets the description and the threads. With
+  `github.detect`, a plain `goreview` looks up the branch's pull request
+  in the background and shows its header, threads and CI beside the local
+  diff.
+- [ ] **Phase 4 — Write back (proposed, undecided)**: notes posted as a
+  pending review with line comments, sent as comment, approval or change
+  request; replying to and resolving threads; files marked viewed when every
+  change is checked.
+
+## Design notes
+
+### Command
+- `goreview [-C dir] pr [number|url|branch]`, the forms `gh pr view`
+  takes. With none, `gh pr view` finds the pull request of the current
+  branch, by its upstream or its name. If there is none, phase 1 stops
+  with a message and phase 2 opens the picker. Without `pr` the arguments still go to git diff, as now. A
+  revision named `pr` would be shadowed; `goreview -- pr` reaches it.
+- The window title and the export title become `#123 Title`.
+- `-export` works too: it fetches, loads and prints the notes.
+
+### Reading the pull request (phase 1)
+- One call: `gh pr view <arg> --json number,title,url,author,body,state,
+  isDraft,baseRefName,headRefName,baseRefOid,headRefOid,
+  headRepositoryOwner,isCrossRepository`. Parsed into `github.Pull`.
+- The fetch uses the base repository's remote: the git remote whose URL
+  matches the repository `gh` resolved. With no match, goreview stops and
+  names the repository, rather than fetching from a guess.
+- `git fetch <remote> +refs/pull/<n>/head:refs/goreview/pr/<n>/head
+  +refs/heads/<base>:refs/goreview/pr/<n>/base`. GitHub serves
+  `refs/pull/<n>/head` from the base repository for forks too, so forks
+  need no extra remote. Own refs leave the reviewer's branches and working
+  tree alone, and keep the commits safe from `git gc`.
+- After fetching, the refs must match `headRefOid` and `baseRefOid`. If a
+  push lands between the two calls, goreview reads the pull request again,
+  once.
+- The diff is `refs/goreview/pr/<n>/base...refs/goreview/pr/<n>/head`, which
+  is GitHub's own comparison (from the merge base). It goes to the existing
+  `Loader` as arguments, so scope, checks, notes and reload work unchanged.
+  `session.Commits` already handles `A...B`, so the commit picker lists the
+  pull request's commits.
+
+### Checks and notes
+- Same store, same content ids. A change reviewed locally before the pull
+  request was opened is still checked in it, and the reverse. After a
+  rebase or force-push only changes whose content or surroundings changed
+  come back, as for any new revision.
+
+### Navigation (phase 1)
+- Navigation reads files from disk. When the checkout's `HEAD` is the pull
+  request's head commit (the reviewer is on the branch and up to date),
+  navigation and Ask AI use the checkout, and no worktree is made.
+  Uncommitted work in the checkout is ignored by the diff but seen by
+  navigation, as for any range today.
+- Otherwise the checkout is on another branch or behind, and goreview keeps
+  a detached worktree at the head:
+  `git worktree add --detach <common-dir>/goreview/pr/<n> <head>`, moved
+  with `git checkout --detach` on reload. The navigator and Ask AI run
+  there.
+- A worktree is visible in `git worktree list`. `goreview pr -prune`
+  removes those of closed pull requests. Open question whether to prune
+  without being asked.
+- On reload, if the checkout no longer matches the head (a new push), the
+  view switches to a worktree, and back when it matches again.
+- Making the worktree takes about as long as a checkout. It is made in the
+  background, so the diff shows first and navigation waits for it, as it
+  already waits for its index.
+
+### Header and description (phase 1)
+- The header line above the code: `#123 Title · author · base ← head ·
+  open` (or `draft`, `merged`, `closed`). Merged and closed pull requests
+  still load. The state is just shown.
+- `i` opens the description in a panel like Ask AI's: Markdown shown as
+  text, wrapped, scrollable, Escape closes. `i` is free today.
+
+### Reload (phase 1)
+- `r` reads the pull request again and fetches. If the head moved, the
+  footer says `New push: abc1234 → def5678` along with the usual
+  "n new, m gone" summary. If not, the summary says nothing changed.
+- A selected commit that is gone after a force-push falls back to all
+  commits, as the picker already does for a hash it cannot find.
+- No polling. goreview fetches only when the reviewer presses `r`.
+
+### Picker (phase 2)
+- `gh pr list --json number,title,author,isDraft,reviewRequests,updatedAt`
+  plus `--search review-requested:@me` for the first group. A full-window
+  list before the review opens: number, title, author, age. Enter opens,
+  `/` filters. The list is in a `fixedHeight`, as every list is.
+- No in-app switching between pull requests in this phase. Quit and open
+  another one.
+
+### Since last review (phase 2)
+- `.git/goreview/pulls.json`: `{"version": 1, "pulls": {"<n>": {"head":
+  "<oid>", "at": "<RFC 3339 time>"}}}`, written the same way as checks
+  (temporary file, rename).
+- "Last reviewed" is the head shown when the reviewer last checked a change
+  in that pull request, not just opened it. Opening and closing without
+  checking anything doesn't count.
+- That head is kept as `refs/goreview/pr/<n>/seen`, so a force-push doesn't
+  lose it. The picker's first entry becomes `since last review (abc1234)`,
+  shown when that commit isn't the current head. The diff is
+  `seen..head`. After a rebase it holds the rebase's noise too, but content
+  ids keep the unchanged parts checked.
+
+### Threads and CI (phase 3)
+- Threads: `gh api graphql` for `pullRequest.reviewThreads` (path, line,
+  side, isResolved, isOutdated, comments with author, body and time). `gh pr
+  view --json comments` lacks line positions, so GraphQL is needed.
+- A thread is a row group under its line, like a note but in another
+  colour, folded to one line (`author: first line… (3 replies)`). Resolved
+  and outdated threads start folded. Clicking one unfolds it. A key shows or
+  hides all threads.
+- A thread's line is on the old side (`LEFT`) or the new (`RIGHT`). It is
+  placed through the existing line maps. An outdated thread whose line is
+  gone is listed at the top of the file.
+- CI: `gh pr checks --json name,state,link` gives the header summary
+  (`✓ 12  ✗ 1  ● 2`). Check-run annotations (`gh api
+  repos/{o}/{r}/check-runs/{id}/annotations`) show on their lines with
+  their level and message.
+- Fetched with the pull request on load and reload, in the background. The
+  code shows first.
+
+### Detecting the branch's pull request (phase 3)
+- Off by default: plain `goreview` stays git only, needs no `gh`, makes no
+  network call, and works offline. `github.detect: true` in either config
+  file turns it on.
+- After the diff shows, `gh pr view --json ...` runs in the background for
+  the current branch. No pull request, no `gh`, or a failure: nothing shows,
+  and the failure is logged, not put in the footer.
+- Found: the header line, CI summary, annotations and threads appear, as for
+  `goreview pr`. The diff stays the one asked of git. Nothing is fetched,
+  since the branch is already local.
+- Threads are placed on the pull request's head. Where the local diff
+  differs (uncommitted work, unpushed commits, being behind), a thread whose
+  line can't be found through the line maps is listed at the top of its
+  file, as outdated ones are. A line that moved but still matches by
+  content keeps its thread.
+- This is mainly the author's case: work on your own branch and see the
+  reviewers' threads beside the code while addressing them.
+- `r` looks the pull request up again with the diff.
+
+### Ask AI context (phase 3)
+- The prompt gains the title, the description, and the threads on the
+  change in focus, ahead of the change itself. Capped: description at 4 kB,
+  threads at 4 kB, so a long pull request doesn't swamp the change.
+
+### Write back (phase 4, proposed)
+- A note becomes a line comment on the change's last line, new side, or old
+  side for a removal. A pending review collects them. The reviewer sends it
+  from a small dialog: comment, approve or request changes, with an overall
+  body.
+- Posted notes remember their comment id in the store, so posting twice
+  doesn't duplicate them.
+- Needs: a confirmation before anything is sent, and a dry run that shows
+  what would be posted.
+
+## Open questions
+- `goreview pr <n>`, or a flag `-pr <n>`? The subcommand reads better and
+  matches `gh`; a flag can't clash with a revision. Proposed: subcommand.
+- When the checkout isn't at the head: worktree for navigation, or navigate
+  in the checkout and accept it may be on another branch? Proposed:
+  worktree.
+- Prune worktrees of closed pull requests automatically, on `goreview pr`
+  with no number? Proposed: only with `-prune` at first.
+- Does "last reviewed" mean the last check made, or the last time
+  every change was checked? Proposed: last check made.
+- Phase 4 at all? Decide before phase 3 ends.
+- Placing threads by content: how far may a line move and still keep its
+  thread? Settle in phase 3 against real pull requests.
+
+## Revision history
+- v1 (2026-12-07): draft. Four phases proposed (fourth undecided), five open
+  questions. Grew out of phase 10 of the review tool spec.
+- v2 (2026-12-07): context detection. `goreview pr` alone opens the
+  current branch's pull request (phase 1). The checkout is used when it is
+  at the head (phase 1). Opt-in `github.detect` for plain `goreview`
+  (phase 3). The picker moved to "no number and no branch pull request".
