@@ -32,7 +32,12 @@ type sendPanel struct {
 	focusPending bool
 
 	kind int
-	plan reviewPlan
+	// armed is the message an approval or a request for changes was last
+	// asked to send with, waiting for Enter again; nil when nothing waits.
+	// A verdict is public and can't be taken back, so it goes only once
+	// confirmed, and only with the message confirmed.
+	armed *string
+	plan  reviewPlan
 	// head is the commit the plan's lines are on.
 	head string
 }
@@ -49,7 +54,7 @@ func (app *app) newSendPanel(face *text.Face) {
 	)
 	background := image.NewNineSliceColor(theme.Background)
 	panel.input = app.newTextEditor(face,
-		"Overall message (optional) — Ctrl+↑ ↓ comment, approve or request changes, Enter sends, Shift+Enter new line, Escape closes",
+		"Overall message (optional) — Ctrl+↑ ↓ comment, approve or request changes, Enter sends (a verdict: Enter twice), Shift+Enter new line, Escape closes",
 		app.sendReview,
 	)
 	row := widget.NewContainer(
@@ -118,6 +123,9 @@ func (app *app) openSend() {
 		read:   func(commit string, path string) (string, error) { return showFile(directory, commit, path) },
 	}, app.view.Review().AllRangeNotes(), posted)
 	panel.head = pull.opened.Head
+	// Each send starts as a comment: a verdict from the last one isn't
+	// carried over to be sent by a plain Enter.
+	panel.kind, panel.armed = 0, nil
 	panel.area.SetText(panel.plan.preview(app.theme))
 	app.showSendTitle()
 	panel.focusPending = true
@@ -129,6 +137,10 @@ func (app *app) openSend() {
 
 func (app *app) showSendTitle() {
 	panel := app.sender
+	if panel.armed != nil {
+		panel.title.Label = fmt.Sprintf("Enter again to %s #%d · editing or Ctrl+↑ ↓ cancels", kinds[panel.kind].Label(), app.pull.opened.Pull.Number)
+		return
+	}
 	var choices []string
 	for index, kind := range kinds {
 		if index == panel.kind {
@@ -187,6 +199,13 @@ func (app *app) sendReview(message string) {
 		app.view.Notify(refusal)
 		return
 	}
+	if kind != github.KindComment && (panel.armed == nil || *panel.armed != message) {
+		panel.armed = &message
+		app.showSendTitle()
+		return
+	}
+	panel.armed = nil
+	app.showSendTitle()
 	plan, client, opened, folder := panel.plan, pull.client, pull.opened, pull.folder
 	sent := plan.review(panel.head, kind, message)
 	app.runBlocked(fmt.Sprintf("Sending the review to #%d", opened.Pull.Number),
@@ -234,14 +253,18 @@ func (app *app) updateSend() {
 		panel.input.Focus(true)
 		panel.focusPending = false
 	}
+	if panel.armed != nil && *panel.armed != panel.input.Text().String() {
+		panel.armed = nil // edited: what was asked to send is not this
+		app.showSendTitle()
+	}
 	// The kind steps with Control held: plain arrows move in the message.
 	if app.sendHasKeys() && (ebiten.IsKeyPressed(ebiten.KeyControl) || ebiten.IsKeyPressed(ebiten.KeyMeta)) {
 		switch {
 		case inpututil.IsKeyJustPressed(ebiten.KeyArrowDown):
-			panel.kind = (panel.kind + 1) % len(kinds)
+			panel.kind, panel.armed = (panel.kind+1)%len(kinds), nil
 			app.showSendTitle()
 		case inpututil.IsKeyJustPressed(ebiten.KeyArrowUp):
-			panel.kind = (panel.kind + len(kinds) - 1) % len(kinds)
+			panel.kind, panel.armed = (panel.kind+len(kinds)-1)%len(kinds), nil
 			app.showSendTitle()
 		}
 	}

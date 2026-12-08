@@ -83,7 +83,9 @@ func Load(directory string, arguments []string) ([]*File, error) {
 	command := []string{
 		"-C", directory,
 		"-c", "core.quotepath=off",
-		"diff", "--no-color", "--no-ext-diff",
+		// No textconv: the lines are the file's own, numbered as GitHub
+		// numbers them, so a note can be placed on them there.
+		"diff", "--no-color", "--no-ext-diff", "--no-textconv",
 		"--src-prefix=a/", "--dst-prefix=b/",
 		"-M", fmt.Sprintf("-U%d", fullContext),
 	}

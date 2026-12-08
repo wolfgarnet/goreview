@@ -52,10 +52,8 @@ type pullRequest struct {
 	placed        map[*review.File][]placedThread
 	// threads are the threads on show, by their annotation's key.
 	threads map[string]github.Thread
-	// viewed holds the files goreview marked viewed on GitHub; viewing
-	// delivers the marks' errors.
-	viewed  map[string]bool
-	viewing chan error
+	// viewed are the files goreview marks viewed on GitHub.
+	viewed viewMarks
 
 	banner      *widget.Text
 	description *fixedHeight
@@ -390,6 +388,11 @@ func (app *app) applyPull(opened github.Opened) {
 		if index := app.view.FileIndex(); index >= 0 && index < len(app.view.Review().Files) {
 			pull.places[number] = app.view.Review().Files[index].Diff.Path()
 		}
+	}
+	if opened.Pull.Number != pull.opened.Pull.Number {
+		// The marks are another pull request's files. One on its way still
+		// lands, on the channel it was given.
+		pull.viewed = viewMarks{}
 	}
 	pull.opened, pull.detected = opened, false
 	pull.worktree = github.NewWorktree(pull.client.Directory, pull.folder, opened.Pull.Number)

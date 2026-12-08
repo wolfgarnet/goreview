@@ -85,6 +85,18 @@ findings, phase by phase.
     once `RunGame` returns, so it covers Escape, the quit command and the
     window's close button alike.
   - README and `goreview.sample.yaml` say which file may set what.
+- **Phase 2:**
+  - The send panel sets the kind to comment on every open. `sendPanel.armed`
+    holds the message a verdict was asked to send with. Enter again with
+    that message sends it. An edit, a change of kind, or reopening disarms
+    it, and the title says which.
+  - `viewMarks` replaces the per-mark goroutines: `want` and `sent` by
+    path, a queue, and one mark on its way. A failed mark is reported and
+    taken as not made. Switching pull requests starts the marks afresh;
+    before, they carried over to the next pull request's files.
+  - `syncViewed` does nothing for a detected pull request or with a commit
+    picked (`loader.Selected`).
+  - `diff.Load` passes `--no-textconv`.
 
 ## Design notes
 - The shared file is checked by what it sets once decoded, not by the keys
@@ -104,6 +116,12 @@ findings, phase by phase.
   headless switches to YOLO mode. Until this is tried on a real install,
   the Gemini profile stays as it is, and the spec says it isn't hardened.
 
+- **GitHub's hunks.** A reviewer's `diff.algorithm` can draw hunks other
+  than GitHub's, and GitHub then refuses the whole review (422) when one
+  comment's line isn't in its diff. It's rare, and GitHub's algorithm isn't
+  documented. Pinning one, or retrying with the refused comments moved into
+  the message, is open.
+
 ## Decisions
 - A shared file that sets a refused key is an error, not a warning. The
   settings are strict elsewhere too, and a silently ignored setting would
@@ -113,3 +131,4 @@ findings, phase by phase.
 - v1 (2026-12-08): goal, phases and design, from a review of the whole
   tool.
 - v2 (2026-12-08): phase 1 built.
+- v3 (2026-12-08): phase 2 built.

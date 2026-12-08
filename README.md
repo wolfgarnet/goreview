@@ -103,7 +103,9 @@ be posted: each note as a line comment (file and lines), the notes that
 can't go because their change isn't in the pull request's diff, and how many
 were posted before. Write an overall message if you like, pick comment,
 approve or request changes with Ctrl+↑ ↓, and Enter sends it all as one
-review; the message can span lines, as notes do.
+review; the message can span lines, as notes do. Each send starts as a
+comment; an approval or a request for changes asks for Enter again, and
+editing the message or the choice asks again.
 Escape closes the panel and sends nothing. A note goes on its change's added
 lines, or its removed lines when it only removes, and is found on the pull
 request's whole diff by its content, so notes written while reviewing one
@@ -119,7 +121,9 @@ written for. Once posted, it is labelled `posted`, or hidden when a thread on
 its lines shows it. Right-click a thread to
 reply to it (Enter sends) or resolve it. With `github.markViewed: true`, a
 file is marked viewed on GitHub when you check its last change, and unmarked
-when you uncheck one. Nothing else is written to GitHub, and nothing at all
+when you uncheck one, but only while the whole pull request is on show in
+`goreview pr`: not with one commit picked, nor for a pull request
+`github.detect` found. Nothing else is written to GitHub, and nothing at all
 without you asking.
 
 With `github.detect: true` in your configuration, plain `goreview` looks up

@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -130,6 +131,10 @@ func TestSendAReview(t *testing.T) {
 	assert.Equal(t, "a.go:2–3", application.sender.plan.comments[0].where)
 
 	application.sender.kind = 1 // approve
+	application.sender.input.SetText("Looks good")
+	application.sendReview("Looks good")
+	assert.Nil(t, application.working, "a verdict waits for Enter again")
+	assert.Contains(t, application.sender.title.Label, "Enter again to approve #7")
 	application.sendReview("Looks good")
 	assert.Equal(t, "Sending the review to #7", application.blocked)
 	assert.True(t, application.blockedFixed, "a send can't be cancelled")
@@ -149,6 +154,51 @@ func TestSendAReview(t *testing.T) {
 	application.openSend()
 	assert.Empty(t, application.sender.plan.comments, "posted once")
 	assert.Equal(t, 1, application.sender.plan.posted)
+	assert.Contains(t, application.sender.title.Label, "as [comment]", "the verdict isn't carried over")
+}
+
+// A verdict is public and final: it goes on a second Enter, with the
+// message the first was pressed on.
+func TestSendConfirmsAVerdict(t *testing.T) {
+	tests := []struct {
+		name string
+		kind int
+		// between happens between the two presses.
+		between func(application *app)
+		sent    bool
+	}{
+		{name: "a comment goes at once", kind: 0, sent: true},
+		{name: "approve on Enter again", kind: 1, between: func(*app) {}, sent: true},
+		{name: "request changes on Enter again", kind: 2, between: func(*app) {}, sent: true},
+		{name: "an edit asks again", kind: 1, between: func(application *app) {
+			application.sender.input.SetText("Looks good!")
+			application.updateSend()
+		}},
+		{name: "reopening asks again", kind: 1, between: func(application *app) {
+			application.closeSend()
+			application.openSend()
+			application.sender.kind = 1
+			application.sender.input.SetText("Looks good")
+		}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			application, _ := sendApp(t)
+			application.openSend()
+			application.sender.kind = test.kind
+			application.sender.input.SetText("Looks good")
+			application.sendReview("Looks good")
+			if test.between != nil {
+				require.Nil(t, application.working, "not on the first Enter")
+				test.between(application)
+				application.sendReview(application.sender.input.Text().String())
+			}
+			assert.Equal(t, test.sent, application.working != nil)
+			if application.working != nil {
+				waitForWork(t, application)
+			}
+		})
+	}
 }
 
 func TestSendRefusesNothing(t *testing.T) {
@@ -237,16 +287,46 @@ func TestResolveAThread(t *testing.T) {
 	assert.True(t, calledWith(t, calls, "unresolveReviewThread("))
 }
 
-func waitForViewed(t *testing.T, application *app, count int) {
+// waitForViewed waits until no viewed mark is queued or on its way.
+func waitForViewed(t *testing.T, application *app) {
 	t.Helper()
-	for range count {
-		select {
-		case err := <-application.pull.viewing:
-			require.NoError(t, err)
-		case <-time.After(10 * time.Second):
-			require.Fail(t, "the viewed mark did not finish")
+	marks := &application.pull.viewed
+	deadline := time.Now().Add(10 * time.Second)
+	for marks.sending != "" || len(marks.queue) > 0 {
+		require.True(t, time.Now().Before(deadline), "the viewed mark did not finish")
+		application.pollViewed()
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+// viewedCalls are the viewed marks sent, in order: "mark" or "unmark".
+func viewedCalls(t *testing.T, calls string) []string {
+	t.Helper()
+	found, err := filepath.Glob(filepath.Join(calls, "call.??????"))
+	require.NoError(t, err)
+	type call struct {
+		at   time.Time
+		mark string
+	}
+	var made []call
+	for _, path := range found {
+		arguments, err := os.ReadFile(path)
+		require.NoError(t, err)
+		info, err := os.Stat(path)
+		require.NoError(t, err)
+		switch {
+		case strings.Contains(string(arguments), "unmarkFileAsViewed("):
+			made = append(made, call{info.ModTime(), "unmark"})
+		case strings.Contains(string(arguments), "markFileAsViewed("):
+			made = append(made, call{info.ModTime(), "mark"})
 		}
 	}
+	sort.Slice(made, func(first int, second int) bool { return made[first].at.Before(made[second].at) })
+	var marks []string
+	for _, call := range made {
+		marks = append(marks, call.mark)
+	}
+	return marks
 }
 
 func TestMarkViewed(t *testing.T) {
@@ -256,18 +336,61 @@ func TestMarkViewed(t *testing.T) {
 	file := application.view.Review().Files[0]
 
 	application.view.ToggleFile(file)
-	assert.Nil(t, application.pull.viewing, "off unless github.markViewed")
+	waitForViewed(t, application)
+	assert.Empty(t, viewedCalls(t, calls), "off unless github.markViewed")
 
 	application.view.ToggleFile(file) // unchecked again
 	application.markViewed = true
 	application.view.ToggleFile(file)
-	waitForViewed(t, application, 1)
-	assert.True(t, calledWith(t, calls, "markFileAsViewed("))
+	waitForViewed(t, application)
+	assert.Equal(t, []string{"mark"}, viewedCalls(t, calls))
 	assert.True(t, calledWith(t, calls, "path=a.go"))
 
 	application.view.ToggleFile(file)
-	waitForViewed(t, application, 1)
-	assert.True(t, calledWith(t, calls, "unmarkFileAsViewed("), "unmarked when a change is unchecked")
+	waitForViewed(t, application)
+	assert.Equal(t, []string{"mark", "unmark"}, viewedCalls(t, calls), "unmarked when a change is unchecked")
+}
+
+// Marks made faster than GitHub takes them go one at a time, the last
+// wish winning.
+func TestMarkViewedInOrder(t *testing.T) {
+	application, calls := sendApp(t)
+	application.pull.opened.Pull.ID = "P1"
+	application.markViewed = true
+	application.view.OnProgress = application.syncViewed
+	file := application.view.Review().Files[0]
+
+	application.view.ToggleFile(file) // mark, on its way
+	application.view.ToggleFile(file) // unmark, queued
+	application.view.ToggleFile(file) // mark again: the queued one says mark
+	application.view.ToggleFile(file) // and unmark: the last wish
+	waitForViewed(t, application)
+	assert.Equal(t, []string{"mark", "unmark"}, viewedCalls(t, calls))
+}
+
+// A mark says the whole file was reviewed: only the whole pull request
+// says that.
+func TestMarkViewedOnlyTheWholePullRequest(t *testing.T) {
+	tests := []struct {
+		name  string
+		setup func(application *app)
+	}{
+		{name: "one commit picked", setup: func(application *app) { application.loader.Selected = []string{"HEAD^", "HEAD"} }},
+		{name: "a detected pull request", setup: func(application *app) { application.pull.detected = true }},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			application, calls := sendApp(t)
+			application.pull.opened.Pull.ID = "P1"
+			application.markViewed = true
+			application.view.OnProgress = application.syncViewed
+			test.setup(application)
+
+			application.view.ToggleFile(application.view.Review().Files[0])
+			waitForViewed(t, application)
+			assert.Empty(t, viewedCalls(t, calls))
+		})
+	}
 }
 
 func TestUnmarksOnlyWhatItMarked(t *testing.T) {
@@ -279,6 +402,7 @@ func TestUnmarksOnlyWhatItMarked(t *testing.T) {
 	require.NoError(t, application.view.Review().SetChecked(file, 0, true))
 
 	application.view.CheckFile(file, false) // checked before this session
-	assert.Nil(t, application.pull.viewing, "never marked: not unmarked")
+	waitForViewed(t, application)
+	assert.Empty(t, viewedCalls(t, calls), "never marked: not unmarked")
 	assert.False(t, calledWith(t, calls, "unmarkFileAsViewed("))
 }
