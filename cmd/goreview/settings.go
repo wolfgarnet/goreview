@@ -23,6 +23,7 @@ var settingComments = config.Comments(goreview.Sample)
 var fixedSettings = map[string]string{
 	"display.fontSize": "the font is made at start; -fontsize sets it for a run",
 	"github.detect":    "the pull request is looked up at start",
+	"display.theme":    "the window is coloured at start: saved, it takes effect at the next start",
 }
 
 // onThePage is why the command line leaves a list or map to the settings
@@ -37,6 +38,7 @@ func onThePage(kind string) string {
 // settingChoices are the values a setting takes, for those with few.
 var settingChoices = map[string][]string{
 	"display.layout": {"unified", "split"},
+	"display.theme":  codeview.ThemeNames,
 	"ai.agent":       agentChoices(),
 }
 

@@ -54,6 +54,8 @@ type Config struct {
 		FontSize float64 `yaml:"fontSize"`
 		// Layout is how a file starts out: unified, or split side by side.
 		Layout string `yaml:"layout"`
+		// Theme colours the window: dark or light.
+		Theme string `yaml:"theme"`
 	} `yaml:"display"`
 
 	AI struct {
@@ -130,6 +132,10 @@ type Quick struct {
 	Question string `yaml:"question"`
 }
 
+// Themes are the values display.theme takes. The view holds the colours;
+// a test keeps the two lists the same.
+var Themes = []string{"dark", "light"}
+
 // Default is the configuration with no files.
 func Default() Config {
 	var config Config
@@ -142,6 +148,7 @@ func Default() Config {
 	config.Display.TabWidth = scope.DefaultSettings.TabWidth
 	config.Display.FontSize = 14
 	config.Display.Layout = "unified"
+	config.Display.Theme = "dark"
 	config.AI.Explain.Change = "Explain what this change does and why it might have been made. Point out anything that looks wrong."
 	config.AI.Explain.Unit = "Explain what this code does: its purpose, how it works, and what uses it. Point out anything surprising."
 	config.AI.Explain.Identifier = "Explain what this is and does, and what it does where it is used here."
@@ -305,6 +312,9 @@ func (config Config) validate() error {
 	}
 	if !slices.Contains([]string{"unified", "split"}, config.Display.Layout) {
 		return fmt.Errorf("display.layout is %q; use unified or split", config.Display.Layout)
+	}
+	if !slices.Contains(Themes, config.Display.Theme) {
+		return fmt.Errorf("display.theme is %q; use %s", config.Display.Theme, strings.Join(Themes, " or "))
 	}
 	for _, pattern := range config.Generated {
 		if _, err := path.Match(pattern, ""); err != nil || pattern == "" {

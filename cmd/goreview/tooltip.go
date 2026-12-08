@@ -8,7 +8,6 @@ import (
 	"github.com/ebitenui/ebitenui/image"
 	"github.com/ebitenui/ebitenui/widget"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
-
 )
 
 // tooltipColumns is where a tooltip's text breaks onto the next line: its

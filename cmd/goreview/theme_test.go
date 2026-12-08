@@ -3,17 +3,21 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/wolfgarnet/goreview/codeview"
+	"github.com/wolfgarnet/goreview/config"
 )
 
 // TestColoursComeFromTheTheme keeps every colour in the theme, so a theme
-// colours the whole window: none is written where it is used, and the dark
-// theme is named only where one is picked.
+// colours the whole window: none is written where it is used, and no
+// theme is named: the setting picks one.
 func TestColoursComeFromTheTheme(t *testing.T) {
 	colour := regexp.MustCompile(`color\.(NRGBA|RGBA)\{|color\.(White|Black)\b|hex\(0x|"#[0-9a-fA-F]{6}"`)
 	tests := []struct {
@@ -43,17 +47,57 @@ func TestColoursComeFromTheTheme(t *testing.T) {
 		})
 	}
 
-	data, err := os.ReadFile("main.go")
-	require.NoError(t, err)
-	assert.Equal(t, 1, strings.Count(string(data), "DarkTheme"), "main.go picks the theme, once")
 	files, err := filepath.Glob("*.go")
 	require.NoError(t, err)
 	for _, file := range files {
-		if file == "main.go" || strings.HasSuffix(file, "_test.go") {
+		if strings.HasSuffix(file, "_test.go") {
 			continue
 		}
 		data, err := os.ReadFile(file)
 		require.NoError(t, err)
-		assert.NotContains(t, string(data), "DarkTheme", "%s takes the app's theme", file)
+		assert.NotRegexp(t, `(Dark|Light)Theme\b`, string(data), "%s takes the app's theme, picked by name", file)
 	}
+}
+
+// TestThemes keeps every theme whole, and its name a value display.theme
+// takes.
+func TestThemes(t *testing.T) {
+	assert.Equal(t, config.Themes, codeview.ThemeNames, "the setting's values are the themes there are")
+	assert.Len(t, codeview.Themes, len(codeview.ThemeNames))
+	assert.Equal(t, "dark", config.Default().Display.Theme)
+	for _, name := range codeview.ThemeNames {
+		t.Run(name, func(t *testing.T) {
+			theme, ok := codeview.Themes[name]
+			require.True(t, ok)
+			value := reflect.ValueOf(theme)
+			for index := 0; index < value.NumField(); index++ {
+				assert.False(t, value.Field(index).IsZero(), "%s has no %s", name, value.Type().Field(index).Name)
+			}
+			assert.Len(t, theme.Syntax, len(codeview.DarkTheme.Syntax), "every kind of code")
+			assert.NotEmpty(t, theme.Groups)
+		})
+	}
+}
+
+func TestThemeSetting(t *testing.T) {
+	tests := []struct {
+		value string
+		fails bool
+	}{
+		{"dark", false},
+		{"light", false},
+		{"solarized", true},
+	}
+	for _, test := range tests {
+		t.Run(test.value, func(t *testing.T) {
+			_, err := config.Default().With("display.theme", test.value)
+			if test.fails {
+				assert.ErrorContains(t, err, "use dark or light")
+			} else {
+				assert.NoError(t, err)
+			}
+		})
+	}
+	assert.Equal(t, codeview.ThemeNames, settingChoices["display.theme"], "picked from a list")
+	assert.NotEmpty(t, fixedSettings["display.theme"], "said to take effect at the next start")
 }

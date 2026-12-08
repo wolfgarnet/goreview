@@ -471,10 +471,12 @@ Every setting, with its default and what it does, is in
 [`goreview.sample.yaml`](goreview.sample.yaml). Copy the parts you want to
 change.
 
+`display.theme` colours the window: `dark`, the default, or `light`.
+
 To try a setting, tap `Shift` twice and type part of its key (`tabw` finds
 `display.tabWidth`; "settings" offers them all). Each shows its value, and
 what it does under the list. `Enter` flips a switch, offers a choice's
 values, or edits a number or text in the box; once set, the box closes and
-the change takes effect at once, until goreview exits. The font size and
-`github.detect` are read only at start: they show, but are set in a file.
+the change takes effect at once, until goreview exits. The font size, the theme
+and `github.detect` are read only at start: they show, but are set in a file.
 Lists and maps are edited on the settings page.

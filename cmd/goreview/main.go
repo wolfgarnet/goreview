@@ -144,7 +144,7 @@ func main() {
 		TabWidth: settings.Display.TabWidth,
 		Split:    settings.Display.Layout == "split",
 		// The one place a theme is picked.
-		Theme: codeview.DarkTheme,
+		Theme: codeview.Themes[settings.Display.Theme],
 	}
 	app := newApp(reviewed, codeFace, &listFace, scale, viewSettings)
 	app.title, app.rangeTitle = title, title

@@ -57,6 +57,17 @@ the chosen theme, so a theme added later is one table of colours.
     `cmd/goreview`, `codeview` outside `theme.go`, or `markdown`, and on
     `DarkTheme` named outside `main.go`.
 
+- **Phase 2:**
+  - `codeview.LightTheme`, and `codeview.ThemeNames` and `Themes` to pick
+    one by name; `main` picks by `display.theme` (default `dark`).
+  - `config.Themes` lists the values the setting takes, since config
+    doesn't know the view; `TestThemes` keeps the two lists the same,
+    and every theme whole: no colour left unset.
+  - The setting is a choice on the settings page and the command line.
+    For now it is read only at start: "this run" refuses it, and a save
+    says it takes effect on the next start.
+  - `gofmt` fixes to two files left by phase 1's import cleanup.
+
 ## Design notes
 - A theme is a `Theme` value with a name; `codeview.Themes` maps names to
   them, so the setting's choices come from one place.
@@ -79,3 +90,4 @@ the chosen theme, so a theme added later is one table of colours.
 - v1 (2026-12-08): goal, phases and design.
 - v2 (2026-12-08): light only besides dark; switching while running kept.
 - v3 (2026-12-08): phase 1 built.
+- v4 (2026-12-08): phase 2 built.

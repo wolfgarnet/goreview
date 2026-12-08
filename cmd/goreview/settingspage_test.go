@@ -330,3 +330,23 @@ func TestTextBoxAt(t *testing.T) {
 	save := modal.save.GetWidget().Rect
 	assert.False(t, textBoxAt(modal.ui.Container, save.Min.Add(image.Pt(2, 2))), "over a button")
 }
+
+func TestSettingModalTheme(t *testing.T) {
+	application := settingsApp(t)
+	page := application.settingsPage
+	application.openSettingsPage()
+
+	modal := editInModal(t, application, "display.theme")
+	assert.Equal(t, []string{"dark", "light"}, modal.choices)
+	assert.Equal(t, "dark", modal.chosen)
+	application.chooseModalTarget(3) // this run
+	application.chooseModalValue("light")
+	application.saveSettingModal()
+	assert.Contains(t, modal.status.Label, "can't change while goreview runs")
+	assert.True(t, application.settingModalOpen(), "refused: the modal stays")
+
+	application.chooseModalTarget(2) // private
+	application.saveSettingModal()
+	assert.Equal(t, "Saved display.theme to private · now light · takes effect on the next start", page.notice.Label)
+	assert.Contains(t, fileText(t, application.layers[2].Base), "theme: light")
+}
