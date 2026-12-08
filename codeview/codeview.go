@@ -181,6 +181,13 @@ type CodeView struct {
 	// OnGroups is g, listing the changes by group or by file, and with
 	// regroup, Shift+G, grouping them by what they do.
 	OnGroups func(regroup bool)
+	// Stepper, when set, steps between changes in its own order: n, N, u,
+	// Space and x ask it first, and step through the files only when it
+	// reports false.
+	Stepper func(direction int, unchecked bool) bool
+	// OnGroupMark, when set, says how a change shows for the group in
+	// focus: a bar beside it, or its code dimmed as outside the group.
+	OnGroupMark func(file *review.File, change int) GroupMark
 	// scope names the commit reviewed in the header, or "" for the range.
 	scope string
 	// canBack and canForward say whether there is somewhere to go back
@@ -608,6 +615,9 @@ func (view *CodeView) focusChange(index int, instant bool) {
 // the next file that has changes. With unchecked set it skips checked ones.
 func (view *CodeView) step(direction int, unchecked bool) {
 	view.returnToReview()
+	if view.Stepper != nil && view.Stepper(direction, unchecked) {
+		return
+	}
 	fileIndex, change := view.fileIndex, view.current
 	for visited := 0; visited <= len(view.review.Files); {
 		file := view.review.Files[fileIndex]
@@ -639,6 +649,13 @@ func (view *CodeView) ToggleCurrent() {
 	if checked {
 		view.step(1, true)
 	}
+}
+
+// FocusChange shows the review's file at fileIndex with its change in
+// focus, as stepping to it does.
+func (view *CodeView) FocusChange(fileIndex int, change int) {
+	view.returnToReview()
+	view.goTo(fileIndex, change)
 }
 
 func (view *CodeView) goTo(fileIndex int, change int) {
@@ -675,6 +692,21 @@ func (view *CodeView) setChecked(change int, checked bool) {
 	}
 	if view.OnProgress != nil {
 		view.OnProgress(view.file)
+	}
+}
+
+// CheckChanges checks some changes of a file, or unchecks them, with one
+// progress event at the end.
+func (view *CodeView) CheckChanges(file *review.File, changes []int, checked bool) {
+	view.problem = ""
+	for _, change := range changes {
+		if err := view.review.SetChecked(file, change, checked); err != nil {
+			view.problem = "Not saved: " + err.Error()
+			break
+		}
+	}
+	if view.OnProgress != nil {
+		view.OnProgress(file)
 	}
 }
 
@@ -1383,6 +1415,9 @@ func (view *CodeView) drawGutter(body *ebiten.Image, geometry layout, index int,
 	if row.Change == view.current {
 		fillFloat(body, float64(geometry.body.Min.X), top, 4*view.scale, view.lineHeight, view.theme.Accent)
 	}
+	if mark := view.groupMark(row.Change); mark.Colour != nil {
+		fillFloat(body, float64(geometry.body.Min.X)+5*view.scale, top, 3*view.scale, view.lineHeight, mark.Colour)
+	}
 	if view.changeRow[row.Change] == index {
 		view.drawCheckbox(body, geometry.checkboxX, top, checked)
 		if view.file.Fresh[row.Change] {
@@ -1392,9 +1427,19 @@ func (view *CodeView) drawGutter(body *ebiten.Image, geometry layout, index int,
 	}
 }
 
+// groupMark is how a change shows for the group in focus; none for no
+// change or no group.
+func (view *CodeView) groupMark(change int) GroupMark {
+	if change < 0 || view.OnGroupMark == nil || view.InSource() {
+		return GroupMark{}
+	}
+	return view.OnGroupMark(view.file, change)
+}
+
 func (view *CodeView) drawUnifiedRow(screen *ebiten.Image, body *ebiten.Image, geometry layout, index int, row Row, top float64) {
 	line := view.file.Diff.Lines[row.Line]
 	checked := row.Change >= 0 && view.file.Checked[row.Change]
+	faded := checked || view.groupMark(row.Change).Outside
 	if background := view.lineBackground(line.Kind, checked); background != nil {
 		fillFloat(body, float64(geometry.body.Min.X), top, float64(geometry.body.Dx()), view.lineHeight, background)
 	}
@@ -1410,7 +1455,7 @@ func (view *CodeView) drawUnifiedRow(screen *ebiten.Image, body *ebiten.Image, g
 		view.drawRangeBar(body, geometry.markerX, top)
 	}
 	view.drawScopeBars(body, geometry.codeX, top, row.Line, scopeEither)
-	view.drawCode(screen, geometry, false, float64(geometry.body.Max.X), index, row.Line, top, checked)
+	view.drawCode(screen, geometry, false, float64(geometry.body.Max.X), index, row.Line, top, faded)
 }
 
 // drawSplitRow draws the old line in the left pane and the new line in the
@@ -1418,6 +1463,7 @@ func (view *CodeView) drawUnifiedRow(screen *ebiten.Image, body *ebiten.Image, g
 func (view *CodeView) drawSplitRow(screen *ebiten.Image, body *ebiten.Image, geometry layout, index int, row Row, top float64) {
 	theme := view.theme
 	checked := row.Change >= 0 && view.file.Checked[row.Change]
+	faded := checked || view.groupMark(row.Change).Outside
 	paneLeft := float64(geometry.body.Min.X)
 	paneRight := float64(geometry.body.Max.X)
 
@@ -1446,7 +1492,7 @@ func (view *CodeView) drawSplitRow(screen *ebiten.Image, body *ebiten.Image, geo
 			view.drawRangeBar(body, geometry.markerX, top)
 		}
 		view.drawScopeBars(body, geometry.codeX, top, row.Line, scopeOld)
-		view.drawCode(screen, geometry, false, geometry.dividerX, index, row.Line, top, checked)
+		view.drawCode(screen, geometry, false, geometry.dividerX, index, row.Line, top, faded)
 	}
 	if row.Right >= 0 {
 		line := view.file.Diff.Lines[row.Right]
@@ -1456,13 +1502,14 @@ func (view *CodeView) drawSplitRow(screen *ebiten.Image, body *ebiten.Image, geo
 			view.drawRangeBar(body, geometry.rightMarkerX, top)
 		}
 		view.drawScopeBars(body, geometry.rightCodeX, top, row.Right, scopeNew)
-		view.drawCode(screen, geometry, true, paneRight, index, row.Right, top, checked)
+		view.drawCode(screen, geometry, true, paneRight, index, row.Right, top, faded)
 	}
 }
 
 // drawCode draws a line's code in a pane, from its code's start to endX,
 // clipped there, with its marks: the jump, the hover, search matches and the
-// selection, each only in the pane it belongs to.
+// selection, each only in the pane it belongs to. Checked, or outside the
+// group in focus, its code fades.
 func (view *CodeView) drawCode(screen *ebiten.Image, geometry layout, right bool, endX float64, index int, lineIndex int, top float64, checked bool) {
 	theme := view.theme
 	codeX := geometry.paneCodeX(right)
@@ -1697,6 +1744,14 @@ func (view *CodeView) drawFooter(screen *ebiten.Image, geometry layout) {
 	if view.status != "" {
 		view.drawText(screen, view.status, float64(footer.Max.X)-12*view.scale, top, view.theme.Dim, text.AlignEnd)
 	}
+}
+
+// GroupMark is how a change shows for the group in focus.
+type GroupMark struct {
+	// Colour is the bar beside a change in the group; nil for none.
+	Colour color.Color
+	// Outside fades a change that is not in the group.
+	Outside bool
 }
 
 // HelpKey is a key and what it does, for the help line in the footer.

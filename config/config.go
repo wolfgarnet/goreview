@@ -113,6 +113,8 @@ type Explain struct {
 	Selection string `yaml:"selection"`
 	// Thread is asked by Explain this thread, on a review thread.
 	Thread string `yaml:"thread"`
+	// Group is asked by Explain this group, on a group of changes.
+	Group string `yaml:"group"`
 }
 
 // Quick is a question asked from the context menu: Label is the entry,
@@ -138,6 +140,7 @@ func Default() Config {
 	config.AI.Explain.Unit = "Explain what this code does: its purpose, how it works, and what uses it. Point out anything surprising."
 	config.AI.Explain.Identifier = "Explain what this is and does, and what it does where it is used here."
 	config.AI.Explain.Selection = "Explain what the selected code does, in the context of the code around it."
+	config.AI.Explain.Group = "Explain what this group of changes does as a whole and how its changes fit together. Say whether the summary matches the code, and point out anything that looks wrong or missing."
 	config.AI.Explain.Thread = "Explain this review thread: what the reviewers ask or point out, whether the code addresses it, and what a good reply or fix would be."
 	config.AI.Groups.Prompt = groups.DefaultInstructions
 	config.AI.Groups.MaxDiffLines = groups.DefaultMaxDiffLines
@@ -278,6 +281,7 @@ func (config Config) validate() error {
 		"identifier": config.AI.Explain.Identifier,
 		"selection":  config.AI.Explain.Selection,
 		"thread":     config.AI.Explain.Thread,
+		"group":      config.AI.Explain.Group,
 	} {
 		if strings.TrimSpace(question) == "" {
 			return fmt.Errorf("ai.explain.%s is empty; leave it out for the built-in question", key)

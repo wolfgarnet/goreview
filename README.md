@@ -360,6 +360,17 @@ how many of its changes are checked:
 - A click on a group shows its title and the AI's summary above the code,
   and goes to its first unchecked change. A click on ▼ or ► closes or opens
   it.
+- While a group is selected, `n`, `N`, `u`, `Space` and `x` keep to it, in
+  its order across files. Once it is all checked, `Space`, `x` and `u` go
+  on to the next group with changes left.
+- The selected group's changes have a coloured bar beside them; other
+  changes fade. **Approve group** above the code checks all of them, and
+  **Explain** and **Ask about it…** ask the agent about the group as a
+  whole.
+- A group the AI calls mechanical (renames, formatting, moves, generated
+  code) is checked without AI. A change in it that is none of these gets a
+  red bar, and the group says how many: a real change can't hide among
+  tidy-ups.
 
 The agent's groups are kept in `.git/goreview/groups/` for the range under
 review, so opening it again costs nothing. A change the groups don't hold,

@@ -83,7 +83,7 @@ The reviewer then:
   - The AI is given the commit messages (subjects and bodies) as the
     author's account: for a range as its description, for a pull request
     after its description. Ask AI's questions get them too.
-- [ ] **Phase 2 — Step and approve**:
+- [x] **Phase 2 — Step and approve**:
   - With a group selected:
     - its changes have a coloured bar in the gutter, and the others are
       dimmed;
@@ -160,6 +160,46 @@ The reviewer then:
     needed now: Space and `n` leave the group until phase 2.
   - **Commit messages for a picked commit:** the whole range's are sent,
     as they say what the whole is for.
+
+## Built (phase 2)
+- **Stepping in a group:** while a group is selected in By group, `n`, `N`,
+  `u`, Space and `x` follow the group's order (its groups in turn) across
+  files, wrapping round within it.
+  - Once every change in it is checked, Space, `x` and `u` go on to the
+    next group with changes left, at the same depth, in the order listed
+    ("x done · on to y"). With every change checked, they stay and say so.
+  - With no group selected, or By file, stepping is by file as before.
+  - The view asks a `Stepper` hook first; `FocusChange` puts a change in
+    focus. Clicking a group now focuses its change too, so stepping starts
+    from it.
+- **Highlighting:** the selected group's changes get a bar in the gutter,
+  right of the focus bar, in a colour picked by the group's place in the
+  list. The code of other changes fades as checked code does, but their
+  backgrounds stay, so they don't read as checked. The view asks an
+  `OnGroupMark` hook.
+- **Approving:** the header gains "Approve group" (or "Unapprove group"
+  once all are checked), "Explain" and "Ask about it…". Approve and
+  unapprove are in the command line too. The view's new `CheckChanges`
+  checks changes in any file.
+- **Ask AI on a group:** the target is the group's title path and change
+  count, its summary as a claim to check, and its changes (up to 40), with
+  the description and commit messages. "Explain" asks
+  `ai.explain.group`, a new setting.
+- **Mechanical check** (`groups.Mechanics`), without AI. A change is
+  mechanical when it:
+  - changes only whitespace or line breaks;
+  - renames one name the same way throughout;
+  - or moves code: every line it adds is removed elsewhere in the review,
+    or every line it removes is added elsewhere.
+
+  In a group the AI marks mechanical (or one inside such a group), a
+  change that is none of these is flagged: a red bar instead of the
+  group's colour, "· 2 not mechanical!" on the group's row, and "2 changes
+  here are not mechanical" in its header.
+- **Differs from the plan:**
+  - Dimming fades the code only, not the line backgrounds.
+  - A flagged change is marked by its bar's colour rather than a message
+    on the change.
 
 ## Design notes
 
@@ -295,3 +335,5 @@ can't hide code. What it can do is steer attention:
 - v3 (2026-12-07): phase 1 built. Groups are kept by range, not head
   commit.
 - v4 (2026-12-07): the selected group follows the change in focus.
+- v5 (2026-12-07): phase 2 started: stepping in a group.
+- v6 (2026-12-08): phase 2 built.

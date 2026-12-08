@@ -419,6 +419,17 @@ func (app *app) actions() []codeview.Action {
 	if app.grouper != nil && app.grouper.running {
 		actions = append(actions, codeview.Action{Name: "Stop grouping", Key: "esc", Run: app.stopGrouping})
 	}
+	if app.grouper != nil && app.grouper.byGroup && app.grouper.selected != nil {
+		checked, total := app.grouper.selected.Progress()
+		name := map[bool]string{false: "Approve this group", true: "Unapprove this group"}[checked == total]
+		actions = append(actions, codeview.Action{Name: name, Run: app.toggleApproveGroup})
+		if app.asker != nil && app.asker.agentErr == nil {
+			actions = append(actions,
+				codeview.Action{Name: "Explain this group", Run: app.explainGroup},
+				codeview.Action{Name: "Ask about this group…", Run: app.askAboutGroup},
+			)
+		}
+	}
 	return append(actions, codeview.Action{Name: "Quit goreview", Key: "esc", Run: func() { app.quitting = true }})
 }
 

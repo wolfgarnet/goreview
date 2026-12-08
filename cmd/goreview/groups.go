@@ -15,6 +15,7 @@ import (
 	"github.com/wolfgarnet/goreview/ask"
 	"github.com/wolfgarnet/goreview/codeview"
 	"github.com/wolfgarnet/goreview/diff"
+	"github.com/wolfgarnet/goreview/export"
 	"github.com/wolfgarnet/goreview/groups"
 	"github.com/wolfgarnet/goreview/review"
 	"github.com/wolfgarnet/goreview/scope"
@@ -69,7 +70,15 @@ type grouper struct {
 	header  *widget.Container
 	title   *widget.Text
 	summary *widget.Text
+	buttons *widget.Container
+	approve *widget.Button
 	shown   bool
+
+	// flagged are the changes in groups the AI calls mechanical that are
+	// not: they move, respace or rename nothing.
+	flagged map[groups.Change]bool
+	// marks are how the changes show for the selected group.
+	marks map[groups.Change]codeview.GroupMark
 }
 
 // groupRow is a group as an entry of the file list.
@@ -77,6 +86,9 @@ type groupRow struct {
 	node *groups.Node
 	// closed hides the groups in it.
 	closed bool
+	// flagged counts its changes that are not mechanical, though a group
+	// says they are.
+	flagged int
 }
 
 func (app *app) newGrouper(face *text.Face, checksPath string) {
@@ -84,6 +96,9 @@ func (app *app) newGrouper(face *text.Face, checksPath string) {
 	scale := app.scale
 	grouper := &grouper{face: face, checksPath: checksPath, closed: map[*groups.Group]bool{}}
 	app.grouper = grouper
+	app.view.OnGroups = app.groupsKeyPressed
+	app.view.Stepper = app.stepInGroup
+	app.view.OnGroupMark = app.groupMark
 
 	grouper.byFile = app.newButton(face, "By file", func() { app.showByGroup(false) })
 	grouper.byRows = app.newButton(face, "By group", func() { app.showByGroup(true) })
@@ -107,6 +122,15 @@ func (app *app) newGrouper(face *text.Face, checksPath string) {
 
 	grouper.title = widget.NewText(widget.TextOpts.Text("", face, theme.Text))
 	grouper.summary = widget.NewText(widget.TextOpts.Text("", face, theme.Dim))
+	grouper.approve = app.newButton(face, "Approve group", app.toggleApproveGroup)
+	grouper.buttons = widget.NewContainer(widget.ContainerOpts.Layout(widget.NewRowLayout(
+		widget.RowLayoutOpts.Spacing(int(4*scale)),
+		widget.RowLayoutOpts.Padding(&widget.Insets{Top: int(2 * scale)}),
+	)))
+	grouper.buttons.AddChild(grouper.approve,
+		app.newButton(face, "Explain", app.explainGroup),
+		app.newButton(face, "Ask about it…", app.askAboutGroup),
+	)
 	grouper.header = widget.NewContainer(
 		widget.ContainerOpts.BackgroundImage(image.NewNineSliceColor(color.NRGBA{0x1d, 0x23, 0x2b, 0xff})),
 		widget.ContainerOpts.Layout(widget.NewGridLayout(
@@ -165,12 +189,12 @@ func (app *app) placeGroups(reviewed *review.Review) {
 			}
 		}
 	}
-	app.useNodes(groups.Place(grouper.set, reviewed))
+	app.useNodes(groups.Place(grouper.set, reviewed), reviewed)
 	app.refreshToggle()
 }
 
 // useNodes puts groups placed on the review on show, none selected.
-func (app *app) useNodes(nodes []*groups.Node) {
+func (app *app) useNodes(nodes []*groups.Node, reviewed *review.Review) {
 	grouper := app.grouper
 	grouper.nodes = nodes
 	grouper.owner = map[groups.Change]*groups.Node{}
@@ -184,6 +208,13 @@ func (app *app) useNodes(nodes []*groups.Node) {
 		}
 	}
 	own(nodes)
+	grouper.flagged = map[groups.Change]bool{}
+	mechanics := groups.NewMechanics(reviewed)
+	for change, owner := range grouper.owner {
+		if mechanical(owner) && !mechanics.Mechanical(change) {
+			grouper.flagged[change] = true
+		}
+	}
 	grouper.closed = map[*groups.Group]bool{}
 	grouper.selected, grouper.focus = nil, groups.Change{}
 	app.hideGroupHeader()
@@ -258,7 +289,7 @@ func (app *app) setGroupRows() {
 	var add func(nodes []*groups.Node)
 	add = func(nodes []*groups.Node) {
 		for _, node := range nodes {
-			grouper.rows = append(grouper.rows, &groupRow{node: node, closed: grouper.closed[node.Group]})
+			grouper.rows = append(grouper.rows, &groupRow{node: node, closed: grouper.closed[node.Group], flagged: app.flaggedIn(node)})
 			if !grouper.closed[node.Group] {
 				add(node.Children)
 			}
@@ -294,7 +325,11 @@ func groupLabel(row *groupRow) string {
 	case len(node.Children) > 0:
 		arrow = "▼ "
 	}
-	return fmt.Sprintf("%s%-*s%s%s%s", box, groupProgress, fmt.Sprintf("%d/%d", checked, total), strings.Repeat("  ", node.Depth-1), arrow, node.Group.Title)
+	label := fmt.Sprintf("%s%-*s%s%s%s", box, groupProgress, fmt.Sprintf("%d/%d", checked, total), strings.Repeat("  ", node.Depth-1), arrow, node.Group.Title)
+	if row.flagged > 0 {
+		label += fmt.Sprintf(" · %d not mechanical!", row.flagged)
+	}
+	return label
 }
 
 // groupArrowColumn is the column of a group's arrow in its row.
@@ -328,10 +363,6 @@ func (app *app) selectGroup(node *groups.Node) {
 	grouper := app.grouper
 	grouper.selected = node
 	app.showGroupHeader()
-	defer func() {
-		// The change gone to is in the group: nothing to follow.
-		grouper.focus = groups.Change{File: app.view.File(), Index: app.view.Current()}
-	}()
 	all := node.All()
 	if len(all) == 0 {
 		return
@@ -343,12 +374,8 @@ func (app *app) selectGroup(node *groups.Node) {
 			break
 		}
 	}
-	for index, file := range app.view.Review().Files {
-		if file == target.File {
-			app.pushPlace(app.view.Place())
-			app.view.ShowReviewIndex(index, target.File.Changes[target.Index].First)
-		}
-	}
+	app.pushPlace(app.view.Place())
+	app.focusGroupChange(target)
 }
 
 // showGroupHeader puts the selected group's title and summary above the
@@ -365,13 +392,22 @@ func (app *app) showGroupHeader() {
 	if node.Group.Mechanical {
 		title += " · mechanical, the AI says"
 	}
+	switch flagged := app.flaggedIn(node); {
+	case flagged == 1:
+		title += " · 1 change here is not mechanical"
+	case flagged > 1:
+		title += fmt.Sprintf(" · %d changes here are not mechanical", flagged)
+	}
 	grouper.title.Label = title
+	grouper.approve.SetText(map[bool]string{false: "Approve group", true: "Unapprove group"}[checked == total])
 	grouper.header.RemoveChildren()
 	grouper.header.AddChild(grouper.title)
 	if node.Group.Summary != "" {
 		grouper.summary.Label = "AI summary: " + node.Group.Summary
 		grouper.header.AddChild(grouper.summary)
 	}
+	grouper.header.AddChild(grouper.buttons)
+	app.markGroup(node)
 	if !grouper.shown {
 		app.banner.AddChild(grouper.header)
 		grouper.shown = true
@@ -389,6 +425,7 @@ func groupPath(node *groups.Node) string {
 
 func (app *app) hideGroupHeader() {
 	grouper := app.grouper
+	grouper.marks = nil
 	if grouper.shown {
 		app.banner.RemoveChild(grouper.header)
 		grouper.shown = false
@@ -594,7 +631,7 @@ func (app *app) finishGrouping() {
 			grouper.status += " · not saved: " + err.Error()
 		}
 	}
-	app.useNodes(groups.Place(set, app.view.Review()))
+	app.useNodes(groups.Place(set, app.view.Review()), app.view.Review())
 }
 
 // stopGrouping stops the agent grouping, keeping the groups on show.
@@ -607,4 +644,249 @@ func (app *app) stopGrouping() {
 	grouper.running, grouper.cancel, grouper.events = false, nil, nil
 	grouper.status = "Grouping stopped"
 	app.refreshToggle()
+}
+
+// stepInGroup is n, N, u, Space and x while a group is selected: they
+// step through the group's changes in its order, across files, wrapping
+// round in it. Once every change in it is checked, unchecked steps go on
+// to the next group with changes left, at the same depth. It reports
+// false when no group is selected, for stepping through the files.
+func (app *app) stepInGroup(direction int, unchecked bool) bool {
+	grouper := app.grouper
+	if grouper == nil || !grouper.byGroup || grouper.selected == nil {
+		return false
+	}
+	group := grouper.selected
+	all := group.All()
+	if len(all) == 0 {
+		return false
+	}
+	focus := groups.Change{File: app.view.File(), Index: app.view.Current()}
+	at := -1
+	for index, change := range all {
+		if change == focus {
+			at = index
+		}
+	}
+	if at < 0 && direction < 0 {
+		at = len(all)
+	}
+	for count := 1; count <= len(all); count++ {
+		change := all[((at+direction*count)%len(all)+len(all))%len(all)]
+		if !unchecked || !change.File.Checked[change.Index] {
+			app.focusGroupChange(change)
+			return true
+		}
+	}
+	// Every change in the group is checked: on to the next group.
+	next, ok := app.nextUnchecked(group)
+	if !ok {
+		app.view.Notify(group.Group.Title + " done · every change is checked")
+		return true
+	}
+	owner := grouper.owner[next]
+	for owner.Depth > group.Depth {
+		owner = owner.Parent
+	}
+	grouper.selected = owner
+	app.setGroupRows()
+	app.showGroupHeader()
+	app.focusGroupChange(next)
+	app.view.Notify(group.Group.Title + " done · on to " + owner.Group.Title)
+	return true
+}
+
+// nextUnchecked is the first change not checked after group's, in the
+// order the groups are listed, wrapping round.
+func (app *app) nextUnchecked(group *groups.Node) (groups.Change, bool) {
+	var order []groups.Change
+	for _, node := range app.grouper.nodes {
+		order = append(order, node.All()...)
+	}
+	inGroup := map[groups.Change]bool{}
+	last := -1
+	for _, change := range group.All() {
+		inGroup[change] = true
+	}
+	for index, change := range order {
+		if inGroup[change] {
+			last = index
+		}
+	}
+	for count := 1; count <= len(order); count++ {
+		change := order[(last+count)%len(order)]
+		if !inGroup[change] && !change.File.Checked[change.Index] {
+			return change, true
+		}
+	}
+	return groups.Change{}, false
+}
+
+// focusGroupChange puts a change in focus, in its file. The selection
+// stays: the change is in the group, or the group was just chosen.
+func (app *app) focusGroupChange(change groups.Change) {
+	for index, file := range app.view.Review().Files {
+		if file == change.File {
+			app.view.FocusChange(index, change.Index)
+		}
+	}
+	app.grouper.focus = change
+}
+
+// groupColours are the bars beside a group's changes, by the group's place
+// in the list.
+var groupColours = []color.Color{
+	color.NRGBA{0x58, 0xa6, 0xff, 0xff},
+	color.NRGBA{0xbc, 0x8c, 0xff, 0xff},
+	color.NRGBA{0x3f, 0xb9, 0x50, 0xff},
+	color.NRGBA{0xff, 0xa6, 0x57, 0xff},
+	color.NRGBA{0x39, 0xc5, 0xcf, 0xff},
+	color.NRGBA{0xf7, 0x78, 0xba, 0xff},
+}
+
+// flaggedColour marks a change that is not mechanical in a group said to
+// be.
+var flaggedColour = color.NRGBA{0xf8, 0x51, 0x49, 0xff}
+
+// mechanical says the AI calls a group, or one around it, mechanical.
+func mechanical(node *groups.Node) bool {
+	for at := node; at != nil; at = at.Parent {
+		if at.Group.Mechanical {
+			return true
+		}
+	}
+	return false
+}
+
+// flaggedIn counts a group's changes that are not mechanical though a
+// group says they are.
+func (app *app) flaggedIn(node *groups.Node) int {
+	count := 0
+	for _, change := range node.All() {
+		if app.grouper.flagged[change] {
+			count++
+		}
+	}
+	return count
+}
+
+// markGroup works out how each change shows for the selected group: a bar
+// in its colour beside its own, red beside one flagged, the rest faded.
+func (app *app) markGroup(node *groups.Node) {
+	grouper := app.grouper
+	place := 0
+	var number func(nodes []*groups.Node) bool
+	number = func(nodes []*groups.Node) bool {
+		for _, at := range nodes {
+			if at == node {
+				return true
+			}
+			place++
+			if number(at.Children) {
+				return true
+			}
+		}
+		return false
+	}
+	number(grouper.nodes)
+	colour := groupColours[place%len(groupColours)]
+	grouper.marks = map[groups.Change]codeview.GroupMark{}
+	for _, change := range node.All() {
+		mark := codeview.GroupMark{Colour: colour}
+		if grouper.flagged[change] {
+			mark.Colour = flaggedColour
+		}
+		grouper.marks[change] = mark
+	}
+}
+
+// groupMark is how a change shows for the selected group: none without
+// one.
+func (app *app) groupMark(file *review.File, change int) codeview.GroupMark {
+	grouper := app.grouper
+	if grouper.marks == nil {
+		return codeview.GroupMark{}
+	}
+	if mark, ok := grouper.marks[groups.Change{File: file, Index: change}]; ok {
+		return mark
+	}
+	return codeview.GroupMark{Outside: true}
+}
+
+// toggleApproveGroup checks every change of the selected group, or
+// unchecks them all when all are checked.
+func (app *app) toggleApproveGroup() {
+	node := app.grouper.selected
+	if node == nil {
+		return
+	}
+	checked, total := node.Progress()
+	approve := checked < total
+	byFile := map[*review.File][]int{}
+	var files []*review.File
+	for _, change := range node.All() {
+		if _, ok := byFile[change.File]; !ok {
+			files = append(files, change.File)
+		}
+		byFile[change.File] = append(byFile[change.File], change.Index)
+	}
+	for _, file := range files {
+		app.view.CheckChanges(file, byFile[file], approve)
+	}
+	if approve {
+		app.view.Notify(fmt.Sprintf("Approved %s: %d changes checked", node.Group.Title, total))
+	} else {
+		app.view.Notify(fmt.Sprintf("Unapproved %s: %d changes unchecked", node.Group.Title, total))
+	}
+}
+
+// maxGroupChanges caps the changes sent when asking about a group.
+const maxGroupChanges = 40
+
+// groupTarget is the selected group as a conversation's target: its
+// summary, as a claim, and its changes.
+func (app *app) groupTarget() (askTarget, bool) {
+	node := app.grouper.selected
+	if node == nil {
+		return askTarget{}, false
+	}
+	all := node.All()
+	var changes []string
+	if node.Group.Summary != "" {
+		changes = append(changes, "The AI's summary of the group, a claim to check against the code: "+node.Group.Summary+"\n")
+	}
+	for index, change := range all {
+		if index == maxGroupChanges {
+			changes = append(changes, fmt.Sprintf("(and %d more)\n", len(all)-index))
+			break
+		}
+		changes = append(changes, export.Change(change.File, change.Index))
+	}
+	path := groupPath(node)
+	context := ask.Context{
+		Reviewing: app.title,
+		Subject:   fmt.Sprintf("the group of changes %q (%d changes, grouped by what they do)", path, len(all)),
+		Change:    strings.Join(changes, "\n"),
+	}
+	context.Pull, context.Commits = app.pullBackground(), app.commitMessages()
+	return askTarget{
+		key:     "group:" + app.grouper.key + ":" + path,
+		about:   "the group " + node.Group.Title,
+		context: context,
+		change:  -1,
+	}, true
+}
+
+// explainGroup asks the agent to explain the selected group.
+func (app *app) explainGroup() {
+	if target, ok := app.groupTarget(); ok {
+		app.askNowAbout(target, app.explain.Group)
+	}
+}
+
+// askAboutGroup opens a conversation about the selected group.
+func (app *app) askAboutGroup() {
+	if target, ok := app.groupTarget(); ok {
+		app.startAskAbout(target)
+	}
 }

@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -100,7 +101,7 @@ func waitForGroups(t *testing.T, application *app) {
 const groupsAnswer = "```json\n" + `{"groups": [
   {"title": "Values", "summary": "Raises x and y.", "groups": [
     {"title": "x", "summary": "Raises x.", "changes": ["c1"]},
-    {"title": "y", "summary": "Raises y.", "mechanical": true, "changes": ["c2"]}]}
+    {"title": "y", "summary": "Raises y.", "changes": ["c2"]}]}
 ]}` + "\n```"
 
 func TestGroupsByFolderWithoutAnAgent(t *testing.T) {
@@ -167,19 +168,19 @@ func TestSelectingAGroup(t *testing.T) {
 
 	application.pickGroupRow(grouper.rows[2].(*groupRow))
 	require.True(t, grouper.shown)
-	assert.Equal(t, "Values › y · 0/1 checked · mechanical, the AI says", grouper.title.Label)
+	assert.Equal(t, "Values › y · 0/1 checked", grouper.title.Label)
 	assert.Equal(t, "AI summary: Raises y.", grouper.summary.Label)
 	assert.Equal(t, 0, application.view.FileIndex())
 
 	require.NoError(t, reviewed.SetChecked(reviewed.Files[0], 1, true))
 	application.refreshGroups()
-	assert.Equal(t, "Values › y · 1/1 checked · mechanical, the AI says", grouper.title.Label)
+	assert.Equal(t, "Values › y · 1/1 checked", grouper.title.Label)
 	assert.Equal(t, "[-] 1/2     ▼ Values", rowLabels(application)[0])
 	assert.Equal(t, "[x] 1/1         y", rowLabels(application)[2])
 
 	application.pickGroupRow(grouper.rows[3].(*groupRow))
 	assert.Equal(t, 1, application.view.FileIndex(), "to the group's first change, in lib/b.go")
-	assert.Len(t, grouper.header.Children(), 1, "no summary for Ungrouped")
+	assert.Len(t, grouper.header.Children(), 2, "the title and buttons: no summary for Ungrouped")
 
 	grouper.closed[grouper.nodes[0].Group] = true
 	application.setGroupRows()
@@ -266,7 +267,7 @@ func TestSelectionFollowsTheChangeInFocus(t *testing.T) {
 
 	application.view.ToggleCurrent() // checks x, moves on to y
 	application.followFocus()
-	assert.Equal(t, "Values › y · 0/1 checked · mechanical, the AI says", grouper.title.Label)
+	assert.Equal(t, "Values › y · 0/1 checked", grouper.title.Label)
 	assert.Equal(t, grouper.rows[2], application.list.SelectedEntry())
 
 	grouper.closed[grouper.nodes[0].Group] = true
@@ -276,10 +277,146 @@ func TestSelectionFollowsTheChangeInFocus(t *testing.T) {
 	application.followFocus()
 	assert.Equal(t, "Values · 1/2 checked", grouper.title.Label, "kept while in the group")
 
-	application.view.ToggleCurrent() // unchecks x
-	application.view.ShowReviewIndex(1, application.view.Review().Files[1].Changes[0].First)
-	application.view.StepChange(1)
-	application.view.StepChange(-1)
+	application.view.ToggleCurrent()   // unchecks x
+	application.view.FocusChange(1, 0) // as a click on lib/b.go's change
 	application.followFocus()
 	assert.Equal(t, "Ungrouped · 0/1 checked", grouper.title.Label, "out of it: the group holding it")
+}
+
+// crossAnswer groups against file order: lib/b.go's change, then a.go's
+// first, then a.go's second alone.
+const crossAnswer = `{"groups": [
+  {"title": "Mixed", "changes": ["c3", "c1"]},
+  {"title": "Other", "changes": ["c2"]}
+]}`
+
+func TestSteppingInAGroup(t *testing.T) {
+	folder := t.TempDir()
+	application := groupsApp(t, folder, fakeAgent(t, folder, crossAnswer))
+	application.startGrouping()
+	waitForGroups(t, application)
+	grouper := application.grouper
+	view := application.view
+	focus := func() string {
+		return fmt.Sprintf("%s#%d", view.File().Diff.Path(), view.Current())
+	}
+
+	application.pickGroupRow(grouper.rows[0].(*groupRow))
+	assert.Equal(t, "lib/b.go#0", focus(), "the group's first change, in its order")
+	view.StepChange(1)
+	assert.Equal(t, "a.go#0", focus(), "n: the next in the group, not in the file")
+	view.StepChange(1)
+	assert.Equal(t, "lib/b.go#0", focus(), "round within the group")
+	view.StepChange(-1)
+	assert.Equal(t, "a.go#0", focus())
+
+	view.ToggleCurrent()
+	assert.Equal(t, "lib/b.go#0", focus(), "Space: the next unchecked in the group")
+	view.ToggleCurrent()
+	assert.Equal(t, "a.go#1", focus(), "the group done: on to the next")
+	assert.Equal(t, "Other", grouper.selected.Group.Title)
+	assert.Equal(t, "Mixed done · on to Other", view.Notice())
+	assert.Equal(t, grouper.rows[1], application.list.SelectedEntry())
+
+	view.ReviewAndNext()
+	assert.Equal(t, "a.go#1", focus(), "nothing left: it stays")
+	assert.Equal(t, "Other done · every change is checked", view.Notice())
+
+	application.showByGroup(false)
+	view.StepChange(-1)
+	assert.Equal(t, "a.go#0", focus(), "by file: in file order")
+}
+
+func TestSteppingInAGroupOfGroups(t *testing.T) {
+	folder := t.TempDir()
+	application := groupsApp(t, folder, fakeAgent(t, folder, groupsAnswer))
+	application.startGrouping()
+	waitForGroups(t, application)
+	grouper := application.grouper
+	view := application.view
+
+	application.pickGroupRow(grouper.rows[0].(*groupRow)) // Values: x, y
+	view.ToggleCurrent()
+	assert.Equal(t, "Values", grouper.selected.Group.Title, "y is in Values too")
+	assert.Equal(t, 1, view.Current())
+	view.ToggleCurrent()
+	assert.Equal(t, "Ungrouped", grouper.selected.Group.Title, "on to the next group at the top")
+	assert.Equal(t, "lib/b.go", view.File().Diff.Path())
+}
+
+func TestGroupMarksAndFlags(t *testing.T) {
+	folder := t.TempDir()
+	answer := `{"groups": [
+  {"title": "Values", "changes": ["c1"]},
+  {"title": "Tidy-ups", "mechanical": true, "changes": ["c2", "c3"]}
+]}`
+	application := groupsApp(t, folder, fakeAgent(t, folder, answer))
+	application.startGrouping()
+	waitForGroups(t, application)
+	grouper := application.grouper
+	reviewed := application.view.Review()
+
+	assert.Equal(t, "[ ] 0/2       Tidy-ups · 2 not mechanical!", rowLabels(application)[1], "a value change and a new function are not mechanical")
+	assert.Equal(t, codeview.GroupMark{}, application.groupMark(reviewed.Files[0], 0), "no group selected: no marks")
+
+	application.pickGroupRow(grouper.rows[0].(*groupRow))
+	assert.Equal(t, codeview.GroupMark{Colour: groupColours[0]}, application.groupMark(reviewed.Files[0], 0))
+	assert.Equal(t, codeview.GroupMark{Outside: true}, application.groupMark(reviewed.Files[1], 0))
+
+	application.pickGroupRow(grouper.rows[1].(*groupRow))
+	assert.Equal(t, "Tidy-ups · 0/2 checked · mechanical, the AI says · 2 changes here are not mechanical", grouper.title.Label)
+	assert.Equal(t, codeview.GroupMark{Colour: flaggedColour}, application.groupMark(reviewed.Files[0], 1))
+
+	application.showByGroup(false)
+	assert.Equal(t, codeview.GroupMark{}, application.groupMark(reviewed.Files[0], 0), "by file: no marks")
+}
+
+func TestApprovingAGroup(t *testing.T) {
+	folder := t.TempDir()
+	application := groupsApp(t, folder, fakeAgent(t, folder, crossAnswer))
+	application.startGrouping()
+	waitForGroups(t, application)
+	grouper := application.grouper
+	reviewed := application.view.Review()
+
+	application.pickGroupRow(grouper.rows[0].(*groupRow)) // Mixed: b.go's change, a.go's first
+	assert.Contains(t, actionNames(application), "Approve this group")
+	application.toggleApproveGroup()
+	assert.Equal(t, []bool{true, false}, reviewed.Files[0].Checked)
+	assert.Equal(t, []bool{true}, reviewed.Files[1].Checked)
+	assert.Equal(t, "Approved Mixed: 2 changes checked", application.view.Notice())
+	assert.Equal(t, "[x] 2/2       Mixed", rowLabels(application)[0])
+	assert.Contains(t, actionNames(application), "Unapprove this group")
+
+	application.toggleApproveGroup()
+	assert.Equal(t, []bool{false, false}, reviewed.Files[0].Checked, "unapproved: all unchecked")
+	assert.Equal(t, "[ ] 0/2       Mixed", rowLabels(application)[0])
+}
+
+func TestAskingAboutAGroup(t *testing.T) {
+	folder := t.TempDir()
+	application := groupsApp(t, folder, fakeAgent(t, folder, groupsAnswer))
+	application.startGrouping()
+	waitForGroups(t, application)
+	application.pickGroupRow(application.grouper.rows[0].(*groupRow))
+
+	target, ok := application.groupTarget()
+	require.True(t, ok)
+	assert.Equal(t, "the group Values", target.about)
+	prompt := ask.FirstPrompt(target.context, application.settings.AI.Explain.Group)
+	assert.Contains(t, prompt, `The question is about the group of changes "Values" (2 changes, grouped by what they do).`)
+	assert.Contains(t, prompt, "a claim to check against the code: Raises x and y.")
+	assert.Contains(t, prompt, "+var x = 2")
+	assert.Contains(t, prompt, "+var y = 2")
+	assert.Contains(t, prompt, "Say whether the summary matches the code")
+	assert.Contains(t, actionNames(application), "Explain this group")
+	assert.Contains(t, actionNames(application), "Ask about this group…")
+}
+
+func actionNames(application *app) []string {
+	var names []string
+	for _, action := range application.actions() {
+		names = append(names, action.Name)
+	}
+	return names
 }

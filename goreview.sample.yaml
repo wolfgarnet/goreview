@@ -39,6 +39,7 @@ ai:
     identifier: "Explain what this is and does, and what it does where it is used here."
     selection: "Explain what the selected code does, in the context of the code around it."
     thread: "Explain this review thread: what the reviewers ask or point out, whether the code addresses it, and what a good reply or fix would be."
+    group: "Explain what this group of changes does as a whole and how its changes fit together. Say whether the summary matches the code, and point out anything that looks wrong or missing."
   groups:             # grouping changes by what they do (Shift+G)
     prompt: "Group the changes below by the functionality they serve, so a reviewer can read and approve one piece of functionality at a time. Name groups after what they do, not after files. Order groups as they are best read: what others build on first; tests, renames, formatting, moves and generated code last. In each summary, say what the group does and anything a reviewer should look at closely."
     maxDiffLines: 40  # lines of each change's diff sent; longer ones are cut

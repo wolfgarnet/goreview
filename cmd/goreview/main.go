@@ -168,7 +168,6 @@ func main() {
 	app.view.OnContextMenu = app.contextMenu
 	app.newCommandLine(&listFace, store.RecentPath(checksPath))
 	app.newGrouper(&listFace, checksPath)
-	app.view.OnGroups = app.groupsKeyPressed
 	// After usePull, so a pull request's picker offers since last review.
 	commitRange, err := session.Commits(*directory, loader.Arguments)
 	if err != nil {
