@@ -48,7 +48,7 @@ type Theme struct {
 	Picked, PickedHover, PickedPressed       color.Color
 	// Overlay dims the window behind a modal.
 	Overlay color.Color
-	// Creature draws the cow that looks on while work goes on.
+	// Creature draws the ghost that looks on while work goes on.
 	Creature color.Color
 	// Shade dims the window, more lightly than Overlay, behind the command
 	// line.

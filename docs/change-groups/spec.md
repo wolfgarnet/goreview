@@ -246,8 +246,9 @@ The reviewer then:
   take minutes, so `Enter` sets it aside and gives the window back, the
   progress staying on the line above the list; `Escape` stops it. The
   window comes back by itself when the grouping ends or fails.
-- Every modal that waits on work shows a small cow's head beside the
-  text, looking at it and blinking now and then.
+- Every modal that waits on work shows a small ghost beside the
+  text, looking at it, blinking now and then, its hem fluttering and
+  its body rippling.
 
 ## Design notes
 

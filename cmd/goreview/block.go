@@ -92,16 +92,16 @@ func (app *app) drawBlocked(screen *ebiten.Image) {
 	}
 	face := *app.face
 	lineHeight := math.Ceil(app.listLineHeight() * 1.4)
-	cow := creature(elapsed)
+	ghost := creature(elapsed)
 	textWidth := 0.0
 	for _, line := range lines {
 		textWidth = max(textWidth, text.Advance(line, face))
 	}
-	cowWidth := text.Advance(cow[0], face)
+	ghostWidth := text.Advance(ghost[0], face)
 	padding := 16 * app.scale
 	gap := 12 * app.scale
-	height := lineHeight * float64(max(len(lines), len(cow)))
-	boxWidth, boxHeight := cowWidth+gap+textWidth+2*padding, height+2*padding
+	height := lineHeight * float64(max(len(lines), len(ghost)))
+	boxWidth, boxHeight := ghostWidth+gap+textWidth+2*padding, height+2*padding
 	x := (float64(bounds.Dx()) - boxWidth) / 2
 	y := (float64(bounds.Dy()) - boxHeight) / 2
 	vector.DrawFilledRect(screen, float32(x), float32(y), float32(boxWidth), float32(boxHeight), theme.TickChecked, false)
@@ -114,9 +114,9 @@ func (app *app) drawBlocked(screen *ebiten.Image) {
 		options.ColorScale.ScaleWithColor(colour)
 		text.Draw(screen, line, face, options)
 	}
-	cowTop := y + padding + (height-lineHeight*float64(len(cow)))/2
-	for index, line := range cow {
-		draw(line, x+padding, cowTop+float64(index)*lineHeight, theme.Creature)
+	ghostTop := y + padding + (height-lineHeight*float64(len(ghost)))/2
+	for index, line := range ghost {
+		draw(line, x+padding, ghostTop+float64(index)*lineHeight, theme.Creature)
 	}
 	textTop := y + padding + (height-lineHeight*float64(len(lines)))/2
 	for index, line := range lines {
@@ -124,6 +124,6 @@ func (app *app) drawBlocked(screen *ebiten.Image) {
 		if index > 0 {
 			colour = theme.Dim
 		}
-		draw(line, x+padding+cowWidth+gap, textTop+float64(index)*lineHeight, colour)
+		draw(line, x+padding+ghostWidth+gap, textTop+float64(index)*lineHeight, colour)
 	}
 }
