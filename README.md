@@ -192,7 +192,8 @@ note on the change" without a change in focus.
 | drag in the code | select text |
 | `Ctrl+C` | copy the selection, or with none the change in focus (its new lines) |
 | `Ctrl+Shift+C` | copy the change in focus as Markdown — location, diff and its note, as in the export |
-| `Escape` | close the first open thing: the right-click menu, the note editor (dropping the edit), the search row, an AI answer under way, the AI panel, the pull request list, the description, the references list, search highlights, the selection, then the tool — checks and notes are already saved |
+| `Ctrl`+`,` | the settings page |
+| `Escape` | close the first open thing: the right-click menu, the note editor (dropping the edit), the search row, the settings page, an AI answer under way, the AI panel, the pull request list, the description, the references list, search highlights, the selection, then the tool — checks and notes are already saved |
 | `j` `k`, arrows, PgUp/PgDn, Home/End, wheel | scroll |
 | `h` `l`, Shift+wheel | scroll sideways |
 
@@ -439,14 +440,20 @@ the `generated` setting.
 
 ## Configuration
 
-Two optional YAML files, both read when present. Settings in the repository's
-file win over yours, which win over the defaults. `.yml` works too; having
-both `.yaml` and `.yml` of one is an error. Unknown keys are errors, so a typo
+Three optional YAML files, each read when present, a later one winning over
+an earlier one, and all over the defaults. `.yml` works too; having both
+`.yaml` and `.yml` of one is an error. Unknown keys are errors, so a typo
 never silently does nothing.
 
 - `~/.config/goreview/config.yaml` — yours, for every repository.
 - `.goreview.yaml` in the reviewed repository's root — the project's, and
   can be committed.
+- `.git/goreview/config.yaml` — yours, for this repository alone, never
+  committed: for example `ai.environment` picking a work account.
+
+`Ctrl`+`,` shows the settings page in place of the code: every setting's
+value, where it comes from (the default, a file, or this run), the values it
+overrides, and the files themselves. Type to filter; `Escape` closes it.
 
 Every setting, with its default and what it does, is in
 [`goreview.sample.yaml`](goreview.sample.yaml). Copy the parts you want to

@@ -1,7 +1,7 @@
 // Package config reads the optional configuration files: one per user, one
-// per reviewed repository. Both are YAML, both may be missing, and a setting
-// in the repository's file wins over the user's, which wins over the
-// built-in default.
+// per reviewed repository shared with its team, and one per repository for
+// its reviewer alone. All are YAML and may be missing; a setting in a later
+// file wins over an earlier one, which wins over the built-in default.
 package config
 
 import (
@@ -11,9 +11,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path"
-	"path/filepath"
 	"slices"
 	"strings"
 
@@ -176,17 +174,16 @@ func (config Config) Scope() scope.Settings {
 }
 
 // Files lists the configuration files that apply to the repository at
-// directory, lowest precedence first. Either may not exist.
+// directory, lowest precedence first, without extensions. None need exist.
 func Files(directory string) ([]string, error) {
-	var files []string
-	if userDirectory, err := os.UserConfigDir(); err == nil {
-		files = append(files, filepath.Join(userDirectory, "goreview", "config"))
-	}
-	output, err := exec.Command("git", "-C", directory, "rev-parse", "--show-toplevel").Output()
+	layers, err := Layers(directory)
 	if err != nil {
-		return nil, fmt.Errorf("finding the repository root: %w", err)
+		return nil, err
 	}
-	files = append(files, filepath.Join(strings.TrimSpace(string(output)), ".goreview"))
+	var files []string
+	for _, layer := range layers {
+		files = append(files, layer.Base)
+	}
 	return files, nil
 }
 

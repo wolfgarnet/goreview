@@ -1,0 +1,137 @@
+# Settings page — Living Spec
+
+## Goal
+One page that shows every setting as it applies to the repository under
+review, and where each value comes from, and that changes them where they
+belong. Today the reviewer has to know two YAML files exist, where they
+are, and which one wins; the command line can only change a setting until
+goreview exits.
+
+The page lists every setting with:
+- its value in force;
+- where that value comes from: the default, the user file, the repository
+  file, or this run;
+- its value in each file that sets it, so an overridden value is visible;
+- its comment from the sample.
+
+From the page the reviewer can set a setting in a chosen file, take it out
+of a file so the one below shows through, or set it for this run only.
+
+## Non-goals
+- Editing YAML by hand on the page. Each setting is edited as a value; a
+  list or a map is edited as a short YAML text in phase 3.
+- Settings of other repositories. The page is about the one under review.
+- Watching the files for edits made elsewhere. The page reads them when
+  it opens.
+- Keeping comments a person wrote inside a file exactly where they were
+  when a setting is taken out. Comments on other settings are kept.
+
+## Assumptions & constraints
+- **The layers, lowest first:**
+  1. the default;
+  2. the user file, `~/.config/goreview/config.yaml`;
+  3. the repository file, `.goreview.yaml` at the repository root;
+  4. the private repository file, `config.yaml` in `.git/goreview/`
+     beside the checks: for settings of one person in one repository,
+     such as `ai.environment` picking a work account. It is never
+     committed, and is shared by the repository's worktrees;
+  5. this run: what the command line set.
+- **Writing keeps the file's other keys, order and comments.** yaml.v3's
+  node tree is edited in place, not decoded and written again.
+- **A value is checked before it is written.** The whole configuration is
+  loaded with the changed file and validated. A refused value names the
+  problem and writes nothing.
+- **A setting read only at start** (`display.fontSize`, `github.detect`)
+  can be written to a file. The page says it takes effect on the next
+  start.
+- **Both `.yaml` and `.yml` existing** is already an error; the page says
+  so and writes neither.
+- Pull request worktrees: the settings files are those of the directory
+  goreview was started in, as today, not of the worktree.
+
+## Affected areas
+- `config/`: the private layer in `Files` and `Load`; which layer each
+  setting comes from; setting and removing a key in a file's node tree.
+- `cmd/goreview/`: the page, opened from the command line and a key,
+  shown over the code view as the pull request list is.
+- `cmd/goreview/settings.go`: the command line's settings rows also say
+  where a value comes from, and offer "Open in the settings page".
+- `goreview.sample.yaml`, README.
+
+## Phases
+- [x] **Phase 1 — Inspect**:
+  - The page lists every setting by section, with its value in force, its
+    source, and the values set in each file. A filter box narrows it, as
+    the command line matches keys.
+  - The files at the top: their paths, whether each exists, and the error
+    if one can't be read.
+  - Opens from the command line ("Settings page") and `Ctrl`+`,`; Escape
+    closes it.
+  - The private repository file is read, lasting settings included, from
+    this phase on.
+- [ ] **Phase 2 — Edit values**:
+  - Enter on a setting edits it: a bool flips, a setting with choices
+    offers them, any other value is typed.
+  - Edits go to the file chosen at the top of the page, which is made if
+    missing. It starts at the private repository file.
+  - "Remove from this file" takes a key out, so the layer below shows
+    through.
+  - "This run only" sets it as the command line does.
+  - A value written is put to use at once, as the command line does: the
+    review reloads when a context or tab width setting changes.
+- [ ] **Phase 3 — Lists and maps**:
+  - `ai.command`, `ai.quick`, `ai.environment`, `generated` and
+    `fileTypes` edited as YAML text in a multi-line box, checked as a file
+    would be.
+
+## Built (phase 1)
+- `config.Layers` names the three files; `Layer.Read` reads one alone,
+  finding the keys it sets from its YAML node tree. `Files` and `Load`
+  include the private file, so it applies from this phase on.
+- The page takes the code view's place, in a holder of its own, so the
+  panels around the code stay. It has a title naming the repository, the
+  files (path from ~, how many settings each sets, "(none)", or the error
+  on one line), a filter, the rows, and the selected setting's detail:
+  comment, value in force and source, every file's value, and a note for
+  a setting read only at start.
+- Rows keep the settings' order so sections stay together; the filter
+  matches keys as the command line does.
+- "This run" is every key the command line changed.
+- **Differs from the plan:**
+  - No section headings in the list: the keys' prefixes group them.
+  - A file's error shows in its line at the top of the page, not under
+    each row.
+
+## Design notes
+- **Where a value comes from** is found by loading each file alone over
+  an empty configuration and noting the keys it sets, walking its node
+  tree. The value in force is today's Load, plus this run's changes.
+- **The row** reads:
+  `context.lines   6   repository   (user: 8, default: 6)   comment…`
+  A value from a lower layer that is overridden shows dimmed in the
+  brackets.
+- **Writing a key:** the node tree is walked by the key's parts, adding
+  mapping nodes for missing sections. The new value's node replaces the
+  old one, keeping the comment beside it. A file made new starts with a
+  comment saying what it is.
+
+- **The key** is `Ctrl`+`,`, the usual settings key in editors: `,` alone
+  steps to the previous thread. It is matched by physical key, as Ctrl
+  turns off typed characters.
+
+## Open questions
+- None.
+
+## Decided
+- A private repository file, `.git/goreview/config.yaml`, winning over the
+  shared `.goreview.yaml`.
+- Edits go to a file chosen once at the top of the page, starting at the
+  private one, not asked on every edit.
+- One row per setting: value in force, source, overridden values in
+  brackets.
+
+## Revision history
+- v1 (2026-12-08): draft.
+- v2 (2026-12-08): private repository file, edit target chosen once,
+  one row per setting; Ctrl+, opens the page.
+- v3 (2026-12-08): phase 1 built.

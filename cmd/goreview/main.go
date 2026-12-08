@@ -69,9 +69,13 @@ func main() {
 	}
 	flag.Parse()
 
-	configFiles, err := config.Files(*directory)
+	layers, err := config.Layers(*directory)
 	if err != nil {
 		log.Fatal(err)
+	}
+	var configFiles []string
+	for _, layer := range layers {
+		configFiles = append(configFiles, layer.Base)
 	}
 	settings, _, err := config.Load(configFiles)
 	if err != nil {
@@ -164,6 +168,7 @@ func main() {
 	app.view.OnPullList = app.openPullList
 	app.quick, app.explain = settings.AI.Quick, settings.AI.Explain
 	app.settings = settings
+	app.layers = layers
 	app.markViewed = settings.GitHub.MarkViewed
 	app.view.OnContextMenu = app.contextMenu
 	app.newCommandLine(&listFace, store.RecentPath(checksPath))
@@ -245,6 +250,13 @@ type app struct {
 	// settings are the settings in use: from the files, then as changed in
 	// the command line.
 	settings config.Config
+	// layers are the settings files for the repository under review, and
+	// runSettings the keys the command line changed for this run.
+	layers       []config.Layer
+	runSettings  map[string]bool
+	settingsPage *settingsPage
+	// middle holds the code view, or the settings page in its place.
+	middle *widget.Container
 	// left holds the commit picker, when the range has one, and the files.
 	left   *widget.Container
 	picker *commitPicker
@@ -305,7 +317,14 @@ func newApp(reviewed *review.Review, codeFace *text.GoTextFace, listFace *text.F
 		widget.GridLayoutOpts.Columns(1),
 		widget.GridLayoutOpts.Stretch([]bool{true}, []bool{true}),
 	)))
-	result.right.AddChild(result.banner, result.view)
+	result.middle = widget.NewContainer(widget.ContainerOpts.Layout(widget.NewGridLayout(
+		widget.GridLayoutOpts.Columns(1),
+		widget.GridLayoutOpts.Stretch([]bool{true}, []bool{true}),
+	)))
+	result.middle.AddChild(result.view)
+	result.right.AddChild(result.banner, result.middle)
+	result.runSettings = map[string]bool{}
+	result.newSettingsPage(listFace)
 	result.editor = result.newNoteEditor(listFace, notePlaceholder, func(note string) { result.finishNote(note, true) })
 	result.view.OnEditNote = result.editNote
 	result.view.OnEditRangeNote = result.editRangeNote
@@ -355,6 +374,8 @@ func (app *app) handleEscape() bool {
 		app.finishReply("", false)
 	case app.search.open:
 		app.closeSearch()
+	case app.settingsPageOpen():
+		app.closeSettingsPage()
 	case app.asker.running:
 		app.stopAsk()
 	case app.grouper != nil && app.grouper.running:
@@ -632,7 +653,7 @@ func (app *app) Update() error {
 		app.pollWork()
 		return nil
 	}
-	typing := app.editor.isOpen() || app.searchHasKeys() || app.askHasKeys() || app.pullListHasKeys() || app.sendHasKeys() || app.replyHasKeys()
+	typing := app.settingsPageOpen() || app.editor.isOpen() || app.searchHasKeys() || app.askHasKeys() || app.pullListHasKeys() || app.sendHasKeys() || app.replyHasKeys()
 	if app.commands != nil && app.updateCommandLine(typing) {
 		// The box is modal: the window waits, but reads still land.
 		app.pollIndex()
@@ -642,6 +663,9 @@ func (app *app) Update() error {
 		app.pollViewed()
 		app.pollGroups()
 		return nil
+	}
+	if settingsKeyPressed() {
+		app.toggleSettingsPage()
 	}
 	if app.quitting || app.handleEscape() {
 		return ebiten.Termination
@@ -653,6 +677,7 @@ func (app *app) Update() error {
 	app.pollViewed()
 	app.pollGroups()
 	app.updatePullList()
+	app.updateSettingsPage()
 	app.updateSend()
 	app.updateReply()
 	app.updateEditor()

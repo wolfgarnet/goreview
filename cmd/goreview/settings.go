@@ -218,6 +218,9 @@ func (app *app) applySetting(key string, text string) bool {
 		return false
 	}
 	app.settings = changed
+	if app.runSettings != nil {
+		app.runSettings[key] = true
+	}
 	reload := false
 	switch {
 	case key == "display.layout":

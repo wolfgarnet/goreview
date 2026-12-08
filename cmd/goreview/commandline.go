@@ -411,6 +411,9 @@ func (app *app) rememberCommand(entry store.Recent) {
 // actions are what the command line offers: the view's, and the app's own.
 func (app *app) actions() []codeview.Action {
 	actions := app.view.Actions()
+	if app.settingsPage != nil {
+		actions = append(actions, codeview.Action{Name: "Settings page", Key: "ctrl+,", Run: app.openSettingsPage})
+	}
 	file, change := app.view.File(), app.view.Current()
 	if file != nil && change >= 0 && app.asker != nil && app.asker.agentErr == nil {
 		target := app.changeTarget(file, change, "")

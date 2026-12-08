@@ -141,7 +141,7 @@ func TestFilesFindsTheRepositoryRoot(t *testing.T) {
 
 	root, err := filepath.EvalSymlinks(repository)
 	require.NoError(t, err)
-	assert.Equal(t, filepath.Join(root, ".goreview"), files[len(files)-1])
+	assert.Contains(t, files, filepath.Join(root, ".goreview"))
 }
 
 func TestLoadAI(t *testing.T) {
