@@ -281,8 +281,8 @@ type app struct {
 	settingsPage *settingsPage
 	// settingModal edits a setting over the page, nil when closed.
 	settingModal *settingModal
-	// middle holds the code view, or the settings page in its place.
-	middle *widget.Container
+	// helpPage lists every key, over the window.
+	helpPage *helpPage
 	// left holds the commit picker, when the range has one, and the files.
 	left   *widget.Container
 	picker *commitPicker
@@ -344,14 +344,10 @@ func newApp(reviewed *review.Review, codeFace *text.GoTextFace, listFace *text.F
 		widget.GridLayoutOpts.Columns(1),
 		widget.GridLayoutOpts.Stretch([]bool{true}, []bool{true}),
 	)))
-	result.middle = widget.NewContainer(widget.ContainerOpts.Layout(widget.NewGridLayout(
-		widget.GridLayoutOpts.Columns(1),
-		widget.GridLayoutOpts.Stretch([]bool{true}, []bool{true}),
-	)))
-	result.middle.AddChild(result.view)
-	result.right.AddChild(result.banner, result.middle)
+	result.right.AddChild(result.banner, result.view)
 	result.runSettings = map[string]string{}
 	result.newSettingsPage(listFace)
+	result.newHelpPage(listFace)
 	result.editor = result.newNoteEditor(listFace, notePlaceholder, func(note string) { result.finishNote(note, true) })
 	result.view.OnEditNote = result.editNote
 	result.view.OnEditRangeNote = result.editRangeNote
@@ -403,8 +399,6 @@ func (app *app) handleEscape() bool {
 		app.finishReply("", false)
 	case app.search.open:
 		app.closeSearch()
-	case app.settingsPageOpen():
-		app.closeSettingsPage()
 	case app.asker.running:
 		app.stopAsk()
 	case app.grouper != nil && app.grouper.running:
@@ -710,9 +704,16 @@ func (app *app) Update() error {
 		app.pollGroups()
 		return nil
 	}
-	if app.settingModalOpen() {
+	if app.settingModalOpen() || app.settingsPageOpen() || app.helpPageOpen() {
 		// Modal: the window waits, but reads still land.
-		app.updateSettingModal()
+		switch {
+		case app.settingModalOpen():
+			app.updateSettingModal()
+		case app.settingsPageOpen():
+			app.updateSettingsPage()
+		default:
+			app.updateHelpPage()
+		}
 		app.updateTextCursor()
 		app.pollIndex()
 		app.pollPull()
@@ -722,7 +723,7 @@ func (app *app) Update() error {
 		app.pollGroups()
 		return nil
 	}
-	typing := app.settingsPageOpen() || app.editor.isOpen() || app.searchHasKeys() || app.askHasKeys() || app.pullListHasKeys() || app.sendHasKeys() || app.replyHasKeys()
+	typing := app.editor.isOpen() || app.searchHasKeys() || app.askHasKeys() || app.pullListHasKeys() || app.sendHasKeys() || app.replyHasKeys()
 	if app.commands != nil && app.updateCommandLine(typing) {
 		// The box is modal: the window waits, but reads still land.
 		app.pollIndex()
@@ -734,7 +735,10 @@ func (app *app) Update() error {
 		return nil
 	}
 	if settingsKeyPressed() {
-		app.toggleSettingsPage()
+		app.openSettingsPage()
+	}
+	if !typing && helpKeyPressed() {
+		app.openHelpPage()
 	}
 	if app.quitting || app.handleEscape() {
 		return ebiten.Termination
@@ -746,7 +750,6 @@ func (app *app) Update() error {
 	app.pollViewed()
 	app.pollGroups()
 	app.updatePullList()
-	app.updateSettingsPage()
 	app.updateSend()
 	app.updateReply()
 	app.updateEditor()
@@ -763,7 +766,9 @@ func (app *app) Update() error {
 
 func (app *app) Draw(screen *ebiten.Image) {
 	app.ui.Draw(screen)
+	app.drawSettingsPage(screen)
 	app.drawSettingModal(screen)
+	app.drawHelpPage(screen)
 	app.drawCommandLine(screen)
 	app.drawBlocked(screen)
 }

@@ -43,9 +43,9 @@ func actionKeys(actions []Action) map[string]bool {
 
 func TestEveryHelpKeyHasAnAction(t *testing.T) {
 	keys := actionKeys(hookedView(t).Actions())
-	// The mouse has no action, Escape is the app's, and Shift Shift opens
-	// the actions.
-	elsewhere := map[string]bool{"right-click": true, "ctrl+click": true, "esc": true, "shift shift": true}
+	// The mouse has no action, Escape and ? are the app's, and Shift Shift
+	// opens the actions.
+	elsewhere := map[string]bool{"right-click": true, "ctrl+click": true, "esc": true, "shift shift": true, "?": true}
 	for _, shown := range help {
 		if elsewhere[shown.Key] {
 			continue

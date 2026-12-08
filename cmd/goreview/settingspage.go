@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/ebitenui/ebitenui"
 	"github.com/ebitenui/ebitenui/image"
 	"github.com/ebitenui/ebitenui/widget"
 	"github.com/hajimehoshi/ebiten/v2"
@@ -18,10 +19,11 @@ import (
 )
 
 // settingsPage shows every setting as it applies to the repository under
-// review, in place of the code: its value, where that comes from, and
-// what each file sets. A click or Enter on a setting edits it in a modal.
-// The files are read again each time it opens.
+// review, in a modal over the window: its value, where that comes from,
+// and what each file sets. A click or Enter on a setting edits it in a
+// second modal over it. The files are read again each time it opens.
 type settingsPage struct {
+	ui     *ebitenui.UI
 	page   *widget.Container
 	title  *widget.Text
 	files  *widget.Text
@@ -123,10 +125,11 @@ func (app *app) newSettingsPage(face *text.Face) {
 		)),
 	)
 	page.page.AddChild(page.title, page.files, row, page.list, page.detail, page.notice)
+	page.ui = app.newWindowModal(page.page)
 }
 
-// openSettingsPage shows the page in place of the code, the files read
-// again, or with it open puts the keys back in the filter.
+// openSettingsPage shows the page over the window, the files read again,
+// or with it open puts the keys back in the filter.
 func (app *app) openSettingsPage() {
 	page := app.settingsPage
 	page.focusPending = true
@@ -142,13 +145,11 @@ func (app *app) openSettingsPage() {
 		page.title.Label += " for " + homeShort(root)
 	}
 	app.setPageText(page.notice, "")
-	app.middle.RemoveChild(app.view)
-	app.middle.AddChild(page.page)
 	page.open = true
 	app.filterSettings(page.input.GetText())
 }
 
-// closeSettingsPage brings the code back.
+// closeSettingsPage brings the window back.
 func (app *app) closeSettingsPage() {
 	page := app.settingsPage
 	if page == nil || !page.open {
@@ -156,22 +157,11 @@ func (app *app) closeSettingsPage() {
 	}
 	app.closeSettingModal()
 	page.input.Focus(false)
-	app.middle.RemoveChild(page.page)
-	app.middle.AddChild(app.view)
 	page.open = false
 }
 
 func (app *app) settingsPageOpen() bool {
 	return app.settingsPage != nil && app.settingsPage.open
-}
-
-// toggleSettingsPage is Ctrl+,.
-func (app *app) toggleSettingsPage() {
-	if app.settingsPageOpen() {
-		app.closeSettingsPage()
-		return
-	}
-	app.openSettingsPage()
 }
 
 // settingsKeyPressed is Ctrl+,: matched by physical key, since Ctrl turns
@@ -192,14 +182,18 @@ func (app *app) setPageText(widget *widget.Text, label string) {
 	app.settingsPage.page.RequestRelayout()
 }
 
-// updateSettingsPage runs before the UI each tick: it focuses the filter,
-// moves the selection on Up and Down, edits a setting clicked (pressed
-// and released on it), and wraps the texts to the page.
+// updateSettingsPage runs instead of the window's update while the page is
+// open: Escape, Ctrl+, or a click outside closes it; it focuses the
+// filter, moves the selection on Up and Down, edits a setting clicked
+// (pressed and released on it), and wraps the texts to the page.
 func (app *app) updateSettingsPage() {
-	if !app.settingsPageOpen() {
+	page := app.settingsPage
+	cursor := stdimage.Pt(ebiten.CursorPosition())
+	outside := inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) && !cursor.In(page.page.GetWidget().Rect)
+	if inpututil.IsKeyJustPressed(ebiten.KeyEscape) || settingsKeyPressed() || outside {
+		app.closeSettingsPage()
 		return
 	}
-	page := app.settingsPage
 	if page.focusPending {
 		page.input.Focus(true)
 		page.input.SelectAll()
@@ -216,7 +210,6 @@ func (app *app) updateSettingsPage() {
 		page.detail.MaxWidth, page.notice.MaxWidth = width, width
 		page.page.RequestRelayout()
 	}
-	cursor := stdimage.Pt(ebiten.CursorPosition())
 	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
 		page.pressed, _ = page.list.EntryAt(cursor.X, cursor.Y)
 		if cursor.In(page.input.GetWidget().Rect) {
@@ -229,6 +222,16 @@ func (app *app) updateSettingsPage() {
 			app.openSettingModal(released.(*settingRow).key)
 		}
 		page.pressed = nil
+	}
+	if app.settingModalOpen() {
+		return // a click opened the editor: it takes the keys from now
+	}
+	page.ui.Update()
+}
+
+func (app *app) drawSettingsPage(screen *ebiten.Image) {
+	if app.settingsPageOpen() {
+		app.settingsPage.ui.Draw(screen)
 	}
 }
 

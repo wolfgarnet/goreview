@@ -196,8 +196,9 @@ note on the change" without a change in focus.
 | drag in the code | select text |
 | `Ctrl+C` | copy the selection, or with none the change in focus (its new lines) |
 | `Ctrl+Shift+C` | copy the change in focus as Markdown — location, diff and its note, as in the export |
+| `?` or `F1` | every key and what it does, in a window over the review; type to filter |
 | `Ctrl`+`,` | the settings page |
-| `Escape` | close the first open thing: the right-click menu, the note editor (dropping the edit), the search row, the settings page, an AI answer under way, the AI panel, the pull request list, the description, the references list, search highlights, the selection, then the tool — checks and notes are already saved |
+| `Escape` | close the first open thing: the right-click menu, the note editor (dropping the edit), the search row, an AI answer under way, the AI panel, the pull request list, the description, the references list, search highlights, the selection, then the tool — checks and notes are already saved |
 | `j` `k`, arrows, PgUp/PgDn, Home/End, wheel | scroll |
 | `h` `l`, Shift+wheel | scroll sideways |
 
@@ -469,9 +470,11 @@ warnings instead, so a teammate's newer goreview doesn't stop yours.
 - `.git/goreview/config.yaml` — yours, for this repository alone, never
   committed: for example `ai.environment` picking a work account.
 
-`Ctrl`+`,` shows the settings page in place of the code: every setting's
+`Ctrl`+`,` shows the settings page in a window over the review, 90% of its
+size: every setting's
 value, where it comes from (the default, a file, or the command line), the values it
-overrides, and the files themselves. Type to filter; `Escape` closes it.
+overrides, and the files themselves. Type to filter; `Escape`, `Ctrl`+`,`
+or a click outside closes it.
 
 A click on a setting, or `Enter`, edits it in a window over the page. Pick
 the file it goes in (the private one at first), then

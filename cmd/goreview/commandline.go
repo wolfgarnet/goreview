@@ -411,6 +411,9 @@ func (app *app) rememberCommand(entry store.Recent) {
 // actions are what the command line offers: the view's, and the app's own.
 func (app *app) actions() []codeview.Action {
 	actions := app.view.Actions()
+	if app.helpPage != nil {
+		actions = append(actions, codeview.Action{Name: "Help: every key", Key: "?", Run: app.openHelpPage})
+	}
 	if app.settingsPage != nil {
 		actions = append(actions, codeview.Action{Name: "Settings page", Key: "ctrl+,", Run: app.openSettingsPage})
 		if app.layerIndex("private") >= 0 {

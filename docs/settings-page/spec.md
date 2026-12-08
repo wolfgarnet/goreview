@@ -53,7 +53,7 @@ of a file so the one below shows through, or set it for this run only.
 - `config/`: the private layer in `Files` and `Load`; which layer each
   setting comes from; setting and removing a key in a file's node tree.
 - `cmd/goreview/`: the page, opened from the command line and a key,
-  shown over the code view as the pull request list is.
+  shown in a modal over the window, 90% of its size (v10).
 - `cmd/goreview/settings.go`: the command line's settings rows also say
   where a value comes from, and offer "Open in the settings page".
 - `goreview.sample.yaml`, README.
@@ -224,3 +224,6 @@ of a file so the one below shows through, or set it for this run only.
 - v7 (2026-12-08): fixed button names, Tab indents, text cursor.
 - v8 (2026-12-08): tooltips on buttons.
 - v9 (2026-12-08): "this run" left the modal; a save drops the command line's value.
+- v10 (2026-12-08): the page moved from the code's place into a modal
+  over the window, 90% of it, a 5% margin on each side; Escape, Ctrl+, or
+  a click outside closes it. The help (`?`, F1) uses the same frame.

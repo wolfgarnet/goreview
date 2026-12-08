@@ -1827,7 +1827,7 @@ type HelpKey struct {
 // help is the footer's keys, most useful first: those that don't fit the
 // width are left off the end.
 var help = []HelpKey{
-	{"n N", "change"}, {"u", "unreviewed"}, {"x", "review+next"}, {"space", "toggle+next"}, {"shift shift", "anything"}, {"shift+space", "file"},
+	{"n N", "change"}, {"u", "unreviewed"}, {"x", "review+next"}, {"space", "toggle+next"}, {"shift shift", "anything"}, {"?", "keys"}, {"shift+space", "file"},
 	{"right-click", "menu"}, {"a", "ask AI"}, {"c", "note"},
 	{"/", "find"}, {"< >", "commit"}, {"ctrl+click", "definition"}, {"alt+←", "back"},
 	{"g G", "groups"}, {"- +", "zoom"}, {"m", "export"}, {"e", "folds"}, {"s", "split"}, {"[ ]", "file"}, {"esc", "quit"},
@@ -1835,7 +1835,7 @@ var help = []HelpKey{
 
 // helpExtraAt is where ExtraHelp goes in the help line: after the review
 // keys, before the rest.
-const helpExtraAt = 8
+const helpExtraAt = 9
 
 // drawHelp draws the keys bright and what they do dim, entries a short gap
 // apart, as many as fit before limit.

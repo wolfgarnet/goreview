@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ebitenui/ebitenui/widget"
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -56,7 +57,7 @@ func TestSettingsPage(t *testing.T) {
 	page := application.settingsPage
 	application.openSettingsPage()
 	require.True(t, application.settingsPageOpen())
-	assert.Equal(t, []any{page.page}, childrenOf(application), "the page in place of the code")
+	assert.Equal(t, []widget.PreferredSizeLocateableWidget{page.page}, page.ui.Container.Children(), "the page in a modal of its own")
 	assert.True(t, strings.HasPrefix(page.title.Label, "Settings for "))
 
 	rows := pageRows(application)
@@ -79,7 +80,7 @@ func TestSettingsPage(t *testing.T) {
 	assert.Contains(t, page.detail.Label, "default: unified · user: not set · repository: split · private: not set")
 
 	application.closeSettingsPage()
-	assert.Equal(t, []any{application.view}, childrenOf(application), "the code back")
+	assert.False(t, application.settingsPageOpen())
 }
 
 func TestSettingsPageShowsThisRun(t *testing.T) {
@@ -107,15 +108,6 @@ func TestSettingsPageReadsAgainOnOpening(t *testing.T) {
 func TestSettingsPageAction(t *testing.T) {
 	application := settingsApp(t)
 	assert.Contains(t, actionNames(application), "Settings page")
-}
-
-// childrenOf are what holds the code's place.
-func childrenOf(application *app) []any {
-	var children []any
-	for _, child := range application.middle.Children() {
-		children = append(children, child)
-	}
-	return children
 }
 
 // selectOnPage opens the page, if needed, and selects a setting.
