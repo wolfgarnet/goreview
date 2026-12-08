@@ -149,6 +149,11 @@ findings, phase by phase.
   - The shared file may not turn on `github.markViewed`: a branch could
     otherwise make every reviewer's goreview write viewed marks to GitHub.
     Turning it off there is still allowed.
+  - When a push moves the pull request's worktree while an agent reads it,
+    the move, and the index with it, waits for the agent. The status line
+    and a Ctrl+click now say so. `Worktree.Waiting` reads a counter, not
+    the mutex, which a checkout holds throughout.
+  - `pickerEntry.text` has one doc comment again, below its type.
 
 ## Design notes
 - The shared file is checked by what it sets once decoded, not by the keys
@@ -190,3 +195,4 @@ findings, phase by phase.
 - v6 (2026-12-08): a held Enter no longer confirms a verdict.
 - v7 (2026-12-08): many checks recorded in one write.
 - v8 (2026-12-08): the shared file can't turn on github.markViewed.
+- v9 (2026-12-08): navigation says when it waits for an agent.

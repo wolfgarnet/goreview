@@ -45,6 +45,10 @@ type navigator struct {
 	// released.
 	prepare func() error
 	hold    func() (release func(), err error)
+	// waiting, set with them, says preparing waits for an agent reading
+	// the worktree at the commit before; waited is what the status says.
+	waiting func() bool
+	waited  bool
 
 	history codeview.History
 	// sources keeps the files outside the diff that were opened, so going
@@ -335,9 +339,27 @@ func (app *app) startIndexing(reviewed *review.Review) {
 	}()
 }
 
+// navigationWaits says the index waits for an agent to finish.
+const navigationWaits = "Go navigation waits for the AI agent to finish reading the pull request"
+
 // pollIndex takes a finished index, once, on the UI's goroutine.
 func (app *app) pollIndex() {
 	navigator := app.navigator
+	// After a push the worktree moves only once an agent reading it is
+	// done, and the index waits with it: say why navigation is slow.
+	if navigator.waiting != nil {
+		if waiting := navigator.waiting(); waiting != navigator.waited {
+			navigator.waited = waiting
+			switch {
+			case waiting:
+				app.view.SetStatus(navigationWaits)
+			case navigator.index == nil:
+				app.view.SetStatus("indexing Go code…")
+			default:
+				app.view.SetStatus("")
+			}
+		}
+	}
 	select {
 	case result := <-navigator.results:
 		switch {
@@ -360,7 +382,11 @@ func (app *app) navigate(request codeview.Request) {
 	navigator := app.navigator
 	if navigator.index == nil {
 		message := navigator.unavailable
-		if message == "" {
+		switch {
+		case message != "":
+		case navigator.waited:
+			message = navigationWaits
+		default:
 			message = "Still indexing Go code — try again in a moment"
 		}
 		app.view.Notify(message)

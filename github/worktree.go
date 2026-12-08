@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 )
 
 // Worktree is a detached worktree at a pull request's head, for navigation
@@ -27,6 +28,9 @@ type Worktree struct {
 	holders  int
 	held     string
 	released *sync.Cond
+	// waiting counts the preparations waiting for holders to let go. It is
+	// read without the mutex, which a checkout holds for its whole length.
+	waiting atomic.Int32
 }
 
 // NewWorktree is the worktree for a pull request; folder is goreview's
@@ -60,6 +64,12 @@ func (worktree *Worktree) Hold(commit string) (release func(), err error) {
 	}, nil
 }
 
+// Waiting says whether a preparation waits for an agent reading the
+// worktree at another commit to finish.
+func (worktree *Worktree) Waiting() bool {
+	return worktree.waiting.Load() > 0
+}
+
 func worktreePath(folder string, number int) string {
 	return filepath.Join(folder, "pr", strconv.Itoa(number))
 }
@@ -74,8 +84,12 @@ func (worktree *Worktree) Prepare(commit string) error {
 
 // prepare is Prepare, the mutex held.
 func (worktree *Worktree) prepare(commit string) error {
-	for worktree.holders > 0 && worktree.held != commit {
-		worktree.released.Wait()
+	if worktree.holders > 0 && worktree.held != commit {
+		worktree.waiting.Add(1)
+		for worktree.holders > 0 && worktree.held != commit {
+			worktree.released.Wait()
+		}
+		worktree.waiting.Add(-1)
 	}
 	if _, err := os.Stat(filepath.Join(worktree.Path, ".git")); err == nil {
 		if AtHead(worktree.Path, commit) {

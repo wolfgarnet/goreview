@@ -357,6 +357,9 @@ func (view *CodeView) SetScope(scope string) { view.scope = scope }
 // SetStatus sets the text at the right of the footer; "" clears it.
 func (view *CodeView) SetStatus(status string) { view.status = status }
 
+// Status is the status line's text.
+func (view *CodeView) Status() string { return view.status }
+
 // FileIndex is the file on show, or -1 for a file outside the diff.
 func (view *CodeView) FileIndex() int { return view.fileIndex }
 

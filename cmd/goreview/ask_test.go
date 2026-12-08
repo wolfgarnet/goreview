@@ -242,3 +242,20 @@ func TestRunAgentHoldsTheWorktree(t *testing.T) {
 		})
 	}
 }
+
+// After a push the worktree waits for an agent reading it, and navigation
+// with it: the status line says why.
+func TestNavigationSaysItWaits(t *testing.T) {
+	application := askApp(t, echoAgent)
+	waiting := true
+	application.navigator = &navigator{root: t.TempDir(), sources: map[string]*review.File{}, results: make(chan indexResult, 1), waiting: func() bool { return waiting }}
+
+	application.pollIndex()
+	assert.Equal(t, navigationWaits, application.view.Status())
+	application.navigate(codeview.Request{})
+	assert.Contains(t, application.view.Notice(), navigationWaits, "a click is told too")
+
+	waiting = false
+	application.pollIndex()
+	assert.Equal(t, "indexing Go code…", application.view.Status(), "the wait is over, the indexing not")
+}

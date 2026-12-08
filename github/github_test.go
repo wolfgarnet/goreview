@@ -436,6 +436,7 @@ func TestWorktreeHold(t *testing.T) {
 		t.Fatal("moved under an agent")
 	case <-time.After(200 * time.Millisecond):
 	}
+	assert.True(t, worktree.Waiting(), "the move waits")
 	release()
 	release() // once is enough
 	select {
