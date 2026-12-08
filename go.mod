@@ -3,7 +3,7 @@ module github.com/wolfgarnet/goreview
 go 1.26.0
 
 // A fork of ebitenui, pinned by commit.
-replace github.com/ebitenui/ebitenui => github.com/wolfgarnet/ebitenui v0.0.0-20261207140341-0673fbf168df
+replace github.com/ebitenui/ebitenui => github.com/wolfgarnet/ebitenui v0.0.0-20261208052243-6310a39fc0ec
 
 require (
 	github.com/ebitenui/ebitenui v0.7.3
