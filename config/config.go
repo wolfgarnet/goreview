@@ -56,7 +56,7 @@ type Config struct {
 		FontSize float64 `yaml:"fontSize"`
 		// Layout is how a file starts out: unified, or split side by side.
 		Layout string `yaml:"layout"`
-		// Theme colours the window: dark, light, retro, or one of Themes.
+		// Theme colours the window: dark, light, retro, salary, or one of Themes.
 		Theme string `yaml:"theme"`
 	} `yaml:"display"`
 

@@ -473,9 +473,8 @@ Every setting, with its default and what it does, is in
 [`goreview.sample.yaml`](goreview.sample.yaml). Copy the parts you want to
 change.
 
-`display.theme` colours the window: `dark`, the default, `light`, or
-`retro`, neon on an eighties night. It switches at once, keeping
-everything else as it is.
+`display.theme` colours the window: `dark`, the default, `light`,
+`retro`, neon on an eighties night, or `salary`, light text on deep green. It switches at once, keeping everything else as it is.
 
 You can make your own under `themes` in a settings file: a built-in base
 and the colours you change, then pick it with `display.theme`. The sample

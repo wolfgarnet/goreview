@@ -34,8 +34,19 @@ type commitPicker struct {
 	following bool
 }
 
+// text is the entry's line, its hash marked by mark.
+func (entry *pickerEntry) text(mark func(text string) string) string {
+	if entry.hash == "" {
+		return entry.label
+	}
+	return mark(entry.hash) + " " + entry.label
+}
+
 // pickerEntry is one line of the picker.
 type pickerEntry struct {
+	// hash is a commit's short hash, shown as a mark before label; "" for
+	// the other choices.
+	hash  string
 	label string
 	// short names the choice in the header; "" for all.
 	short string
@@ -47,7 +58,7 @@ func (app *app) newCommitPicker(face *text.Face) {
 	picker := &commitPicker{}
 	app.picker = picker
 	picker.list = app.newList(face, 0,
-		func(entry any) string { return entry.(*pickerEntry).label },
+		func(entry any) string { return entry.(*pickerEntry).text(app.listMark) },
 		func(entry any) {
 			if picker.following {
 				return
@@ -58,6 +69,7 @@ func (app *app) newCommitPicker(face *text.Face) {
 				}
 			}
 		},
+		widget.ListOpts.EntryProcessBBCode(true), // the hashes take their own colour
 	)
 	picker.panel = &fixedHeight{Container: widget.NewContainer(
 		widget.ContainerOpts.Layout(widget.NewGridLayout(
@@ -101,11 +113,12 @@ func (app *app) setRange(commitRange session.Range) bool {
 			if runes := []rune(subject); len(runes) > 36 {
 				subject = string(runes[:35]) + "…"
 			}
-			label := commit.Short + " " + subject
+			label := subject
 			if !commit.Time.IsZero() {
 				label += " · " + when(commit.Time, now)
 			}
 			picker.entries = append(picker.entries, &pickerEntry{
+				hash:  commit.Short,
 				label: label,
 				short: commit.Short,
 				title: commit.Short + " " + commit.Subject,

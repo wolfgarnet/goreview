@@ -57,7 +57,7 @@ func TestColourNames(t *testing.T) {
 	assert.Contains(t, names, "scrollHandlePressed")
 	assert.Contains(t, names, "syntax.keyword")
 	assert.NotContains(t, names, GroupsName, "a list, not one colour")
-	assert.Len(t, names, 49+len(kindNames), "every colour, and every kind of code")
+	assert.Len(t, names, 51+len(kindNames), "every colour, and every kind of code")
 	assert.Len(t, slices.Compact(slices.Sorted(slices.Values(names))), len(names), "no name twice")
 
 	for _, name := range names {

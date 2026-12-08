@@ -238,3 +238,34 @@ func TestAnyLine(t *testing.T) {
 	assert.Equal(t, 3, Row{Kind: RowLine, Line: 3, Right: 4}.AnyLine())
 	assert.Equal(t, 4, Row{Kind: RowLine, Line: -1, Right: 4}.AnyLine())
 }
+
+func TestSplitAtWords(t *testing.T) {
+	segment := Segment{Column: 4, Text: "value := old", Kind: syntax.Plain}
+	tests := []struct {
+		name   string
+		words  [][2]int
+		pieces []string
+	}{
+		{"no words", nil, []string{"value := old"}},
+		{"a word inside", [][2]int{{13, 16}}, []string{"value := ", "[old]"}},
+		{"a word across the start", [][2]int{{0, 9}}, []string{"[value]", " := old"}},
+		{"two words", [][2]int{{4, 9}, {13, 16}}, []string{"[value]", " := ", "[old]"}},
+		{"elsewhere", [][2]int{{30, 34}}, []string{"value := old"}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			var shown []string
+			column := segment.Column
+			for _, piece := range splitAtWords(segment, test.words) {
+				assert.Equal(t, column, piece.Column, "pieces follow on")
+				column += len([]rune(piece.Text))
+				if piece.inWord {
+					shown = append(shown, "["+piece.Text+"]")
+					continue
+				}
+				shown = append(shown, piece.Text)
+			}
+			assert.Equal(t, test.pieces, shown)
+		})
+	}
+}

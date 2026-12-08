@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/ebitenui/ebitenui/widget"
+
 	"github.com/wolfgarnet/goreview/config"
 	"github.com/wolfgarnet/goreview/themes"
 )
@@ -39,6 +41,22 @@ func (app *app) switchTheme(theme themes.Theme) {
 	if app.pull != nil && app.pull.area != nil {
 		app.showDescription()
 	}
+	// Marks in the lists have their colour written into the label.
+	for _, list := range []*widget.List{app.list, app.pickerList()} {
+		if list == nil {
+			continue
+		}
+		for _, entry := range list.Entries() {
+			list.UpdateEntry(entry)
+		}
+	}
+}
+
+func (app *app) pickerList() *widget.List {
+	if app.picker == nil {
+		return nil
+	}
+	return app.picker.list
 }
 
 // copyTheme writes the theme in use, every colour of it, into the private

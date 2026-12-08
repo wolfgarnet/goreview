@@ -344,7 +344,7 @@ func TestSettingModalTheme(t *testing.T) {
 	background := application.theme.Background // as a widget holds it
 
 	modal := editInModal(t, application, "display.theme")
-	assert.Equal(t, []string{"dark", "light", "retro"}, modal.choices)
+	assert.Equal(t, themes.Names, modal.choices)
 	assert.Equal(t, "dark", modal.chosen)
 	application.chooseModalTarget(1) // repository; private doesn't set it
 	application.chooseModalValue("light")

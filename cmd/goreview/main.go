@@ -522,9 +522,9 @@ func (app *app) newFileList(face *text.Face) *widget.List {
 			case *otherNotes:
 				return entry.label()
 			case *groupRow:
-				return groupLabel(entry)
+				return groupLabel(entry, app.listMark)
 			}
-			return fileLabel(entry.(*review.File))
+			return fileLabel(entry.(*review.File), app.listMark)
 		},
 		func(entry any) {
 			if app.following {
@@ -552,6 +552,7 @@ func (app *app) newFileList(face *text.Face) *widget.List {
 			}
 		},
 		widget.ListOpts.AllowReselect(),
+		widget.ListOpts.EntryProcessBBCode(true), // the marks take their own colour
 	)
 }
 
@@ -632,7 +633,7 @@ const fileBox = 4
 // entryPadding is the space left of a list entry's text, before scaling.
 const entryPadding = 10
 
-func fileLabel(file *review.File) string {
+func fileLabel(file *review.File, mark func(text string) string) string {
 	progress := fmt.Sprintf("%d/%d", file.Reviewed(), len(file.Changes))
 	name := file.Diff.Path()
 	const room = 30
@@ -661,7 +662,19 @@ func fileLabel(file *review.File) string {
 	case file.Reviewed() > 0:
 		box = "[-] "
 	}
-	return fmt.Sprintf("%s%-5s%s %s %s", box, progress, marker, file.Diff.Status.Letter(), name)
+	padding := strings.Repeat(" ", max(0, 5-len(progress)))
+	return mark(box+progress) + padding + marker + " " + mark(file.Diff.Status.Letter()) + " " + name
+}
+
+// listMark colours a mark at the start of a list entry, in the colour the
+// theme in use gives marks.
+func (app *app) listMark(text string) string {
+	return "[color=" + themes.Format(app.palette.ListMark)[:7] + "]" + text + "[/color]"
+}
+
+// plain leaves a mark as it is, for labels read as text.
+func plain(text string) string {
+	return text
 }
 
 func (app *app) Update() error {

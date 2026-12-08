@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"image/color"
 	"os"
 	"path/filepath"
 	"testing"
@@ -195,13 +196,19 @@ func TestSelectionEntries(t *testing.T) {
 
 func TestFileLabel(t *testing.T) {
 	file := &review.File{Diff: &diff.File{NewPath: "a.go", OldPath: "a.go", Status: diff.Modified}, Changes: make([]review.Change, 2), Checked: make([]bool, 2), Fresh: make([]bool, 2)}
-	assert.Equal(t, "[ ] 0/2    M a.go", fileLabel(file))
+	assert.Equal(t, "[ ] 0/2    M a.go", fileLabel(file, plain))
 	file.Checked[0] = true
-	assert.Equal(t, "[-] 1/2    M a.go", fileLabel(file), "partly checked")
+	assert.Equal(t, "[-] 1/2    M a.go", fileLabel(file, plain), "partly checked")
 	file.Checked[1] = true
-	assert.Equal(t, "[x] 2/2    M a.go", fileLabel(file))
+	assert.Equal(t, "[x] 2/2    M a.go", fileLabel(file, plain))
 	file.Generated = "go-swagger"
-	assert.Equal(t, "[x] 2/2    M a.go · gen", fileLabel(file))
+	assert.Equal(t, "[x] 2/2    M a.go · gen", fileLabel(file, plain))
+
+	angled := func(text string) string { return "<" + text + ">" }
+	assert.Equal(t, "<[x] 2/2>    <M> a.go · gen", fileLabel(file, angled), "the box, progress and status marked, not the path")
+	application := settingsApp(t)
+	application.palette.ListMark = color.NRGBA{0xff, 0xff, 0xff, 0xff}
+	assert.Equal(t, "[color=#ffffff]M[/color]", application.listMark("M"))
 }
 
 func TestToggleFile(t *testing.T) {

@@ -24,13 +24,13 @@ display:
   tabWidth: 4         # columns a tab spans, in code and notes
   fontSize: 14        # before HiDPI scaling; -fontsize overrides
   layout: unified     # unified, or split: old and new side by side (s switches)
-  theme: dark         # dark, light, retro, or one of yours under themes:
+  theme: dark         # dark, light, retro, salary, or one of yours under themes:
                       # switches at once
 
 themes: {}            # your own themes, each a built-in base and the colours
                       # it changes, written "#rrggbb" or "#rrggbbaa". Example:
                       #   dusk:
-                      #     base: dark          # dark, light or retro
+                      #     base: dark          # dark, light, retro or salary
                       #     colours:
                       #       background: "#101418"
                       #       syntax: {keyword: "#ff8080"}
@@ -39,13 +39,13 @@ themes: {}            # your own themes, each a built-in base and the colours
                       # foldBackground text dim lineNumber accent
                       # addedBackground addedChecked addedMarker addedWord
                       # removedBackground removedChecked removedMarker
-                      # removedWord modifiedMarker tickChecked fresh note
+                      # removedWord wordText modifiedMarker tickChecked fresh note
                       # noteBackground annotationBackground selection match
                       # matchCurrent jump hover scrollTrack scrollThumb
                       # button buttonHover buttonPressed buttonOn
                       # buttonOnHover buttonOnPressed picked pickedHover
                       # pickedPressed overlay creature shade raised
-                      # listSelected listFocused scrollHandle
+                      # listSelected listFocused listMark scrollHandle
                       # scrollHandleHover scrollHandlePressed checkMark
                       # strong flagged; under syntax: plain keyword string
                       # number comment builtin function; and groups, a list

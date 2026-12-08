@@ -27,11 +27,14 @@ type Theme struct {
 	RemovedChecked    color.Color
 	RemovedMarker     color.Color
 	RemovedWord       color.Color // behind the words that changed in a removed line
-	ModifiedMarker    color.Color
-	TickChecked       color.Color
-	Fresh             color.Color
-	Note              color.Color
-	NoteBackground    color.Color
+	// WordText is the text of the words that changed, on AddedWord or
+	// RemovedWord; see-through keeps the code's own colours.
+	WordText       color.Color
+	ModifiedMarker color.Color
+	TickChecked    color.Color
+	Fresh          color.Color
+	Note           color.Color
+	NoteBackground color.Color
 	// AnnotationBackground is behind threads and check messages.
 	AnnotationBackground color.Color
 	Selection            color.Color
@@ -62,6 +65,10 @@ type Theme struct {
 	// ListSelected is behind the chosen entry of a list, ListFocused behind
 	// the one the mouse or keys are on.
 	ListSelected, ListFocused color.Color
+	// ListMark picks out the marks at the start of a list entry: a file's
+	// box, progress and status, a group's box and progress, a commit's
+	// hash.
+	ListMark color.Color
 	// ScrollHandle is a scrollbar's handle in a panel, at rest, under the
 	// mouse and dragged.
 	ScrollHandle, ScrollHandleHover, ScrollHandlePressed color.Color
@@ -130,10 +137,10 @@ func (colour *liveColour) RGBA() (uint32, uint32, uint32, uint32) {
 
 // Names are the themes there are, the default first: the values of
 // display.theme.
-var Names = []string{"dark", "light", "retro"}
+var Names = []string{"dark", "light", "retro", "salary"}
 
 // Themes are the themes by name.
-var Builtin = map[string]Theme{"dark": Dark, "light": Light, "retro": Retro}
+var Builtin = map[string]Theme{"dark": Dark, "light": Light, "retro": Retro, "salary": Salary}
 
 // Dark is the default theme.
 var Dark = Theme{
@@ -152,6 +159,7 @@ var Dark = Theme{
 	RemovedChecked:       hex(0x1e1619),
 	RemovedMarker:        hex(0xf85149),
 	RemovedWord:          hex(0x82303a),
+	WordText:             color.NRGBA{},
 	ModifiedMarker:       hex(0xd29922),
 	TickChecked:          hex(0x30363d),
 	Fresh:                hex(0xe3b341),
@@ -178,6 +186,7 @@ var Dark = Theme{
 	Creature:             hex(0xe3b341),
 	Shade:                color.NRGBA{0, 0, 0, 0x66},
 	Raised:               hex(0x1d232b),
+	ListMark:             hex(0x7d8590),
 	ListSelected:         hex(0x1f3a5f),
 	ListFocused:          hex(0x21262d),
 	ScrollHandle:         hex(0x48505a),
@@ -224,6 +233,7 @@ var Light = Theme{
 	RemovedChecked:       hex(0xfcf5f4),
 	RemovedMarker:        hex(0xcf222e),
 	RemovedWord:          hex(0xffcecb),
+	WordText:             color.NRGBA{},
 	ModifiedMarker:       hex(0x9a6700),
 	TickChecked:          hex(0xd0d7de),
 	Fresh:                hex(0xbf8700),
@@ -259,6 +269,7 @@ var Light = Theme{
 	Creature:            hex(0x9a6700),
 	Shade:               color.NRGBA{0x1f, 0x23, 0x28, 0x40},
 	Raised:              hex(0xeef1f4),
+	ListMark:            hex(0x656d76),
 	ListSelected:        hex(0xddf4ff),
 	ListFocused:         hex(0xeaeef2),
 	ScrollHandle:        hex(0xc4cdd5),
@@ -275,6 +286,80 @@ var Light = Theme{
 		hex(0xbf3989),
 	},
 	Flagged: hex(0xcf222e),
+}
+
+// Salary is light text on deep green: greens for the panels, buttons,
+// selections and added lines, with yellow for what needs a look, flame
+// red for what is removed, and a little blue for notes.
+var Salary = Theme{
+	Background:           hex(0x001710),
+	HeaderBackground:     hex(0x001710),
+	FoldBackground:       hex(0x02211a),
+	Text:                 hex(0xf2eee2),
+	Dim:                  hex(0x8fbfa5),
+	LineNumber:           hex(0x4f8a6c),
+	Accent:               hex(0x42c37b),
+	AddedBackground:      hex(0x0f5f35),
+	AddedChecked:         hex(0x022c20),
+	AddedMarker:          hex(0x63d198),
+	AddedWord:            hex(0x63d198),
+	RemovedBackground:    hex(0x4b2014),
+	RemovedChecked:       hex(0x1c1d14),
+	RemovedMarker:        hex(0xff7a63),
+	RemovedWord:          hex(0xff7a63),
+	WordText:             hex(0x001710),
+	ModifiedMarker:       hex(0xfcd113),
+	TickChecked:          hex(0x0f5f35),
+	Fresh:                hex(0xfcd113),
+	Note:                 hex(0x99b9f7),
+	NoteBackground:       hex(0x0e2f45),
+	AnnotationBackground: hex(0x0b3d33),
+	Selection:            color.NRGBA{0x63, 0xd1, 0x98, 0x55},
+	Match:                color.NRGBA{0xfc, 0xd1, 0x13, 0x55},
+	MatchCurrent:         color.NRGBA{0xec, 0xb8, 0x06, 0xaa},
+	Jump:                 color.NRGBA{0x9a, 0xdf, 0xb9, 0x66},
+	Hover:                color.NRGBA{0x42, 0xc3, 0x7b, 0x2a},
+	ScrollTrack:          hex(0x00120c),
+	ScrollThumb:          color.NRGBA{0x63, 0xd1, 0x98, 0x40},
+	Syntax: map[syntax.Kind]color.Color{
+		syntax.Plain:    hex(0xf2eee2),
+		syntax.Keyword:  hex(0x42c37b),
+		syntax.String:   hex(0x9adfb9),
+		syntax.Number:   hex(0xffab9c),
+		syntax.Comment:  hex(0x6f9a82),
+		syntax.Builtin:  hex(0x99b9f7),
+		syntax.Function: hex(0xffe545),
+	},
+	Button:              hex(0x0f5f35),
+	ButtonHover:         hex(0x146b3e),
+	ButtonPressed:       hex(0x198447),
+	ButtonOn:            hex(0x198447),
+	ButtonOnHover:       hex(0x1d9250),
+	ButtonOnPressed:     hex(0x20a159),
+	Picked:              hex(0x20a159),
+	PickedHover:         hex(0x25ba66),
+	PickedPressed:       hex(0x42c37b),
+	Overlay:             color.NRGBA{0x00, 0x14, 0x0d, 0x99},
+	Creature:            hex(0x63d198),
+	Shade:               color.NRGBA{0x00, 0x14, 0x0d, 0x66},
+	Raised:              hex(0x012419),
+	ListMark:            hex(0xffffff),
+	ListSelected:        hex(0x146b3e),
+	ListFocused:         hex(0x074629),
+	ScrollHandle:        hex(0x0f5f35),
+	ScrollHandleHover:   hex(0x198447),
+	ScrollHandlePressed: hex(0x20a159),
+	CheckMark:           hex(0xffffff),
+	Strong:              hex(0xffffff),
+	Groups: []color.Color{
+		hex(0x63d198),
+		hex(0xfcd113),
+		hex(0x99b9f7),
+		hex(0xff7a63),
+		hex(0x9adfb9),
+		hex(0xc2b89a),
+	},
+	Flagged: hex(0xff5032),
 }
 
 // Retro is neon on an eighties night: deep purple, hot pink, cyan and
@@ -295,6 +380,7 @@ var Retro = Theme{
 	RemovedChecked:       hex(0x2a1233),
 	RemovedMarker:        hex(0xff3864),
 	RemovedWord:          hex(0x8a1f5c),
+	WordText:             color.NRGBA{},
 	ModifiedMarker:       hex(0xf9c80e),
 	TickChecked:          hex(0x3d2a63),
 	Fresh:                hex(0xf9c80e),
@@ -330,6 +416,7 @@ var Retro = Theme{
 	Creature:            hex(0x2de2e6),
 	Shade:               color.NRGBA{0x0a, 0x05, 0x14, 0x77},
 	Raised:              hex(0x2b1a4a),
+	ListMark:            hex(0x9a86c4),
 	ListSelected:        hex(0x4a1d5e),
 	ListFocused:         hex(0x2e1c4d),
 	ScrollHandle:        hex(0x5c418e),

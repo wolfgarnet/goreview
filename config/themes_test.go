@@ -4,6 +4,7 @@ import (
 	"image/color"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -38,7 +39,7 @@ func TestOwnTheme(t *testing.T) {
 	assert.Equal(t, color.NRGBA{0xff, 0x80, 0x80, 0xff}, theme.Syntax[syntax.Keyword])
 	assert.Equal(t, themes.Light.Text, theme.Text, "the base's where left out")
 	assert.Len(t, theme.Groups, 2)
-	assert.Equal(t, []string{"dark", "light", "retro", "dusk"}, loaded.ThemeNames())
+	assert.Equal(t, append(slices.Clone(themes.Names), "dusk"), loaded.ThemeNames())
 
 	builtin, err := Default().Theme()
 	require.NoError(t, err)
@@ -64,12 +65,12 @@ func TestOwnThemeRefused(t *testing.T) {
 	}{
 		{"misspelt colour", `dusk: {colours: {backgound: "#000000"}}`, "dark", "themes.dusk.colours.backgound: no such colour"},
 		{"not hex", `dusk: {colours: {text: white}}`, "dark", `themes.dusk.colours.text: "white" is not a colour`},
-		{"unknown base", `dusk: {base: solarized}`, "dark", `themes.dusk.base is "solarized"; use dark, light or retro`},
+		{"unknown base", `dusk: {base: solarized}`, "dark", `themes.dusk.base is "solarized"; use dark, light, retro or salary`},
 		{"a built-in name", `light: {base: dark}`, "dark", "themes.light: a built-in theme has that name"},
 		{"a dotted name", `"my.theme": {base: dark}`, "dark", `"my.theme" can't name a theme`},
 		{"misspelt field", `dusk: {bsae: dark}`, "dark", "field bsae not found"},
-		{"no such theme", `{}`, "dusk", `display.theme is "dusk"; use dark, light or retro`},
-		{"names your own", `dawn: {base: light}`, "dusk", `use dark, light, retro or dawn`},
+		{"no such theme", `{}`, "dusk", `display.theme is "dusk"; use dark, light, retro or salary`},
+		{"names your own", `dawn: {base: light}`, "dusk", `use dark, light, retro, salary or dawn`},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

@@ -122,7 +122,7 @@ func TestSetChecksWithEveryFile(t *testing.T) {
 	require.NoError(t, Set(layers, 1, "display.theme", "dusk"), "a theme another file defines")
 	assert.Contains(t, readFile(t, layers[1].Base+".yaml"), "theme: dusk")
 
-	assert.ErrorContains(t, Set(layers, 1, "display.theme", "dawn"), `display.theme is "dawn"; use dark, light, retro or dusk`)
+	assert.ErrorContains(t, Set(layers, 1, "display.theme", "dawn"), `display.theme is "dawn"; use dark, light, retro, salary or dusk`)
 	assert.ErrorContains(t, Set(layers, 1, "display.tabWidth", "0"), "display.tabWidth is 0", "out of range, as before")
 	assert.ErrorContains(t, Set(layers, 1, "display.tabWidth", "wide"), "a whole number", "the wrong type, as before")
 	assert.NotContains(t, readFile(t, layers[1].Base+".yaml"), "dawn", "nothing written when refused")

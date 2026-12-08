@@ -82,7 +82,7 @@ func groupsApp(t *testing.T, folder string, agent ask.Agent) *app {
 func rowLabels(application *app) []string {
 	var labels []string
 	for _, row := range application.grouper.rows {
-		labels = append(labels, groupLabel(row.(*groupRow)))
+		labels = append(labels, groupLabel(row.(*groupRow), plain))
 	}
 	return labels
 }

@@ -1572,6 +1572,14 @@ func (view *CodeView) drawCode(screen *ebiten.Image, geometry layout, right bool
 		}
 	}
 
+	// A theme may colour the text of the words that changed, to read on
+	// their highlight.
+	var words [][2]int
+	if _, _, _, alpha := theme.WordText.RGBA(); !checked && alpha > 0 {
+		for _, word := range view.words[lineIndex] {
+			words = append(words, [2]int{ColumnAtOffset(line.Text, word.Start, view.tabWidth), ColumnAtOffset(line.Text, word.End, view.tabWidth)})
+		}
+	}
 	lastColumn := view.scrollColumn + int((endX-codeX)/view.characterWidth) + 1
 	for _, segment := range view.segments[lineIndex] {
 		if segment.Column > lastColumn {
@@ -1580,13 +1588,56 @@ func (view *CodeView) drawCode(screen *ebiten.Image, geometry layout, right bool
 		if segment.Column+len(segment.Text) < view.scrollColumn {
 			continue
 		}
-		x := codeX + float64(segment.Column-view.scrollColumn)*view.characterWidth
 		colour := theme.Syntax[segment.Kind]
 		if checked {
 			colour = theme.Dimmed(colour)
 		}
-		view.drawText(code, segment.Text, x, top, colour, text.AlignStart)
+		for _, piece := range splitAtWords(segment, words) {
+			x := codeX + float64(piece.Column-view.scrollColumn)*view.characterWidth
+			pieceColour := colour
+			if piece.inWord {
+				pieceColour = theme.WordText
+			}
+			view.drawText(code, piece.Text, x, top, pieceColour, text.AlignStart)
+		}
 	}
+}
+
+// piece is part of a segment, inside a changed word or outside all.
+type piece struct {
+	Segment
+	inWord bool
+}
+
+// splitAtWords cuts a segment where it enters or leaves a changed word,
+// given as columns from first up to last. A segment holds no tabs, so a
+// character is a column.
+func splitAtWords(segment Segment, words [][2]int) []piece {
+	if len(words) == 0 {
+		return []piece{{Segment: segment}}
+	}
+	inWord := func(column int) bool {
+		for _, word := range words {
+			if column >= word[0] && column < word[1] {
+				return true
+			}
+		}
+		return false
+	}
+	var pieces []piece
+	runes := []rune(segment.Text)
+	start := 0
+	for index := 1; index <= len(runes); index++ {
+		if index < len(runes) && inWord(segment.Column+index) == inWord(segment.Column+start) {
+			continue
+		}
+		pieces = append(pieces, piece{
+			Segment: Segment{Column: segment.Column + start, Text: string(runes[start:index]), Kind: segment.Kind},
+			inWord:  inWord(segment.Column + start),
+		})
+		start = index
+	}
+	return pieces
 }
 
 func (view *CodeView) drawCheckbox(destination *ebiten.Image, x float64, top float64, checked bool) {

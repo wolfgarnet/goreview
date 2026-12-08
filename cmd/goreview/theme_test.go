@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -74,7 +75,7 @@ func TestThemeSetting(t *testing.T) {
 		t.Run(test.value, func(t *testing.T) {
 			_, err := config.Default().With("display.theme", test.value)
 			if test.fails {
-				assert.ErrorContains(t, err, "use dark, light or retro")
+				assert.ErrorContains(t, err, "use dark, light, retro or salary")
 			} else {
 				assert.NoError(t, err)
 			}
@@ -116,7 +117,7 @@ func TestOwnThemeSwitchesAtOnce(t *testing.T) {
 	assert.Equal(t, rgba(themes.Dark.Background), rgba(background), "defined, not picked: no switch")
 
 	modal = editInModal(t, application, "display.theme")
-	assert.Equal(t, []string{"dark", "light", "retro", "dusk"}, modal.choices, "yours beside the built-in ones")
+	assert.Equal(t, append(slices.Clone(themes.Names), "dusk"), modal.choices, "yours beside the built-in ones")
 	application.chooseModalValue("dusk")
 	application.saveSettingModal()
 	assert.Equal(t, [4]uint32{0x1010, 0x1414, 0x1818, 0xffff}, rgba(background), "picked")

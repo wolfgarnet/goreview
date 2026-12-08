@@ -340,7 +340,7 @@ func (app *app) setGroupRows() {
 
 // groupLabel is a group's row: its box and count, like a file's, then the
 // title, indented by depth, with an arrow when it holds groups.
-func groupLabel(row *groupRow) string {
+func groupLabel(row *groupRow, mark func(text string) string) string {
 	node := row.node
 	checked, total := node.Progress()
 	box := "[ ] "
@@ -358,7 +358,9 @@ func groupLabel(row *groupRow) string {
 	default:
 		arrow = "▼ "
 	}
-	label := fmt.Sprintf("%s%-*s%s%s%s", box, groupProgress, fmt.Sprintf("%d/%d", checked, total), strings.Repeat("  ", node.Depth-1), arrow, node.Group.Title)
+	progress := fmt.Sprintf("%d/%d", checked, total)
+	padding := strings.Repeat(" ", max(0, groupProgress-len(progress)))
+	label := mark(box+progress) + padding + strings.Repeat("  ", node.Depth-1) + arrow + node.Group.Title
 	if row.flagged > 0 {
 		label += fmt.Sprintf(" · %d not mechanical!", row.flagged)
 	}
