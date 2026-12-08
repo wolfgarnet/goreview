@@ -455,6 +455,14 @@ never silently does nothing.
 value, where it comes from (the default, a file, or this run), the values it
 overrides, and the files themselves. Type to filter; `Escape` closes it.
 
+Edits go to the file chosen at the top, the private one at first, or to
+this run only. `Enter` flips a switch or edits a value (`↑` `↓` go through
+a setting's choices; `Enter` saves, `Escape` cancels), and `Ctrl`+`Delete`
+takes a setting out of the file so the one below decides it. A file is
+made when missing; its other settings and comments stay as they are. A
+value is checked with all the files before anything is written, and is put
+to use at once.
+
 Every setting, with its default and what it does, is in
 [`goreview.sample.yaml`](goreview.sample.yaml). Copy the parts you want to
 change.

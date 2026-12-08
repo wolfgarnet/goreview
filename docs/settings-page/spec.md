@@ -69,7 +69,7 @@ of a file so the one below shows through, or set it for this run only.
     closes it.
   - The private repository file is read, lasting settings included, from
     this phase on.
-- [ ] **Phase 2 — Edit values**:
+- [x] **Phase 2 — Edit values**:
   - Enter on a setting edits it: a bool flips, a setting with choices
     offers them, any other value is typed.
   - Edits go to the file chosen at the top of the page, which is made if
@@ -101,6 +101,37 @@ of a file so the one below shows through, or set it for this run only.
   - No section headings in the list: the keys' prefixes group them.
   - A file's error shows in its line at the top of the page, not under
     each row.
+
+## Built (phase 2)
+- **Targets:** "Edits go to" buttons, one per file and "this run", under
+  the files; the private file is chosen at first. They are made the first
+  time the page opens, once the files are known.
+- **Enter** edits the selected setting in the filter box: its value in
+  the target file, else the value in force. `↑` `↓` go through its
+  choices; `Enter` saves; `Escape` cancels and brings the filter back, the
+  setting still selected. A switch flips and saves at once. A list or map
+  says it is set in the file for now (phase 3).
+- **Remove** (`Ctrl`+`Delete`, or the button) takes the setting out of the
+  target file, or out of this run.
+- **Writing:** `config.Set` and `config.Remove` edit the file's node tree,
+  keeping its other keys, order and comments, a `.yml` file as `.yml`. A
+  new file starts with a comment pointing at the sample. Every file is
+  loaded together with the change before writing; a refused value keeps
+  the box open, with the reason.
+- **Put to use:** after a write the files are loaded again with this run's
+  changes over them, and each setting that differs is applied, as the
+  command line applies one; the review reloads once if one needs it.
+  `generated`, `fileTypes`, `ai.command`, `ai.environment` and `ai.quick`
+  now apply too when they change.
+- **The notice** under the list says what was done and the value now, and
+  why it may not show: "repository still decides it", or "takes effect on
+  the next start" for a setting read only at start. Such a setting can't
+  be set for this run.
+- **Differs from the plan:**
+  - The box's hint can't change after it is made, so while a value is
+    edited the notice says what the keys do.
+  - Buttons "Set in …" and "Remove from …" beside the notice, for the
+    mouse.
 
 ## Design notes
 - **Where a value comes from** is found by loading each file alone over
@@ -135,3 +166,4 @@ of a file so the one below shows through, or set it for this run only.
 - v2 (2026-12-08): private repository file, edit target chosen once,
   one row per setting; Ctrl+, opens the page.
 - v3 (2026-12-08): phase 1 built.
+- v4 (2026-12-08): phase 2 built.

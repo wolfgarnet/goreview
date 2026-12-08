@@ -113,3 +113,140 @@ func childrenOf(application *app) []any {
 	}
 	return children
 }
+
+// selectOnPage opens the page, if needed, and selects a setting.
+func selectOnPage(t *testing.T, application *app, key string) {
+	t.Helper()
+	if !application.settingsPageOpen() {
+		application.openSettingsPage()
+	}
+	page := application.settingsPage
+	application.filterSettings("")
+	for index, entry := range page.shown {
+		if entry.(*settingRow).key == key {
+			application.selectSetting(index)
+			return
+		}
+	}
+	t.Fatalf("no setting %s", key)
+}
+
+// fileText is a settings file's text, "" when it is missing.
+func fileText(t *testing.T, base string) string {
+	t.Helper()
+	data, err := os.ReadFile(base + ".yaml")
+	if os.IsNotExist(err) {
+		return ""
+	}
+	require.NoError(t, err)
+	return string(data)
+}
+
+func TestSettingsPageEditsAValue(t *testing.T) {
+	application := settingsApp(t)
+	page := application.settingsPage
+	private := application.layers[2].Base
+	application.openSettingsPage()
+	assert.Equal(t, "private", application.targetName(), "edits go to the private file at first")
+
+	selectOnPage(t, application, "fold.minimum")
+	application.submitSetting()
+	require.NotNil(t, page.editing)
+	assert.Equal(t, "4", page.input.GetText(), "the value in force to edit")
+	assert.Contains(t, page.notice.Label, "Editing fold.minimum in private")
+
+	page.input.SetText("many")
+	application.submitSetting()
+	assert.NotNil(t, page.editing, "refused: still editing")
+	assert.Contains(t, page.notice.Label, "whole number")
+	assert.Equal(t, "", fileText(t, private), "nothing written")
+
+	page.input.SetText("7")
+	application.submitSetting()
+	assert.Nil(t, page.editing)
+	assert.Equal(t, 7, application.settings.Fold.Minimum, "in use at once")
+	assert.Contains(t, fileText(t, private), "fold:\n  minimum: 7\n")
+	assert.Equal(t, "Saved fold.minimum in private · now 7", page.notice.Label)
+	assert.Equal(t, "fold.minimum", application.selectedSetting(), "still selected")
+	assert.Equal(t, "fold.minimum 7 private (default: 4)", pageRows(application)["fold.minimum"])
+	assert.Contains(t, page.files.Label, "(1 set)")
+
+	application.removeSetting()
+	assert.Equal(t, 4, application.settings.Fold.Minimum)
+	assert.Equal(t, "Removed fold.minimum from private · now 4", page.notice.Label)
+	application.removeSetting()
+	assert.Equal(t, "fold.minimum isn't set in private", page.notice.Label)
+}
+
+func TestSettingsPageCancelsAnEdit(t *testing.T) {
+	application := settingsApp(t)
+	page := application.settingsPage
+	application.openSettingsPage()
+	page.input.SetText("fold")
+	application.filterSettings("fold")
+	application.submitSetting()
+	page.input.SetText("9")
+	application.stopSettingEdit()
+	assert.Nil(t, page.editing)
+	assert.Equal(t, "fold", page.input.GetText(), "the filter back")
+	assert.Equal(t, "fold.minimum", application.selectedSetting())
+	assert.Equal(t, 4, application.settings.Fold.Minimum, "nothing set")
+}
+
+func TestSettingsPageTargets(t *testing.T) {
+	application := settingsApp(t)
+	page := application.settingsPage
+
+	application.openSettingsPage()
+	application.chooseTarget(0) // user
+	selectOnPage(t, application, "display.layout")
+	application.submitSetting()
+	assert.Equal(t, "split", page.input.GetText(), "the value in force: the user file doesn't set it")
+	application.cycleChoice(1)
+	assert.Equal(t, "unified", page.input.GetText(), "↓ goes round to the first choice")
+	application.cycleChoice(-1)
+	application.cycleChoice(1)
+	application.submitSetting()
+	assert.Equal(t, "Saved display.layout in user · now split · repository still decides it", page.notice.Label)
+	assert.Contains(t, fileText(t, application.layers[0].Base), "layout: unified")
+	assert.Equal(t, "split", application.settings.Display.Layout)
+
+	application.chooseTarget(1) // repository
+	application.removeSetting()
+	assert.Equal(t, "unified", application.settings.Display.Layout, "the user's value shows through")
+	assert.Equal(t, "display.layout unified user (default: unified)", pageRows(application)["display.layout"])
+
+	application.chooseTarget(3) // this run
+	selectOnPage(t, application, "github.markViewed")
+	application.submitSetting()
+	assert.True(t, application.markViewed, "a switch flips at once")
+	assert.Equal(t, "true", application.runSettings["github.markViewed"])
+	application.removeSetting()
+	assert.False(t, application.markViewed)
+	assert.Empty(t, application.runSettings)
+	application.removeSetting()
+	assert.Equal(t, "github.markViewed isn't set for this run", page.notice.Label)
+}
+
+func TestSettingsPageRefuses(t *testing.T) {
+	application := settingsApp(t)
+	page := application.settingsPage
+	application.openSettingsPage()
+
+	selectOnPage(t, application, "ai.command")
+	application.submitSetting()
+	assert.Nil(t, page.editing)
+	assert.Equal(t, "ai.command is a list: set it in the file for now", page.notice.Label)
+
+	application.chooseTarget(3)
+	selectOnPage(t, application, "display.fontSize")
+	application.submitSetting()
+	assert.Nil(t, page.editing)
+	assert.Contains(t, page.notice.Label, "can't change while goreview runs")
+
+	application.chooseTarget(2)
+	application.submitSetting()
+	page.input.SetText("16")
+	application.submitSetting()
+	assert.Equal(t, "Saved display.fontSize in private · now 16 · takes effect on the next start", page.notice.Label)
+}

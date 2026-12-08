@@ -28,6 +28,15 @@ type settingsPage struct {
 	input  *widget.TextInput
 	list   *widget.List
 	detail *widget.Text
+	// targets choose where edits go: one per file, then this run, in the
+	// row targetRow, made when the page first opens.
+	targets   []*widget.Button
+	targetRow *widget.Container
+	face      *text.Face
+	set       *widget.Button
+	remove    *widget.Button
+	// notice says what the last edit did, or why it was refused.
+	notice *widget.Text
 	open   bool
 	// focusPending focuses the filter on the next update.
 	focusPending bool
@@ -39,6 +48,11 @@ type settingsPage struct {
 	read     []config.LayerValues
 	shown    []any
 	selected int
+	// target is where edits go: an index of app.layers, or len(app.layers)
+	// for this run.
+	target int
+	// editing is the setting whose value is being typed, nil for none.
+	editing *pageEdit
 }
 
 // settingRow is a setting as an entry of the page's list.
@@ -52,7 +66,7 @@ const valueWidth = 24
 func (app *app) newSettingsPage(face *text.Face) {
 	theme := codeview.DarkTheme
 	scale := app.scale
-	page := &settingsPage{}
+	page := &settingsPage{face: face}
 	app.settingsPage = page
 
 	padding := &widget.Insets{Left: int(10 * scale), Right: int(10 * scale), Top: int(4 * scale), Bottom: int(4 * scale)}
@@ -67,9 +81,16 @@ func (app *app) newSettingsPage(face *text.Face) {
 		}),
 		widget.TextInputOpts.Image(&widget.TextInputImage{Idle: background, Disabled: background}),
 		widget.TextInputOpts.Padding(widget.NewInsetsSimple(int(6*scale))),
-		widget.TextInputOpts.Placeholder("Filter settings — ↑ ↓ move, Escape closes"),
+		widget.TextInputOpts.Placeholder(filterPlaceholder),
+		widget.TextInputOpts.SubmitOnEnter(true),
+		widget.TextInputOpts.AllowDuplicateSubmit(true),
 		widget.TextInputOpts.ChangedHandler(func(args *widget.TextInputChangedEventArgs) {
-			app.filterSettings(args.InputText)
+			if page.editing == nil {
+				app.filterSettings(args.InputText)
+			}
+		}),
+		widget.TextInputOpts.SubmitHandler(func(args *widget.TextInputChangedEventArgs) {
+			app.submitSetting()
 		}),
 	)
 	row := widget.NewContainer(
@@ -94,15 +115,31 @@ func (app *app) newSettingsPage(face *text.Face) {
 			app.showSettingDetail()
 		},
 	)
+	page.targetRow = widget.NewContainer(widget.ContainerOpts.Layout(widget.NewRowLayout(
+		widget.RowLayoutOpts.Spacing(int(4*scale)),
+		widget.RowLayoutOpts.Padding(&widget.Insets{Left: int(10 * scale), Top: int(2 * scale), Bottom: int(6 * scale)}),
+	)))
+	page.set = app.newButton(face, "Set", app.submitSetting)
+	page.remove = app.newButton(face, "Remove", app.removeSetting)
+	page.notice = widget.NewText(
+		widget.TextOpts.Text("", face, theme.Text),
+		widget.TextOpts.Padding(&widget.Insets{Left: int(6 * scale), Top: int(3 * scale)}),
+	)
+	actions := widget.NewContainer(widget.ContainerOpts.Layout(widget.NewRowLayout(
+		widget.RowLayoutOpts.Spacing(int(4*scale)),
+		widget.RowLayoutOpts.Padding(&widget.Insets{Left: int(10 * scale), Bottom: int(8 * scale)}),
+	)))
+	actions.AddChild(page.set, page.remove, page.notice)
 	page.page = widget.NewContainer(
 		widget.ContainerOpts.BackgroundImage(image.NewNineSliceColor(theme.HeaderBackground)),
 		widget.ContainerOpts.Layout(widget.NewGridLayout(
 			widget.GridLayoutOpts.Columns(1),
-			// Title, files, filter, the list, the selected setting.
-			widget.GridLayoutOpts.Stretch([]bool{true}, []bool{false, false, false, true, false}),
+			// Title, files, where edits go, filter, the list, the selected
+			// setting, what to do with it.
+			widget.GridLayoutOpts.Stretch([]bool{true}, []bool{false, false, false, false, true, false, false}),
 		)),
 	)
-	page.page.AddChild(page.title, page.files, row, page.list, page.detail)
+	page.page.AddChild(page.title, page.files, page.targetRow, row, page.list, page.detail, actions)
 }
 
 // openSettingsPage shows the page in place of the code, the files read
@@ -113,15 +150,15 @@ func (app *app) openSettingsPage() {
 	if page.open {
 		return
 	}
-	page.read = nil
-	for _, layer := range app.layers {
-		page.read = append(page.read, layer.Read())
+	if page.targets == nil {
+		app.makeTargets()
 	}
+	app.readSettingsFiles()
 	page.title.Label = "Settings"
 	if root := app.settingsRoot(); root != "" {
 		page.title.Label += " for " + homeShort(root)
 	}
-	page.files.Label = app.settingsFiles()
+	page.notice.Label = ""
 	app.middle.RemoveChild(app.view)
 	app.middle.AddChild(page.page)
 	page.open = true
@@ -133,6 +170,9 @@ func (app *app) closeSettingsPage() {
 	page := app.settingsPage
 	if page == nil || !page.open {
 		return
+	}
+	if page.editing != nil {
+		app.stopSettingEdit()
 	}
 	page.input.Focus(false)
 	app.middle.RemoveChild(page.page)
@@ -172,7 +212,15 @@ func (app *app) updateSettingsPage() {
 		page.input.SelectAll()
 		page.focusPending = false
 	}
+	control := ebiten.IsKeyPressed(ebiten.KeyControl) || ebiten.IsKeyPressed(ebiten.KeyMeta)
 	switch {
+	case page.editing != nil && inpututil.IsKeyJustPressed(ebiten.KeyArrowDown):
+		app.cycleChoice(1)
+	case page.editing != nil && inpututil.IsKeyJustPressed(ebiten.KeyArrowUp):
+		app.cycleChoice(-1)
+	case page.editing != nil:
+	case control && inpututil.IsKeyJustPressed(ebiten.KeyDelete):
+		app.removeSetting()
 	case inpututil.IsKeyJustPressed(ebiten.KeyArrowDown):
 		app.selectSetting(page.selected + 1)
 	case inpututil.IsKeyJustPressed(ebiten.KeyArrowUp):
@@ -214,7 +262,7 @@ func (app *app) filterSettings(filter string) {
 // selectSetting moves the selection, kept within the list.
 func (app *app) selectSetting(index int) {
 	page := app.settingsPage
-	if len(page.shown) == 0 {
+	if len(page.shown) == 0 || page.editing != nil {
 		return
 	}
 	page.selected = max(0, min(index, len(page.shown)-1))
@@ -227,7 +275,7 @@ func (app *app) selectSetting(index int) {
 // settingSource is where a setting's value in force comes from: this run,
 // the last file that sets it, or the default.
 func (app *app) settingSource(key string) string {
-	if app.runSettings[key] {
+	if _, ok := app.runSettings[key]; ok {
 		return "this run"
 	}
 	page := app.settingsPage

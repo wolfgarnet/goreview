@@ -481,23 +481,8 @@ func (app *app) refreshGroups() {
 // status line while there is something to say.
 func (app *app) refreshToggle() {
 	grouper := app.grouper
-	active := &widget.ButtonImage{
-		Idle:    image.NewNineSliceColor(color.NRGBA{0x48, 0x50, 0x5a, 0xff}),
-		Hover:   image.NewNineSliceColor(color.NRGBA{0x52, 0x5a, 0x64, 0xff}),
-		Pressed: image.NewNineSliceColor(color.NRGBA{0x5a, 0x62, 0x6c, 0xff}),
-	}
-	idle := &widget.ButtonImage{
-		Idle:    image.NewNineSliceColor(color.NRGBA{0x30, 0x36, 0x3d, 0xff}),
-		Hover:   image.NewNineSliceColor(color.NRGBA{0x3d, 0x44, 0x4d, 0xff}),
-		Pressed: image.NewNineSliceColor(color.NRGBA{0x48, 0x50, 0x5a, 0xff}),
-	}
-	if grouper.byGroup {
-		grouper.byRows.SetImage(active)
-		grouper.byFile.SetImage(idle)
-	} else {
-		grouper.byFile.SetImage(active)
-		grouper.byRows.SetImage(idle)
-	}
+	grouper.byRows.SetImage(toggleImage(grouper.byGroup))
+	grouper.byFile.SetImage(toggleImage(!grouper.byGroup))
 	zoom := ""
 	if deepest := deepestGroup(grouper.nodes); grouper.byGroup && deepest > 1 {
 		zoom = fmt.Sprintf("Level %d of %d · - +", grouper.level, deepest)

@@ -211,42 +211,87 @@ func (app *app) editEntries() []*commandEntry {
 func (app *app) applySetting(key string, text string) bool {
 	changed, err := app.settings.With(key, text)
 	if err != nil {
-		if app.commands.editing != nil {
+		if app.commands != nil && app.commands.editing != nil {
 			app.commands.editing.problem = err.Error()
 		}
 		app.view.Notify(err.Error())
 		return false
 	}
-	app.settings = changed
+	value, _ := changed.Get(key)
 	if app.runSettings != nil {
-		app.runSettings[key] = true
+		app.runSettings[key] = value
 	}
+	app.useSettings(changed)
+	app.view.Notify(key + " is " + shownValue(value) + " until goreview exits")
+	return true
+}
+
+// reloadSettings reads the settings files again, with this run's changes
+// over them, and puts what changed to use.
+func (app *app) reloadSettings() error {
+	var files []string
+	for _, layer := range app.layers {
+		files = append(files, layer.Base)
+	}
+	loaded, _, err := config.Load(files)
+	if err != nil {
+		return err
+	}
+	for key, text := range app.runSettings {
+		if changed, err := loaded.With(key, text); err == nil {
+			loaded = changed
+		} else {
+			delete(app.runSettings, key) // no longer valid over the files
+		}
+	}
+	app.useSettings(loaded)
+	return nil
+}
+
+// useSettings puts settings in use, applying each that differs from those
+// in use now, and reloads the review once if one of them needs it.
+func (app *app) useSettings(changed config.Config) {
+	previous := app.settings
+	app.settings = changed
 	reload := false
-	switch {
-	case key == "display.layout":
-		app.view.SetSplit(changed.Display.Layout == "split")
-	case key == "fold.minimum" || key == "context.lines":
-		app.view.SetFolds(codeview.FoldSettings{Context: changed.Context.Lines, Minimum: changed.Fold.Minimum})
-		reload = key == "context.lines"
-	case key == "display.tabWidth":
-		app.view.SetTabWidth(changed.Display.TabWidth)
-		app.tabWidth = changed.Display.TabWidth
-		reload = true
-	case strings.HasPrefix(key, "context."):
-		reload = true
-	case key == "ai.agent":
-		agent, err := ask.Choose(changed.AI.Agent, changed.AI.Command, exec.LookPath)
-		app.asker.agent, app.asker.agentErr = agent.WithEnvironment(changed.AI.Environment), err
-	case strings.HasPrefix(key, "ai.explain."):
-		app.explain = changed.AI.Explain
-	case key == "github.markViewed":
-		app.markViewed = changed.GitHub.MarkViewed
+	for _, key := range config.Keys() {
+		before, _ := previous.Get(key)
+		after, _ := changed.Get(key)
+		if before == after {
+			continue
+		}
+		switch {
+		case key == "display.layout":
+			app.view.SetSplit(changed.Display.Layout == "split")
+		case key == "fold.minimum" || key == "context.lines":
+			app.view.SetFolds(codeview.FoldSettings{Context: changed.Context.Lines, Minimum: changed.Fold.Minimum})
+			reload = reload || key == "context.lines"
+		case key == "display.tabWidth":
+			app.view.SetTabWidth(changed.Display.TabWidth)
+			app.tabWidth = changed.Display.TabWidth
+			reload = true
+		case strings.HasPrefix(key, "context.") || key == "fileTypes":
+			reload = true
+		case key == "generated":
+			if app.loader != nil {
+				app.loader.Generated = changed.Generated
+			}
+			reload = true
+		case key == "ai.agent" || key == "ai.command" || key == "ai.environment":
+			if app.asker != nil {
+				agent, err := ask.Choose(changed.AI.Agent, changed.AI.Command, exec.LookPath)
+				app.asker.agent, app.asker.agentErr = agent.WithEnvironment(changed.AI.Environment), err
+			}
+		case key == "ai.quick":
+			app.quick = changed.AI.Quick
+		case strings.HasPrefix(key, "ai.explain."):
+			app.explain = changed.AI.Explain
+		case key == "github.markViewed":
+			app.markViewed = changed.GitHub.MarkViewed
+		}
 	}
 	if reload && app.loader != nil {
 		app.loader.Scope = changed.Scope()
 		app.reloadReview("")
 	}
-	value, _ := changed.Get(key)
-	app.view.Notify(key + " is " + shownValue(value) + " until goreview exits")
-	return true
 }

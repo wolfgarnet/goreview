@@ -253,7 +253,7 @@ type app struct {
 	// layers are the settings files for the repository under review, and
 	// runSettings the keys the command line changed for this run.
 	layers       []config.Layer
-	runSettings  map[string]bool
+	runSettings  map[string]string
 	settingsPage *settingsPage
 	// middle holds the code view, or the settings page in its place.
 	middle *widget.Container
@@ -323,7 +323,7 @@ func newApp(reviewed *review.Review, codeFace *text.GoTextFace, listFace *text.F
 	)))
 	result.middle.AddChild(result.view)
 	result.right.AddChild(result.banner, result.middle)
-	result.runSettings = map[string]bool{}
+	result.runSettings = map[string]string{}
 	result.newSettingsPage(listFace)
 	result.editor = result.newNoteEditor(listFace, notePlaceholder, func(note string) { result.finishNote(note, true) })
 	result.view.OnEditNote = result.editNote
@@ -374,6 +374,8 @@ func (app *app) handleEscape() bool {
 		app.finishReply("", false)
 	case app.search.open:
 		app.closeSearch()
+	case app.settingsPageOpen() && app.settingsPage.editing != nil:
+		app.stopSettingEdit()
 	case app.settingsPageOpen():
 		app.closeSettingsPage()
 	case app.asker.running:
