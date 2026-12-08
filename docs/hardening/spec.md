@@ -154,6 +154,9 @@ findings, phase by phase.
     and a Ctrl+click now say so. `Worktree.Waiting` reads a counter, not
     the mutex, which a checkout holds throughout.
   - `pickerEntry.text` has one doc comment again, below its type.
+  - The wait's status clears when no worktree is in use any more: before,
+    a switch to a pull request checked out at its head left it, and a
+    Ctrl+click said navigation waited for an agent.
 
 ## Design notes
 - The shared file is checked by what it sets once decoded, not by the keys
@@ -196,3 +199,4 @@ findings, phase by phase.
 - v7 (2026-12-08): many checks recorded in one write.
 - v8 (2026-12-08): the shared file can't turn on github.markViewed.
 - v9 (2026-12-08): navigation says when it waits for an agent.
+- v10 (2026-12-08): the wait's status clears without a worktree.

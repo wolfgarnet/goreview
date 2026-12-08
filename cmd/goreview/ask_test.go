@@ -258,4 +258,14 @@ func TestNavigationSaysItWaits(t *testing.T) {
 	waiting = false
 	application.pollIndex()
 	assert.Equal(t, "indexing Go code…", application.view.Status(), "the wait is over, the indexing not")
+
+	// The checkout comes to be at the head: no worktree, so no wait.
+	waiting = true
+	application.pollIndex()
+	require.Equal(t, navigationWaits, application.view.Status())
+	application.navigator.waiting = nil
+	application.pollIndex()
+	assert.Equal(t, "indexing Go code…", application.view.Status(), "no worktree to wait for")
+	application.navigate(codeview.Request{})
+	assert.NotContains(t, application.view.Notice(), navigationWaits)
 }

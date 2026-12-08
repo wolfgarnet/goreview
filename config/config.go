@@ -362,8 +362,9 @@ func unknownKeys(err error) []string {
 //
 // The shared file may not set what runs a program or changes what it runs
 // with: there it would run whatever a branch says for everyone who reviews
-// it. Nor may it turn on what writes to GitHub in the reviewer's name. And a key it has that this goreview doesn't know is a warning, not an
-// error: a teammate's newer goreview may have written it, and an older one
+// it. Nor may it turn on what writes to GitHub in the reviewer's name. And
+// a key it has that this goreview doesn't know is a warning, not an error:
+// a teammate's newer goreview may have written it, and an older one
 // shouldn't refuse to start.
 func decodeLayer(layer Layer, data []byte, config *Config) ([]string, error) {
 	if layer.Name != Shared {

@@ -346,18 +346,17 @@ const navigationWaits = "Go navigation waits for the AI agent to finish reading 
 func (app *app) pollIndex() {
 	navigator := app.navigator
 	// After a push the worktree moves only once an agent reading it is
-	// done, and the index waits with it: say why navigation is slow.
-	if navigator.waiting != nil {
-		if waiting := navigator.waiting(); waiting != navigator.waited {
-			navigator.waited = waiting
-			switch {
-			case waiting:
-				app.view.SetStatus(navigationWaits)
-			case navigator.index == nil:
-				app.view.SetStatus("indexing Go code…")
-			default:
-				app.view.SetStatus("")
-			}
+	// done, and the index waits with it: say why navigation is slow. With
+	// no worktree in use any more, nothing waits, and the status says so.
+	if waiting := navigator.waiting != nil && navigator.waiting(); waiting != navigator.waited {
+		navigator.waited = waiting
+		switch {
+		case waiting:
+			app.view.SetStatus(navigationWaits)
+		case navigator.index == nil:
+			app.view.SetStatus("indexing Go code…")
+		default:
+			app.view.SetStatus("")
 		}
 	}
 	select {
