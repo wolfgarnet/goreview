@@ -30,6 +30,9 @@ ai:
   command: []         # any other agent: program and arguments, reading the
                       # prompt on standard input; wins over agent.
                       # Example: [my-agent, --quiet]
+  environment: {}     # variables set for the agent; ~/ and $NAME are read.
+                      # Example: {CLAUDE_CONFIG_DIR: ~/.claude-work} picks
+                      # the account claude signs in with
   quick: []           # one-click questions in the right-click menu. Example:
                       #   - label: What could break?
                       #     question: What could this break elsewhere in the repository?

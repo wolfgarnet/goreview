@@ -344,6 +344,15 @@ ai:
   # command: [ollama, run, qwen2.5-coder]
 ```
 
+`ai.environment` sets variables for the agent. Set per repository, it picks
+the account the agent signs in with there:
+
+```yaml
+ai:
+  environment:
+    CLAUDE_CONFIG_DIR: ~/.claude-work   # sign it in once: CLAUDE_CONFIG_DIR=~/.claude-work claude auth login
+```
+
 ## Changes by group
 
 A large change is easier to read by what it does than file by file. Above

@@ -10,7 +10,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 )
 
@@ -45,6 +47,34 @@ type Agent struct {
 	// NewParser reads the agent's output; nil means plain text, all of it
 	// the answer.
 	NewParser func() Parser
+	// Environment are variables set for the agent, "NAME=value", besides
+	// goreview's own.
+	Environment []string
+}
+
+// WithEnvironment is the agent run with variables set, such as the config
+// folder that picks which account it signs in with. A value may start
+// with ~/ for the home folder and name other variables as $NAME.
+func (agent Agent) WithEnvironment(variables map[string]string) Agent {
+	names := make([]string, 0, len(variables))
+	for name := range variables {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	agent.Environment = nil
+	for _, name := range names {
+		agent.Environment = append(agent.Environment, name+"="+expandValue(variables[name]))
+	}
+	return agent
+}
+
+// expandValue reads ~/ and $NAME in a variable's value.
+func expandValue(value string) string {
+	value = os.ExpandEnv(value)
+	if home, err := os.UserHomeDir(); err == nil && (value == "~" || strings.HasPrefix(value, "~/")) {
+		value = home + value[1:]
+	}
+	return value
 }
 
 // Profiles are the agents with built-in support, in the order they are

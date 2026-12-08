@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"os"
 	"os/exec"
 	"strings"
 )
@@ -33,6 +34,9 @@ func Run(ctx context.Context, agent Agent, directory string, session string, pro
 		arguments := agent.Arguments(session)
 		command := exec.CommandContext(ctx, arguments[0], arguments[1:]...)
 		command.Dir = directory
+		if len(agent.Environment) > 0 {
+			command.Env = append(os.Environ(), agent.Environment...)
+		}
 		command.Stdin = strings.NewReader(prompt)
 		ownProcessGroup(command)
 		var stderr bytes.Buffer

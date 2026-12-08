@@ -66,6 +66,9 @@ type Config struct {
 		// gets the prompt on standard input and prints the answer; it wins
 		// over Agent.
 		Command []string `yaml:"command"`
+		// Environment are variables set for the agent, such as
+		// CLAUDE_CONFIG_DIR to pick the account it signs in with.
+		Environment map[string]string `yaml:"environment"`
 		// Quick are questions asked in one click from the context menu,
 		// besides the built-in Explain.
 		Quick []Quick `yaml:"quick"`
@@ -151,6 +154,7 @@ func Default() Config {
 	config.AI.Groups.MaxDiffLines = groups.DefaultMaxDiffLines
 	config.AI.Groups.MaxPrompt = groups.DefaultMaxPrompt
 	config.FileTypes = map[string]string{}
+	config.AI.Environment = map[string]string{}
 	return config
 }
 

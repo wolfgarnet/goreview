@@ -25,6 +25,7 @@ var fixedSettings = map[string]string{
 	"github.detect":    "the pull request is looked up at start",
 	"ai.command":       "a list: set it in a settings file",
 	"ai.quick":         "a list: set it in a settings file",
+	"ai.environment":   "a map: set it in a settings file",
 	"generated":        "a list: set it in a settings file",
 	"fileTypes":        "a map: set it in a settings file",
 }
@@ -232,7 +233,7 @@ func (app *app) applySetting(key string, text string) bool {
 		reload = true
 	case key == "ai.agent":
 		agent, err := ask.Choose(changed.AI.Agent, changed.AI.Command, exec.LookPath)
-		app.asker.agent, app.asker.agentErr = agent, err
+		app.asker.agent, app.asker.agentErr = agent.WithEnvironment(changed.AI.Environment), err
 	case strings.HasPrefix(key, "ai.explain."):
 		app.explain = changed.AI.Explain
 	case key == "github.markViewed":

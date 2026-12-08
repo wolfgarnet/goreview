@@ -150,7 +150,7 @@ func main() {
 	app.newCommitPicker(&listFace)
 	app.view.OnStepCommit = app.stepCommit
 	agent, agentErr := ask.Choose(settings.AI.Agent, settings.AI.Command, exec.LookPath)
-	app.newAskPanel(&listFace, agent, agentErr)
+	app.newAskPanel(&listFace, agent.WithEnvironment(settings.AI.Environment), agentErr)
 	app.view.OnAsk = app.startAsk
 	app.clipboard = clip.Open()
 	app.view.OnCopy = app.copyToClipboard
