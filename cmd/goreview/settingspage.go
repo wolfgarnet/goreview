@@ -43,9 +43,8 @@ type settingsPage struct {
 	read     []config.LayerValues
 	shown    []any
 	selected int
-	// target is where edits go: an index of app.layers, or len(app.layers)
-	// for this run; -1 until the page first opens and picks the private
-	// file. The modal starts at it and leaves it where it was last set.
+	// target is where edits go, an index of app.layers; -1 until the page
+	// first opens and picks the private file. The modal starts at it and leaves it where it was last set.
 	target int
 }
 

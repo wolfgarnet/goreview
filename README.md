@@ -454,15 +454,17 @@ never silently does nothing.
   committed: for example `ai.environment` picking a work account.
 
 `Ctrl`+`,` shows the settings page in place of the code: every setting's
-value, where it comes from (the default, a file, or this run), the values it
+value, where it comes from (the default, a file, or the command line), the values it
 overrides, and the files themselves. Type to filter; `Escape` closes it.
 
 A click on a setting, or `Enter`, edits it in a window over the page. Pick
-where it goes (a file, the private one at first, or this run only), then
+the file it goes in (the private one at first), then
 its value: one of its choices (`←` `→`), or typed. A list or a map, such as
 `ai.quick` or `ai.environment`, is typed as YAML: `Shift`+`Enter` adds a
 line, `Tab` indents with spaces. **Save** writes it, **Remove** takes it
-out of that file so the one below decides it, and `Escape` cancels. A file is
+out of that file so the one below decides it, and `Escape` cancels. When
+that file decides the setting, it takes effect at once; when a file above
+sets it, the window says so. A file is
 made when missing; its other settings and comments stay as they are. A
 value is checked with all the files before anything is written, and is put
 to use at once.
@@ -471,12 +473,13 @@ Every setting, with its default and what it does, is in
 [`goreview.sample.yaml`](goreview.sample.yaml). Copy the parts you want to
 change.
 
-`display.theme` colours the window: `dark`, the default, or `light`.
+`display.theme` colours the window: `dark`, the default, or `light`. It
+switches at once, keeping everything else as it is.
 
 To try a setting, tap `Shift` twice and type part of its key (`tabw` finds
 `display.tabWidth`; "settings" offers them all). Each shows its value, and
 what it does under the list. `Enter` flips a switch, offers a choice's
 values, or edits a number or text in the box; once set, the box closes and
-the change takes effect at once, until goreview exits. The font size, the theme
-and `github.detect` are read only at start: they show, but are set in a file.
+the change takes effect at once, until goreview exits. The font size and
+`github.detect` are read only at start: they show, but are set in a file.
 Lists and maps are edited on the settings page.

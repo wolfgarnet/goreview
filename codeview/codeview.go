@@ -372,6 +372,11 @@ func (view *CodeView) Refresh() {
 
 // SetSplit chooses the side-by-side layout, or unified, keeping the line at
 // the top of the view in place.
+// SetTheme colours the view with theme from the next frame.
+func (view *CodeView) SetTheme(theme Theme) {
+	view.theme = theme
+}
+
 func (view *CodeView) SetSplit(split bool) {
 	view.split = split
 	if view.file != nil {

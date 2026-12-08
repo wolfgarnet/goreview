@@ -23,7 +23,6 @@ var settingComments = config.Comments(goreview.Sample)
 var fixedSettings = map[string]string{
 	"display.fontSize": "the font is made at start; -fontsize sets it for a run",
 	"github.detect":    "the pull request is looked up at start",
-	"display.theme":    "the window is coloured at start: saved, it takes effect at the next start",
 }
 
 // onThePage is why the command line leaves a list or map to the settings
@@ -270,6 +269,8 @@ func (app *app) useSettings(changed config.Config) {
 		switch {
 		case key == "display.layout":
 			app.view.SetSplit(changed.Display.Layout == "split")
+		case key == "display.theme":
+			app.switchTheme(codeview.Themes[changed.Display.Theme])
 		case key == "fold.minimum" || key == "context.lines":
 			app.view.SetFolds(codeview.FoldSettings{Context: changed.Context.Lines, Minimum: changed.Fold.Minimum})
 			reload = reload || key == "context.lines"

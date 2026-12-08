@@ -187,6 +187,19 @@ func (app *app) usePull(directory string, folder string, opened github.Opened, d
 	}
 }
 
+// showDescription shows the pull request's description, if one is open.
+func (app *app) showDescription() {
+	pull := app.pull
+	if pull.opened.Pull.Number == 0 {
+		return
+	}
+	body := markdown.Render(pull.opened.Pull.Body, app.markdownStyle())
+	if body == "" {
+		body = "No description."
+	}
+	pull.area.SetText(body)
+}
+
 // showPull shows what was last read of the pull request.
 func (app *app) showPull() {
 	pull := app.pull
@@ -198,11 +211,7 @@ func (app *app) showPull() {
 	}
 	pull.hasDiscussion = false
 	app.showBanner()
-	body := markdown.Render(pull.opened.Pull.Body, app.markdownStyle())
-	if body == "" {
-		body = "No description."
-	}
-	pull.area.SetText(body)
+	app.showDescription()
 	app.readDiscussion()
 	if pull.detected {
 		return

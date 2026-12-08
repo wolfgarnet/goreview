@@ -33,7 +33,6 @@ func TestTargetTooltips(t *testing.T) {
 	assert.Contains(t, application.targetTooltip(1), "shared with everyone who clones it: ")
 	assert.Contains(t, application.targetTooltip(1), ".goreview.yml", "the file there")
 	assert.Contains(t, application.targetTooltip(2), "never committed")
-	assert.Equal(t, "Use the value until goreview exits. No file changes.", application.targetTooltip(3))
 }
 
 func TestButtonsHaveTooltips(t *testing.T) {

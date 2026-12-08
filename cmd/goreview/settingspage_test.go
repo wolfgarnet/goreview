@@ -2,6 +2,7 @@ package main
 
 import (
 	"image"
+	"image/color"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/wolfgarnet/goreview/codeview"
 	"github.com/wolfgarnet/goreview/config"
 )
 
@@ -221,18 +223,27 @@ func TestSettingModalChoices(t *testing.T) {
 	assert.Equal(t, "unified", application.settings.Display.Layout, "the user's value shows through")
 	assert.Equal(t, "display.layout unified user (default: unified)", pageRows(application)["display.layout"])
 
+	application.applySetting("github.markViewed", "false") // the command line, for the session
 	modal = editInModal(t, application, "github.markViewed")
 	assert.Equal(t, []string{"true", "false"}, modal.choices, "a switch")
-	application.chooseModalTarget(3) // this run
+	application.chooseModalTarget(2) // private
 	application.chooseModalValue("true")
 	application.saveSettingModal()
-	assert.True(t, application.markViewed)
-	assert.Equal(t, "true", application.runSettings["github.markViewed"])
+	assert.True(t, application.markViewed, "saved where it decides: in use, the session's value dropped")
+	assert.Empty(t, application.runSettings)
 
+	application.applySetting("github.markViewed", "false")
 	editInModal(t, application, "github.markViewed")
 	application.removeFromModal()
-	assert.False(t, application.markViewed)
+	assert.Equal(t, config.Default().GitHub.MarkViewed, application.markViewed, "the default decides again")
 	assert.Empty(t, application.runSettings)
+}
+
+func TestSettingModalSavesToFilesOnly(t *testing.T) {
+	application := settingsApp(t)
+	application.openSettingsPage()
+	modal := editInModal(t, application, "display.layout")
+	assert.Len(t, modal.targets, len(application.layers), "a button per file, nothing else")
 }
 
 func TestSettingModalRefuses(t *testing.T) {
@@ -241,10 +252,6 @@ func TestSettingModalRefuses(t *testing.T) {
 	application.openSettingsPage()
 
 	modal := editInModal(t, application, "display.fontSize")
-	application.chooseModalTarget(3)
-	application.saveSettingModal()
-	assert.True(t, application.settingModalOpen())
-	assert.Contains(t, modal.status.Label, "can't change while goreview runs")
 	assert.Contains(t, application.settingValues("display.fontSize"), "Read only at start")
 
 	application.chooseModalTarget(2)
@@ -277,7 +284,6 @@ func TestSettingModalEditsAListAsYAML(t *testing.T) {
 	application.closeSettingModal()
 
 	modal = editInModal(t, application, "ai.environment")
-	application.chooseModalTarget(3) // this run
 	modal.box.SetText("CLAUDE_CONFIG_DIR: ~/.claude-work")
 	application.saveSettingModal()
 	assert.Equal(t, map[string]string{"CLAUDE_CONFIG_DIR": "~/.claude-work"}, application.settings.AI.Environment)
@@ -335,18 +341,28 @@ func TestSettingModalTheme(t *testing.T) {
 	application := settingsApp(t)
 	page := application.settingsPage
 	application.openSettingsPage()
+	background := application.theme.Background // as a widget holds it
 
 	modal := editInModal(t, application, "display.theme")
 	assert.Equal(t, []string{"dark", "light"}, modal.choices)
 	assert.Equal(t, "dark", modal.chosen)
-	application.chooseModalTarget(3) // this run
+	application.chooseModalTarget(1) // repository; private doesn't set it
 	application.chooseModalValue("light")
 	application.saveSettingModal()
-	assert.Contains(t, modal.status.Label, "can't change while goreview runs")
-	assert.True(t, application.settingModalOpen(), "refused: the modal stays")
+	assert.Equal(t, "Saved display.theme to repository · now light", page.notice.Label)
+	assert.Equal(t, codeview.LightTheme.Background, application.palette.Background, "repository decides it: switched")
+	assert.Equal(t, rgba(codeview.LightTheme.Background), rgba(background), "what was made with the theme follows it")
 
-	application.chooseModalTarget(2) // private
+	editInModal(t, application, "display.theme")
+	application.chooseModalTarget(0) // user, under repository
+	application.chooseModalValue("dark")
 	application.saveSettingModal()
-	assert.Equal(t, "Saved display.theme to private · now light · takes effect on the next start", page.notice.Label)
-	assert.Contains(t, fileText(t, application.layers[2].Base), "theme: light")
+	assert.Equal(t, "Saved display.theme to user · now light · repository still decides it", page.notice.Label)
+	assert.Contains(t, fileText(t, application.layers[0].Base), "theme: dark")
+	assert.Equal(t, rgba(codeview.LightTheme.Background), rgba(background), "not switched")
+}
+
+func rgba(colour color.Color) [4]uint32 {
+	red, green, blue, alpha := colour.RGBA()
+	return [4]uint32{red, green, blue, alpha}
 }

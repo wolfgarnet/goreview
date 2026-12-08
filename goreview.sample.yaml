@@ -24,7 +24,7 @@ display:
   tabWidth: 4         # columns a tab spans, in code and notes
   fontSize: 14        # before HiDPI scaling; -fontsize overrides
   layout: unified     # unified, or split: old and new side by side (s switches)
-  theme: dark         # dark or light; takes effect at the next start
+  theme: dark         # dark or light
 
 ai:
   agent: ""           # claude, codex or gemini; empty: the first found on PATH

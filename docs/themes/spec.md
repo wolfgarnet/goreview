@@ -39,9 +39,9 @@ the chosen theme, so a theme added later is one table of colours.
    by `display.theme` (default `dark`) and read when goreview starts,
    like the font size. The settings page and command line show it as a
    choice, saying it takes effect at the next start.
-3. **Switch while running.** Choosing a theme remakes the window's
-   widgets from it, keeping the review where it was: the file, the
-   scroll, the panels open, their sizes and the text typed in them.
+3. **Switch while running.** Choosing a theme recolours the window,
+   keeping the review where it was: the file, the scroll, the panels
+   open, their sizes and the text typed in them.
 
 ## Built
 - **Phase 1:**
@@ -68,6 +68,26 @@ the chosen theme, so a theme added later is one table of colours.
     says it takes effect on the next start.
   - `gofmt` fixes to two files left by phase 1's import cleanup.
 
+- **Phase 3:**
+  - Not by remaking the widgets, as planned, but by colours that read
+    the theme in use: `Theme.Live` gives a theme whose every colour reads
+    its field of `app.palette` when used. The window is made with it, so
+    a switch is setting `app.palette`, and the review, panels, scroll and
+    typed text stay as they are because nothing is remade.
+  - The library draws text with its colour each frame, but turned a
+    background colour into an image once. In the fork, a background made
+    from colours now draws a white pixel tinted with each colour as it is
+    when drawn. That covers backgrounds, buttons, list rows and tooltips,
+    the library's own included. A first try repainted the image when a
+    colour changed; it is gone, as drawing from the colour needs no state.
+  - Markdown has its colours written into the text, so a switch sets
+    again what shows Markdown: the AI answer, the discussion entry or
+    hint, the pull request's description, and the send preview.
+    `showDescription` was split from `showPull` for this.
+  - The code view takes the new theme with `SetTheme`.
+  - `display.theme` is no longer read only at start: saved to the file
+    that decides it, the window switches at once.
+
 ## Design notes
 - A theme is a `Theme` value with a name; `codeview.Themes` maps names to
   them, so the setting's choices come from one place.
@@ -91,3 +111,4 @@ the chosen theme, so a theme added later is one table of colours.
 - v2 (2026-12-08): light only besides dark; switching while running kept.
 - v3 (2026-12-08): phase 1 built.
 - v4 (2026-12-08): phase 2 built.
+- v5 (2026-12-08): phase 3 built: live colours, not remade widgets.

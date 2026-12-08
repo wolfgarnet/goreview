@@ -168,7 +168,12 @@ func (app *app) fillDiscussion() {
 	}
 	panel.list.SetEntries(panel.entries)
 	panel.title.Label = discussionTitle(discussion, len(entries))
-	panel.area.SetText(markdown.Text("Click an entry to read it; a thread or a check's message also goes to its line. Escape closes.", hexColour(app.theme.Dim)))
+	panel.area.SetText(app.discussionHint())
+}
+
+// discussionHint is what the panel says when no entry is read.
+func (app *app) discussionHint() string {
+	return markdown.Text("Click an entry to read it; a thread or a check's message also goes to its line. Escape closes.", hexColour(app.theme.Dim))
 }
 
 // discussionTitle heads the panel, saying when GitHub has more than were

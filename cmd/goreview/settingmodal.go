@@ -16,7 +16,8 @@ import (
 	"github.com/wolfgarnet/goreview/textedit/editor"
 )
 
-// thisRun is the target of edits that last until goreview exits.
+// thisRun names a value set on the command line, which lasts until
+// goreview exits.
 const thisRun = "this run"
 
 // Lines the value box grows to before it scrolls: a list or map, a text,
@@ -91,7 +92,7 @@ func (app *app) openSettingModal(key string) {
 
 	targets := row()
 	targets.AddChild(heading("Save to"))
-	for index, name := range append(app.layerNames(), thisRun) {
+	for index, name := range app.layerNames() {
 		chosen := index
 		button := app.newButton(face, name, app.targetTooltip(index), func() { app.chooseModalTarget(chosen) })
 		modal.targets = append(modal.targets, button)
@@ -198,9 +199,6 @@ func (app *app) openSettingModal(key string) {
 // targetTooltip says what saving to a target means: the file and whom it
 // is for, or this run.
 func (app *app) targetTooltip(target int) string {
-	if target >= len(app.layers) {
-		return "Use the value until goreview exits. No file changes."
-	}
 	layer := app.layers[target]
 	file := homeShort(layer.Base) + ".yaml"
 	if read := app.settingsPage.read; target < len(read) && read[target].File != "" {
@@ -258,10 +256,7 @@ func (app *app) closeSettingModal() {
 // targetName is where edits go now.
 func (app *app) targetName() string {
 	page := app.settingsPage
-	if page.target < 0 || page.target >= len(app.layers) {
-		return thisRun
-	}
-	return app.layers[page.target].Name
+	return app.layers[max(0, page.target)].Name
 }
 
 // layerNames are the settings files' names, lowest first.
@@ -411,23 +406,17 @@ func (app *app) removeFromModal() {
 	app.setPageText(app.settingsPage.notice, notice)
 }
 
-// writeSetting sets a setting where edits go and puts it to use. It says
-// what came of it, or why it was refused, with ok false.
+// writeSetting sets a setting where edits go and puts it to use when that
+// file decides it. It says what came of it, or why it was refused, with
+// ok false.
 func (app *app) writeSetting(key string, text string) (string, bool) {
 	page := app.settingsPage
-	if page.target >= len(app.layers) {
-		if fixed := fixedSettings[key]; fixed != "" {
-			return key + " can't change while goreview runs: " + fixed, false
-		}
-		if _, err := app.settings.With(key, text); err != nil {
-			return err.Error(), false
-		}
-		app.applySetting(key, text)
-		return app.afterSettingEdit(key, "Set "+key+" for this run"), true
-	}
 	if err := config.Set(app.layers, page.target, key, text); err != nil {
 		return err.Error(), false
 	}
+	// The files decide again: a value set on the command line for the
+	// session would otherwise hide what was saved.
+	delete(app.runSettings, key)
 	return app.afterSettingEdit(key, "Saved "+key+" to "+app.targetName()), true
 }
 
@@ -435,19 +424,13 @@ func (app *app) writeSetting(key string, text string) (string, bool) {
 // it, or the default, decide it again.
 func (app *app) removeSetting(key string) (string, bool) {
 	page := app.settingsPage
-	if page.target >= len(app.layers) {
-		if _, ok := app.runSettings[key]; !ok {
-			return key + " isn't set for this run", false
-		}
-		delete(app.runSettings, key)
-		return app.afterSettingEdit(key, "Removed "+key+" from this run"), true
-	}
 	if _, ok := page.read[page.target].Values[key]; !ok {
 		return key + " isn't set in " + app.targetName(), false
 	}
 	if err := config.Remove(app.layers, page.target, key); err != nil {
 		return err.Error(), false
 	}
+	delete(app.runSettings, key)
 	return app.afterSettingEdit(key, "Removed "+key+" from "+app.targetName()), true
 }
 
@@ -467,7 +450,7 @@ func (app *app) afterSettingEdit(key string, done string) string {
 	if source := app.settingSource(key); source != app.targetName() && !strings.HasPrefix(done, "Removed") {
 		notice += " · " + source + " still decides it"
 	}
-	if fixedSettings[key] != "" && page.target < len(app.layers) {
+	if fixedSettings[key] != "" {
 		notice += " · takes effect on the next start"
 	}
 	return notice

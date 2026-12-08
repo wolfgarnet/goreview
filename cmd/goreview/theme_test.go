@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/wolfgarnet/goreview/ask"
 	"github.com/wolfgarnet/goreview/codeview"
 	"github.com/wolfgarnet/goreview/config"
 )
@@ -99,5 +100,22 @@ func TestThemeSetting(t *testing.T) {
 		})
 	}
 	assert.Equal(t, codeview.ThemeNames, settingChoices["display.theme"], "picked from a list")
-	assert.NotEmpty(t, fixedSettings["display.theme"], "said to take effect at the next start")
+	assert.Empty(t, fixedSettings["display.theme"], "it switches while goreview runs")
+}
+
+func TestSwitchThemeRecoloursMarkdown(t *testing.T) {
+	agent := ask.Agent{Name: "fixed", Arguments: func(string) []string {
+		return []string{"sh", "-c", "echo '**one**'"}
+	}}
+	application := askApp(t, agent)
+	application.startAsk(application.view.Review().Files[0], 0, "")
+	answer(t, application, "What?")
+	dark := hexColour(codeview.DarkTheme.Strong)
+	assert.Contains(t, application.asker.area.GetText(), "[color="+dark+"]one")
+
+	application.switchTheme(codeview.LightTheme)
+	application.renderAsk()
+	light := hexColour(codeview.LightTheme.Strong)
+	assert.Contains(t, application.asker.area.GetText(), "[color="+light+"]one", "the answer's Markdown in the new colours")
+	assert.NotContains(t, application.asker.area.GetText(), "[color="+dark+"]")
 }

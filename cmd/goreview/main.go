@@ -219,8 +219,11 @@ type app struct {
 	// waits for, when it isn't a fetch.
 	blockedFixed bool
 	working      *work
-	// theme colours the window; the view keeps its own copy.
-	theme codeview.Theme
+	// palette is the theme in use; theme reads it, colour by colour, each
+	// time a colour is used, so the window follows a switch. The view
+	// keeps its own copy.
+	palette codeview.Theme
+	theme   codeview.Theme
 	// blockedCancel is what Escape does, instead of cancelling a fetch;
 	// blockedAside is what Enter does, letting the work go on behind the
 	// window; blockedDetail says how the work goes. Each nil for none.
@@ -286,7 +289,8 @@ type app struct {
 }
 
 func newApp(reviewed *review.Review, codeFace *text.GoTextFace, listFace *text.Face, scale float64, viewSettings codeview.Settings) *app {
-	result := &app{scale: scale, tabWidth: viewSettings.TabWidth, theme: viewSettings.Theme}
+	result := &app{scale: scale, tabWidth: viewSettings.TabWidth}
+	result.startTheme(viewSettings.Theme)
 
 	root := widget.NewContainer(
 		widget.ContainerOpts.BackgroundImage(image.NewNineSliceColor(result.theme.Background)),

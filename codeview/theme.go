@@ -2,6 +2,7 @@ package codeview
 
 import (
 	"image/color"
+	"reflect"
 
 	"github.com/wolfgarnet/goreview/syntax"
 )
@@ -84,6 +85,45 @@ func (theme Theme) Dimmed(colour color.Color) color.Color {
 
 func hex(value uint32) color.NRGBA {
 	return color.NRGBA{uint8(value >> 16), uint8(value >> 8), uint8(value), 0xff}
+}
+
+// Live is a theme whose colours read theme's each time they are used, so
+// what is made with it follows when theme changes in place, as when the
+// reviewer picks another: text drawn, and with the window library,
+// backgrounds made from colours.
+func (theme *Theme) Live() Theme {
+	var live Theme
+	source := reflect.ValueOf(theme).Elem()
+	target := reflect.ValueOf(&live).Elem()
+	colourType := reflect.TypeFor[color.Color]()
+	for index := range source.NumField() {
+		if source.Field(index).Type() != colourType {
+			continue
+		}
+		slot := source.Field(index).Addr().Interface().(*color.Color)
+		target.Field(index).Set(reflect.ValueOf(&liveColour{read: func() color.Color { return *slot }}))
+	}
+	live.Syntax = map[syntax.Kind]color.Color{}
+	for kind := range theme.Syntax {
+		live.Syntax[kind] = &liveColour{read: func() color.Color { return theme.Syntax[kind] }}
+	}
+	for index := range theme.Groups {
+		live.Groups = append(live.Groups, &liveColour{read: func() color.Color {
+			groups := theme.Groups // another theme may have fewer
+			return groups[index%len(groups)]
+		}})
+	}
+	return live
+}
+
+// liveColour is a colour read when it is used. A pointer, so it can key
+// the library's maps.
+type liveColour struct {
+	read func() color.Color
+}
+
+func (colour *liveColour) RGBA() (uint32, uint32, uint32, uint32) {
+	return colour.read().RGBA()
 }
 
 // ThemeNames are the themes there are, the default first: the values of

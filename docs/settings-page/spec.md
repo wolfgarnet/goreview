@@ -155,6 +155,11 @@ of a file so the one below shows through, or set it for this run only.
   status line, and Save, Remove and Cancel. A switch or a setting with
   choices shows them as buttons (`←` `→`); any other value is typed, a
   list or map as YAML. The target picked is kept for the next edit.
+- **Files only (v9).** "Save to" offers the files, not "this run": a save
+  takes effect at once when the file decides the setting, so trying a
+  value is saving it to the private file. Saving or removing a setting
+  drops a value the command line set for the session, so the files
+  decide again. The command line still sets values for the session.
 - The modal is a widget tree of its own, updated instead of the window
   while open, so nothing under it takes a key or a click. A click outside
   it or `Escape` cancels.
@@ -218,3 +223,4 @@ of a file so the one below shows through, or set it for this run only.
   Enter; the page lays out again when its texts change.
 - v7 (2026-12-08): fixed button names, Tab indents, text cursor.
 - v8 (2026-12-08): tooltips on buttons.
+- v9 (2026-12-08): "this run" left the modal; a save drops the command line's value.
