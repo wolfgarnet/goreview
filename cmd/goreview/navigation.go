@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/ebitenui/ebitenui/image"
+	"github.com/ebitenui/ebitenui/input"
 	"github.com/ebitenui/ebitenui/widget"
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
@@ -78,6 +79,8 @@ type fixedHeight struct {
 	dragStart   int
 	heightStart int
 	hovering    bool
+	// scale sizes the grip.
+	scale float64
 }
 
 // newResizable is a pane under the code with a draggable top edge. Its
@@ -87,6 +90,7 @@ func newResizable(container *widget.Container, height int, scale float64) *fixed
 		Container: container,
 		height:    height,
 		resizable: true,
+		scale:     scale,
 		grab:      int(6 * scale),
 		minimum:   int(80 * scale),
 		keepCode:  int(160 * scale),
@@ -128,14 +132,10 @@ func (wrapper *fixedHeight) resize(updateObject *widget.UpdateObject) {
 			}
 		}
 	}
-	hovering := onEdge || wrapper.dragging
-	if hovering != wrapper.hovering {
-		wrapper.hovering = hovering
-		if hovering {
-			ebiten.SetCursorShape(ebiten.CursorShapeNSResize)
-		} else {
-			ebiten.SetCursorShape(ebiten.CursorShapeDefault)
-		}
+	// Every tick: the UI puts the cursor back to the arrow on each update.
+	wrapper.hovering = onEdge || wrapper.dragging
+	if wrapper.hovering {
+		input.SetCursorShape(input.CURSOR_NSRESIZE)
 	}
 }
 
@@ -154,6 +154,8 @@ type sideWidth struct {
 	dragStart  int
 	widthStart int
 	hovering   bool
+	// scale sizes the grip.
+	scale float64
 }
 
 func newSideWidth(container *widget.Container, width int, gap int, scale float64) *sideWidth {
@@ -161,6 +163,7 @@ func newSideWidth(container *widget.Container, width int, gap int, scale float64
 		Container: container,
 		width:     width,
 		gap:       gap,
+		scale:     scale,
 		minimum:   int(160 * scale),
 		keepCode:  int(400 * scale),
 	}
@@ -195,18 +198,20 @@ func (wrapper *sideWidth) Update(updateObject *widget.UpdateObject) {
 			}
 		}
 	}
-	hovering := onEdge || wrapper.dragging
-	if hovering != wrapper.hovering {
-		wrapper.hovering = hovering
-		if hovering {
-			ebiten.SetCursorShape(ebiten.CursorShapeEWResize)
-		} else {
-			ebiten.SetCursorShape(ebiten.CursorShapeDefault)
-		}
+	wrapper.hovering = onEdge || wrapper.dragging
+	if wrapper.hovering {
+		input.SetCursorShape(input.CURSOR_EWRESIZE)
 	}
 	if !wrapper.dragging {
 		wrapper.Container.Update(updateObject)
 	}
+}
+
+// gripSize is how long and thick a drag grip is drawn, for an edge where a
+// drag starts within reach pixels: long along the edge, thin across it.
+func gripSize(reach int, scale float64) (float32, float32) {
+	pixel := max(1, int(scale))
+	return float32(reach*8 + 4*pixel), float32(max(2, reach/3) + pixel)
 }
 
 // Render draws a grip in the gap, brighter while the mouse is on it.
@@ -217,7 +222,7 @@ func (wrapper *sideWidth) Render(screen *ebiten.Image) {
 	if wrapper.hovering {
 		shade = codeview.DarkTheme.Dim
 	}
-	height, thickness := float32(wrapper.gap*8), float32(max(2, wrapper.gap/3))
+	height, thickness := gripSize(wrapper.gap, wrapper.scale)
 	x := float32(rect.Max.X) + (float32(wrapper.gap)-thickness)/2
 	y := float32(rect.Min.Y) + (float32(rect.Dy())-height)/2
 	vector.DrawFilledRect(screen, x, y, thickness, height, shade, false)
@@ -235,7 +240,7 @@ func (wrapper *fixedHeight) Render(screen *ebiten.Image) {
 	if wrapper.hovering {
 		shade = codeview.DarkTheme.Dim
 	}
-	width, thickness := float32(wrapper.grab*8), float32(max(2, wrapper.grab/3))
+	width, thickness := gripSize(wrapper.grab, wrapper.scale)
 	x := float32(rect.Min.X) + (float32(rect.Dx())-width)/2
 	y := float32(rect.Min.Y) + (float32(wrapper.grab)-thickness)/2
 	vector.DrawFilledRect(screen, x, y, width, thickness, shade, false)

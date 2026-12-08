@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/ebitenui/ebitenui/input"
 	"github.com/ebitenui/ebitenui/widget"
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
@@ -133,8 +134,6 @@ type CodeView struct {
 	// click would do something (References set when Shift is held too).
 	OnHover func(request Request) (start int, length int, clickable bool)
 	hover   hoverMark
-	// pointer is set while the mouse cursor is the hand, to set it once.
-	pointer bool
 	// annotations are what the app put under lines, per file; opened holds
 	// the ones the reviewer opened or closed, by key.
 	annotations map[*review.File][]Annotation
@@ -1197,13 +1196,10 @@ func (view *CodeView) handleMouse() {
 	} else if view.hover.active || view.hover.queryValid {
 		view.clearHover()
 	}
-	if view.hover.active != view.pointer {
-		view.pointer = view.hover.active
-		if view.pointer {
-			ebiten.SetCursorShape(ebiten.CursorShapePointer)
-		} else {
-			ebiten.SetCursorShape(ebiten.CursorShapeDefault)
-		}
+	if view.hover.active {
+		// Every tick: the UI puts the cursor back to the arrow on each
+		// update and sets the shape asked for during it.
+		input.SetCursorShape(input.CURSOR_POINTER)
 	}
 
 	// The mouse's back button goes back, as in a browser.

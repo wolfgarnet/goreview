@@ -361,7 +361,9 @@ the file list, **By group** lists the changes in groups instead, each with
 how many of its changes are checked:
 
 - `Shift`+`G` asks the AI agent to group the changes by the functionality
-  they serve, in the background; `Escape` stops it. It is sent every
+  they serve. The window waits, saying how it goes; `Enter` lets it work
+  on behind while you keep reviewing, with its progress above the list,
+  and `Escape` stops it. It is sent every
   change, the function or type around it, its diff (up to
   `ai.groups.maxDiffLines` lines), the pull request's description and the
   commit messages. The groups nest up to three levels, in the order they
@@ -455,12 +457,12 @@ never silently does nothing.
 value, where it comes from (the default, a file, or this run), the values it
 overrides, and the files themselves. Type to filter; `Escape` closes it.
 
-Edits go to the file chosen at the top, the private one at first, or to
-this run only. `Enter` flips a switch or edits a value (`↑` `↓` go through
-a setting's choices; `Enter` saves, `Escape` cancels), and `Ctrl`+`Delete`
-takes a setting out of the file so the one below decides it. A list or a
-map, such as `ai.quick` or `ai.environment`, opens as YAML in a box under
-the list: `Shift`+`Enter` adds a line, `Tab` indents with spaces. A file is
+A click on a setting, or `Enter`, edits it in a window over the page. Pick
+where it goes (a file, the private one at first, or this run only), then
+its value: one of its choices (`←` `→`), or typed. A list or a map, such as
+`ai.quick` or `ai.environment`, is typed as YAML: `Shift`+`Enter` adds a
+line, `Tab` indents with spaces. **Save** writes it, **Remove** takes it
+out of that file so the one below decides it, and `Escape` cancels. A file is
 made when missing; its other settings and comments stay as they are. A
 value is checked with all the files before anything is written, and is put
 to use at once.

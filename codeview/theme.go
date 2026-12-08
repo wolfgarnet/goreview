@@ -38,6 +38,17 @@ type Theme struct {
 	ScrollTrack          color.Color
 	ScrollThumb          color.Color
 	Syntax               map[syntax.Kind]color.Color
+
+	// Buttons: Button at rest, then under the mouse and pressed. On is a
+	// button of a set that is chosen, as By group; Picked a value chosen
+	// in a modal, which has to stand out more.
+	Button, ButtonHover, ButtonPressed       color.Color
+	ButtonOn, ButtonOnHover, ButtonOnPressed color.Color
+	Picked, PickedHover, PickedPressed       color.Color
+	// Overlay dims the window behind a modal.
+	Overlay color.Color
+	// Creature draws the cow that looks on while work goes on.
+	Creature color.Color
 }
 
 // Dimmed fades a text colour, for code in a change already checked off.
@@ -84,6 +95,17 @@ var DarkTheme = Theme{
 	Hover:                color.NRGBA{0x38, 0x8b, 0xfd, 0x33},
 	ScrollTrack:          hex(0x10151c),
 	ScrollThumb:          color.NRGBA{0x8b, 0x94, 0x9e, 0x40},
+	Button:               hex(0x30363d),
+	ButtonHover:          hex(0x3d444d),
+	ButtonPressed:        hex(0x48505a),
+	ButtonOn:             hex(0x48505a),
+	ButtonOnHover:        hex(0x525a64),
+	ButtonOnPressed:      hex(0x5a626c),
+	Picked:               hex(0x2f5a8f),
+	PickedHover:          hex(0x38669e),
+	PickedPressed:        hex(0x4272ad),
+	Overlay:              color.NRGBA{0, 0, 0, 0x99},
+	Creature:             hex(0xe3b341),
 	Syntax: map[syntax.Kind]color.Color{
 		syntax.Plain:    hex(0xe6edf3),
 		syntax.Keyword:  hex(0xff7b72),

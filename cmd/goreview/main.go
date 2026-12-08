@@ -218,7 +218,13 @@ type app struct {
 	// waits for, when it isn't a fetch.
 	blockedFixed bool
 	working      *work
-	face         *text.Face
+	// blockedCancel is what Escape does, instead of cancelling a fetch;
+	// blockedAside is what Enter does, letting the work go on behind the
+	// window; blockedDetail says how the work goes. Each nil for none.
+	blockedCancel func()
+	blockedAside  func()
+	blockedDetail func() string
+	face          *text.Face
 	// commands is the command line Shift Shift opens.
 	commands *commandLine
 	// grouper shows the changes by group.
@@ -255,6 +261,8 @@ type app struct {
 	layers       []config.Layer
 	runSettings  map[string]string
 	settingsPage *settingsPage
+	// settingModal edits a setting over the page, nil when closed.
+	settingModal *settingModal
 	// middle holds the code view, or the settings page in its place.
 	middle *widget.Container
 	// left holds the commit picker, when the range has one, and the files.
@@ -344,7 +352,9 @@ func newApp(reviewed *review.Review, codeFace *text.GoTextFace, listFace *text.F
 	result.left.AddChild(&fixedHeight{Container: widget.NewContainer()}, widget.NewContainer(), result.list)
 	root.AddChild(newSideWidth(result.left, int(380*scale), int(6*scale), scale))
 	root.AddChild(result.right)
-	result.ui = &ebitenui.UI{Container: root}
+	// Tab is the text editors' own (it types a tab), not a move between
+	// widgets: nothing in the window is reached by Tab.
+	result.ui = &ebitenui.UI{Container: root, DisableDefaultFocus: true}
 
 	if len(result.entries) > 0 {
 		result.list.SetSelectedEntry(result.entries[0])
@@ -374,8 +384,6 @@ func (app *app) handleEscape() bool {
 		app.finishReply("", false)
 	case app.search.open:
 		app.closeSearch()
-	case app.settingsPageOpen() && app.settingsPage.editing != nil:
-		app.stopSettingEdit()
 	case app.settingsPageOpen():
 		app.closeSettingsPage()
 	case app.asker.running:
@@ -646,13 +654,36 @@ func (app *app) Update() error {
 	if app.blocked != "" {
 		// Loading: the window takes no input, so nothing the reviewer does
 		// meanwhile lands when it is done. Escape cancels.
-		if !app.blockedFixed && inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
-			app.cancelFetch()
+		switch {
+		case !app.blockedFixed && inpututil.IsKeyJustPressed(ebiten.KeyEscape):
+			cancel := app.blockedCancel
 			app.unblock()
-			app.view.Notify("Cancelled")
+			if cancel != nil {
+				cancel()
+			} else {
+				app.cancelFetch()
+				app.view.Notify("Cancelled")
+			}
+		case app.blockedAside != nil && (inpututil.IsKeyJustPressed(ebiten.KeyEnter) || inpututil.IsKeyJustPressed(ebiten.KeyNumpadEnter)):
+			aside := app.blockedAside
+			app.unblock()
+			aside()
 		}
 		app.pollPull()
 		app.pollWork()
+		app.pollGroups()
+		return nil
+	}
+	if app.settingModalOpen() {
+		// Modal: the window waits, but reads still land.
+		app.updateSettingModal()
+		app.updateTextCursor()
+		app.pollIndex()
+		app.pollPull()
+		app.pollDiscussion()
+		app.pollDetect()
+		app.pollViewed()
+		app.pollGroups()
 		return nil
 	}
 	typing := app.settingsPageOpen() || app.editor.isOpen() || app.searchHasKeys() || app.askHasKeys() || app.pullListHasKeys() || app.sendHasKeys() || app.replyHasKeys()
@@ -690,11 +721,13 @@ func (app *app) Update() error {
 	// or the question.
 	app.view.Suspended = typing
 	app.ui.Update()
+	app.updateTextCursor()
 	return nil
 }
 
 func (app *app) Draw(screen *ebiten.Image) {
 	app.ui.Draw(screen)
+	app.drawSettingModal(screen)
 	app.drawCommandLine(screen)
 	app.drawBlocked(screen)
 }

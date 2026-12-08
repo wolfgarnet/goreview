@@ -547,3 +547,45 @@ func TestGroupingInBatchesFails(t *testing.T) {
 	assert.Equal(t, "Grouping failed describing files, 2 of 2: the answer holds no JSON", application.groupStatus())
 	assert.Equal(t, "", application.grouper.set.Agent, "the groups on show are kept")
 }
+
+func TestGroupingBlocksTheWindow(t *testing.T) {
+	folder := t.TempDir()
+	application := groupsApp(t, folder, fakeAgent(t, folder, groupsAnswer))
+	application.startGrouping()
+	assert.Equal(t, "Grouping the changes with fake", application.blocked, "the window waits")
+	require.NotNil(t, application.blockedDetail)
+	assert.Equal(t, "Thinking\nEnter keeps reviewing while it works · Escape stops it", application.blockedDetail())
+	waitForGroups(t, application)
+	application.pollGroups()
+	assert.Equal(t, "", application.blocked, "done: the window back")
+	assert.Equal(t, "Grouped by fake · 1 change placed in Ungrouped", application.groupStatus())
+}
+
+func TestGroupingSetAside(t *testing.T) {
+	folder := t.TempDir()
+	application := groupsApp(t, folder, sequenceAgent(t, folder, `{"files": {"a.go": "Raises."}}`, `{"files": {"lib/b.go": "Adds B."}}`, groupsAnswer))
+	application.settings.AI.Groups.MaxPrompt = 1
+	application.startGrouping()
+	assert.Equal(t, "Describing files, 1 of 2 · thinking", strings.Split(application.blockedDetail(), "\n")[0])
+
+	aside := application.blockedAside
+	application.unblock()
+	aside()
+	assert.Equal(t, "", application.blocked)
+	assert.True(t, application.grouper.running, "it goes on behind")
+	assert.Contains(t, application.groupStatus(), "Grouping…", "the line above the list says how far")
+	waitForGroups(t, application)
+	assert.Equal(t, "", application.blocked, "and the window isn't blocked when it ends")
+}
+
+func TestGroupingStoppedFromTheModal(t *testing.T) {
+	folder := t.TempDir()
+	application := groupsApp(t, folder, ask.Agent{Name: "slow", Arguments: func(string) []string { return []string{"sh", "-c", "sleep 5"} }})
+	application.startGrouping()
+	cancel := application.blockedCancel
+	require.NotNil(t, cancel)
+	application.unblock()
+	cancel()
+	assert.False(t, application.grouper.running)
+	assert.Equal(t, "Grouping stopped", application.groupStatus())
+}

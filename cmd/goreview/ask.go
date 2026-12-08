@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	stdimage "image"
-	"image/color"
 	"os"
 	"strings"
 	"time"
@@ -144,8 +143,8 @@ func (app *app) newAskPanel(face *text.Face, agent ask.Agent, agentErr error) {
 		widget.RowLayoutOpts.Padding(&widget.Insets{Left: int(10 * scale), Top: int(4 * scale), Bottom: int(4 * scale)}),
 	)))
 	buttons.AddChild(
-		app.newButton(face, "Save answer as note", app.saveAnswerAsNote),
-		app.newButton(face, "Copy answer", app.copyAnswer),
+		app.newButton(face, "Save answer as note", "Keep the answer as a note on the change it is about.", app.saveAnswerAsNote),
+		app.newButton(face, "Copy answer", "Copy the answer to the clipboard.", app.copyAnswer),
 	)
 	container := widget.NewContainer(
 		widget.ContainerOpts.BackgroundImage(image.NewNineSliceColor(theme.HeaderBackground)),
@@ -469,14 +468,13 @@ func (app *app) askHasKeys() bool {
 }
 
 // newButton makes a small button in the tool's style.
-func (app *app) newButton(face *text.Face, label string, clicked func()) *widget.Button {
+// newButton makes a button in the tool's style, with a tooltip saying what
+// it does.
+func (app *app) newButton(face *text.Face, label string, tooltip string, clicked func()) *widget.Button {
 	theme := codeview.DarkTheme
 	return widget.NewButton(
-		widget.ButtonOpts.Image(&widget.ButtonImage{
-			Idle:    image.NewNineSliceColor(color.NRGBA{0x30, 0x36, 0x3d, 0xff}),
-			Hover:   image.NewNineSliceColor(color.NRGBA{0x3d, 0x44, 0x4d, 0xff}),
-			Pressed: image.NewNineSliceColor(color.NRGBA{0x48, 0x50, 0x5a, 0xff}),
-		}),
+		widget.ButtonOpts.WidgetOpts(widget.WidgetOpts.ToolTip(app.tooltip(face, tooltip))),
+		widget.ButtonOpts.Image(toggleImage(false)),
 		widget.ButtonOpts.Text(label, face, &widget.ButtonTextColor{Idle: theme.Text, Hover: theme.Text, Pressed: theme.Text, Disabled: theme.Dim}),
 		widget.ButtonOpts.TextPadding(&widget.Insets{Left: int(10 * app.scale), Right: int(10 * app.scale), Top: int(3 * app.scale), Bottom: int(3 * app.scale)}),
 		widget.ButtonOpts.ClickedHandler(func(*widget.ButtonClickedEventArgs) { clicked() }),

@@ -239,6 +239,16 @@ The reviewer then:
   - Blame runs as grouping starts, before the agent; a range of many
     files may pause the window briefly.
 
+## Revised after use
+- **Grouping waits in a modal**, as fetching and sending do, since its
+  result replaces the list: it says how long, what the agent is at, and
+  which batch of files it describes. Grouping a large pull request can
+  take minutes, so `Enter` sets it aside and gives the window back, the
+  progress staying on the line above the list; `Escape` stops it. The
+  window comes back by itself when the grouping ends or fails.
+- Every modal that waits on work shows a small cow's head beside the
+  text, looking at it and blinking now and then.
+
 ## Design notes
 
 ### What the AI is given
@@ -377,3 +387,4 @@ can't hide code. What it can do is steer attention:
 - v6 (2026-12-08): phase 2 built.
 - v7 (2026-12-08): phase 3 built.
 - v8 (2026-12-08): phase 4 built.
+- v9 (2026-12-08): grouping waits in a modal; Enter sets it aside.

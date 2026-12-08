@@ -71,6 +71,9 @@ type grouper struct {
 	// fresh counts changes the agent's groups don't name: new since they
 	// were made, as after a push.
 	fresh int
+	// blocking says the window waits for the grouping, until it ends or
+	// the reviewer sets it aside.
+	blocking bool
 
 	face   *text.Face
 	toggle *widget.Container
@@ -115,8 +118,8 @@ func (app *app) newGrouper(face *text.Face, checksPath string) {
 	app.view.OnGroupMark = app.groupMark
 	app.view.OnGroupZoom = app.zoomGroups
 
-	grouper.byFile = app.newButton(face, "By file", func() { app.showByGroup(false) })
-	grouper.byRows = app.newButton(face, "By group", func() { app.showByGroup(true) })
+	grouper.byFile = app.newButton(face, "By file", "List the changed files. g switches between files and groups.", func() { app.showByGroup(false) })
+	grouper.byRows = app.newButton(face, "By group", "List the changes in groups by what they do. g switches; Shift+G asks the AI to group them.", func() { app.showByGroup(true) })
 	buttons := widget.NewContainer(widget.ContainerOpts.Layout(widget.NewRowLayout(
 		widget.RowLayoutOpts.Spacing(int(4 * scale)),
 	)))
@@ -141,14 +144,14 @@ func (app *app) newGrouper(face *text.Face, checksPath string) {
 
 	grouper.title = widget.NewText(widget.TextOpts.Text("", face, theme.Text))
 	grouper.summary = widget.NewText(widget.TextOpts.Text("", face, theme.Dim))
-	grouper.approve = app.newButton(face, "Approve group", app.toggleApproveGroup)
+	grouper.approve = app.newButton(face, "Approve group", "Check every change in the group, or uncheck them all once they are.", app.toggleApproveGroup)
 	grouper.buttons = widget.NewContainer(widget.ContainerOpts.Layout(widget.NewRowLayout(
 		widget.RowLayoutOpts.Spacing(int(4*scale)),
 		widget.RowLayoutOpts.Padding(&widget.Insets{Top: int(2 * scale)}),
 	)))
 	grouper.buttons.AddChild(grouper.approve,
-		app.newButton(face, "Explain", app.explainGroup),
-		app.newButton(face, "Ask about it…", app.askAboutGroup),
+		app.newButton(face, "Explain", "Ask the AI to explain the group as a whole, and whether its summary matches the code.", app.explainGroup),
+		app.newButton(face, "Ask about it…", "Ask the AI your own question about the group.", app.askAboutGroup),
 	)
 	grouper.header = widget.NewContainer(
 		widget.ContainerOpts.BackgroundImage(image.NewNineSliceColor(color.NRGBA{0x1d, 0x23, 0x2b, 0xff})),
@@ -552,6 +555,26 @@ func (app *app) startGrouping() {
 	app.runGroupsAgent(prompt)
 	app.showByGroup(true)
 	app.refreshToggle()
+	grouper.blocking = true
+	app.blockWhile("Grouping the changes with "+app.asker.agent.Name, app.stopGrouping, func() {
+		grouper.blocking = false
+		app.view.Notify("Grouping goes on: the line above the list says how far it is · Escape stops it")
+	}, func() string {
+		return app.groupingActivity() + "\nEnter keeps reviewing while it works · Escape stops it"
+	})
+}
+
+// groupingActivity says what the grouping is doing: describing files, in
+// which batch, and what the agent is at.
+func (app *app) groupingActivity() string {
+	grouper := app.grouper
+	if grouper.batch < len(grouper.batches) {
+		return fmt.Sprintf("Describing files, %d of %d · %s", grouper.batch+1, len(grouper.batches), grouper.activity)
+	}
+	if grouper.activity == "" {
+		return "Starting"
+	}
+	return strings.ToUpper(grouper.activity[:1]) + grouper.activity[1:]
 }
 
 // groupsRequest is what the agent is told besides the changes.
@@ -662,6 +685,10 @@ func (app *app) pollGroups() {
 		}
 	}
 	app.followFocus()
+	if grouper.blocking && !grouper.running {
+		grouper.blocking = false // done, failed or stopped
+		app.unblock()
+	}
 	if !grouper.running {
 		return
 	}

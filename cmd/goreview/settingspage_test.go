@@ -1,15 +1,15 @@
 package main
 
 import (
+	"image"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"github.com/ebitenui/ebitenui/widget"
 
 	"github.com/wolfgarnet/goreview/config"
 )
@@ -144,148 +144,189 @@ func fileText(t *testing.T, base string) string {
 	return string(data)
 }
 
-func TestSettingsPageEditsAValue(t *testing.T) {
+// editInModal opens the page, if needed, and the modal on a setting.
+func editInModal(t *testing.T, application *app, key string) *settingModal {
+	t.Helper()
+	selectOnPage(t, application, key)
+	application.openSettingModal(key)
+	require.True(t, application.settingModalOpen())
+	return application.settingModal
+}
+
+func TestSettingModalEditsAValue(t *testing.T) {
 	application := settingsApp(t)
 	page := application.settingsPage
 	private := application.layers[2].Base
 	application.openSettingsPage()
 	assert.Equal(t, "private", application.targetName(), "edits go to the private file at first")
 
-	selectOnPage(t, application, "fold.minimum")
-	application.submitSetting()
-	require.NotNil(t, page.editing)
-	assert.Equal(t, "4", page.input.GetText(), "the value in force to edit")
-	assert.Contains(t, page.notice.Label, "Editing fold.minimum in private")
+	modal := editInModal(t, application, "fold.minimum")
+	assert.Nil(t, modal.choices, "a number is typed")
+	assert.Equal(t, "4", modal.box.GetText(), "the value in force to edit")
 
-	page.input.SetText("many")
-	application.submitSetting()
-	assert.NotNil(t, page.editing, "refused: still editing")
-	assert.Contains(t, page.notice.Label, "whole number")
+	modal.box.SetText("many")
+	application.saveSettingModal()
+	assert.True(t, application.settingModalOpen(), "refused: still open")
+	assert.Contains(t, modal.status.Label, "whole number")
 	assert.Equal(t, "", fileText(t, private), "nothing written")
 
-	page.input.SetText("7")
-	application.submitSetting()
-	assert.Nil(t, page.editing)
+	modal.box.SetText("7")
+	application.saveSettingModal()
+	assert.False(t, application.settingModalOpen())
 	assert.Equal(t, 7, application.settings.Fold.Minimum, "in use at once")
 	assert.Contains(t, fileText(t, private), "fold:\n  minimum: 7\n")
-	assert.Equal(t, "Saved fold.minimum in private · now 7", page.notice.Label)
+	assert.Equal(t, "Saved fold.minimum to private · now 7", page.notice.Label)
 	assert.Equal(t, "fold.minimum", application.selectedSetting(), "still selected")
 	assert.Equal(t, "fold.minimum 7 private (default: 4)", pageRows(application)["fold.minimum"])
-	assert.Contains(t, page.files.Label, "(1 set)")
 
-	application.removeSetting()
+	modal = editInModal(t, application, "fold.minimum")
+	assert.Equal(t, "7", modal.box.GetText(), "as the target file sets it")
+	application.removeFromModal()
+	assert.False(t, application.settingModalOpen())
 	assert.Equal(t, 4, application.settings.Fold.Minimum)
 	assert.Equal(t, "Removed fold.minimum from private · now 4", page.notice.Label)
-	application.removeSetting()
-	assert.Equal(t, "fold.minimum isn't set in private", page.notice.Label)
+
+	modal = editInModal(t, application, "fold.minimum")
+	application.removeFromModal()
+	assert.True(t, application.settingModalOpen(), "nothing to remove: still open")
+	assert.Equal(t, "fold.minimum isn't set in private", modal.status.Label)
+
+	application.closeSettingModal()
+	assert.False(t, application.settingModalOpen(), "cancelled")
+	assert.Equal(t, 4, application.settings.Fold.Minimum)
 }
 
-func TestSettingsPageCancelsAnEdit(t *testing.T) {
+func TestSettingModalChoices(t *testing.T) {
 	application := settingsApp(t)
 	page := application.settingsPage
 	application.openSettingsPage()
-	page.input.SetText("fold")
-	application.filterSettings("fold")
-	application.submitSetting()
-	page.input.SetText("9")
-	application.stopSettingEdit()
-	assert.Nil(t, page.editing)
-	assert.Equal(t, "fold", page.input.GetText(), "the filter back")
-	assert.Equal(t, "fold.minimum", application.selectedSetting())
-	assert.Equal(t, 4, application.settings.Fold.Minimum, "nothing set")
-}
 
-func TestSettingsPageTargets(t *testing.T) {
-	application := settingsApp(t)
-	page := application.settingsPage
-
-	application.openSettingsPage()
-	application.chooseTarget(0) // user
-	selectOnPage(t, application, "display.layout")
-	application.submitSetting()
-	assert.Equal(t, "split", page.input.GetText(), "the value in force: the user file doesn't set it")
-	application.cycleChoice(1)
-	assert.Equal(t, "unified", page.input.GetText(), "↓ goes round to the first choice")
-	application.cycleChoice(-1)
-	application.cycleChoice(1)
-	application.submitSetting()
-	assert.Equal(t, "Saved display.layout in user · now split · repository still decides it", page.notice.Label)
+	modal := editInModal(t, application, "display.layout")
+	assert.Equal(t, []string{"unified", "split"}, modal.choices)
+	assert.Equal(t, "split", modal.chosen, "the value in force: the private file doesn't set it")
+	assert.Nil(t, modal.box, "picked, not typed")
+	application.chooseModalTarget(0) // user
+	assert.Equal(t, "user", application.targetName())
+	application.chooseModalValue("unified")
+	application.saveSettingModal()
+	assert.Equal(t, "Saved display.layout to user · now split · repository still decides it", page.notice.Label)
 	assert.Contains(t, fileText(t, application.layers[0].Base), "layout: unified")
 	assert.Equal(t, "split", application.settings.Display.Layout)
 
-	application.chooseTarget(1) // repository
-	application.removeSetting()
+	modal = editInModal(t, application, "display.layout")
+	assert.Equal(t, "user", application.targetName(), "the target kept for the next edit")
+	assert.Equal(t, "unified", modal.chosen, "as the user file sets it")
+	application.chooseModalTarget(1) // repository
+	application.removeFromModal()
 	assert.Equal(t, "unified", application.settings.Display.Layout, "the user's value shows through")
 	assert.Equal(t, "display.layout unified user (default: unified)", pageRows(application)["display.layout"])
 
-	application.chooseTarget(3) // this run
-	selectOnPage(t, application, "github.markViewed")
-	application.submitSetting()
-	assert.True(t, application.markViewed, "a switch flips at once")
+	modal = editInModal(t, application, "github.markViewed")
+	assert.Equal(t, []string{"true", "false"}, modal.choices, "a switch")
+	application.chooseModalTarget(3) // this run
+	application.chooseModalValue("true")
+	application.saveSettingModal()
+	assert.True(t, application.markViewed)
 	assert.Equal(t, "true", application.runSettings["github.markViewed"])
-	application.removeSetting()
+
+	editInModal(t, application, "github.markViewed")
+	application.removeFromModal()
 	assert.False(t, application.markViewed)
 	assert.Empty(t, application.runSettings)
-	application.removeSetting()
-	assert.Equal(t, "github.markViewed isn't set for this run", page.notice.Label)
 }
 
-func TestSettingsPageRefuses(t *testing.T) {
+func TestSettingModalRefuses(t *testing.T) {
 	application := settingsApp(t)
 	page := application.settingsPage
 	application.openSettingsPage()
 
-	application.chooseTarget(3)
-	selectOnPage(t, application, "display.fontSize")
-	application.submitSetting()
-	assert.Nil(t, page.editing)
-	assert.Contains(t, page.notice.Label, "can't change while goreview runs")
+	modal := editInModal(t, application, "display.fontSize")
+	application.chooseModalTarget(3)
+	application.saveSettingModal()
+	assert.True(t, application.settingModalOpen())
+	assert.Contains(t, modal.status.Label, "can't change while goreview runs")
+	assert.Contains(t, application.settingValues("display.fontSize"), "Read only at start")
 
-	application.chooseTarget(2)
-	application.submitSetting()
-	page.input.SetText("16")
-	application.submitSetting()
-	assert.Equal(t, "Saved display.fontSize in private · now 16 · takes effect on the next start", page.notice.Label)
+	application.chooseModalTarget(2)
+	modal.box.SetText("16")
+	application.saveSettingModal()
+	assert.Equal(t, "Saved display.fontSize to private · now 16 · takes effect on the next start", page.notice.Label)
 }
 
-func TestSettingsPageEditsAListAsYAML(t *testing.T) {
+func TestSettingModalEditsAListAsYAML(t *testing.T) {
 	application := settingsApp(t)
-	page := application.settingsPage
 	application.openSettingsPage()
 	private := application.layers[2].Base
 
-	selectOnPage(t, application, "ai.quick")
-	application.submitSetting()
-	require.NotNil(t, page.editing)
-	assert.True(t, page.editing.block)
-	assert.Equal(t, "[]", page.block.GetText())
-	assert.Contains(t, page.page.Children(), widget.PreferredSizeLocateableWidget(page.blockRow), "the YAML box shown")
-	assert.Contains(t, page.notice.Label, "Editing ai.quick in private as YAML below")
+	modal := editInModal(t, application, "ai.quick")
+	assert.Equal(t, "[]", modal.box.GetText())
 
-	page.block.SetText("- label: Risks\n  question: What could break?\n  wrong: field")
-	application.saveSettingEdit()
-	assert.NotNil(t, page.editing, "refused: still editing")
-	assert.Contains(t, page.notice.Label, "wrong")
+	modal.box.SetText("- label: Risks\n  question: What could break?\n  wrong: field")
+	application.saveSettingModal()
+	assert.True(t, application.settingModalOpen(), "refused: still open")
+	assert.Contains(t, modal.status.Label, "wrong")
 
-	page.block.SetText("- label: Risks\n  question: What could break?")
-	application.saveSettingEdit()
-	assert.Nil(t, page.editing)
+	modal.box.SetText("- label: Risks\n  question: What could break?")
+	application.saveSettingModal()
+	assert.False(t, application.settingModalOpen())
 	assert.Equal(t, []config.Quick{{Label: "Risks", Question: "What could break?"}}, application.quick, "in use at once")
 	assert.Contains(t, fileText(t, private), "ai:\n  quick:\n    - label: Risks\n      question: What could break?\n")
-	application.updateSettingsPage()
-	assert.NotContains(t, page.page.Children(), widget.PreferredSizeLocateableWidget(page.blockRow), "the YAML box gone")
 
-	application.submitSetting()
-	assert.Equal(t, "- label: Risks\n  question: What could break?", page.block.GetText(), "as the file sets it")
-	application.stopSettingEdit()
+	modal = editInModal(t, application, "ai.quick")
+	assert.Equal(t, "- label: Risks\n  question: What could break?", modal.box.GetText(), "as the file sets it")
+	application.closeSettingModal()
 
-	application.chooseTarget(3) // this run
-	selectOnPage(t, application, "ai.environment")
-	application.submitSetting()
-	page.block.SetText("CLAUDE_CONFIG_DIR: ~/.claude-work")
-	application.saveSettingEdit()
+	modal = editInModal(t, application, "ai.environment")
+	application.chooseModalTarget(3) // this run
+	modal.box.SetText("CLAUDE_CONFIG_DIR: ~/.claude-work")
+	application.saveSettingModal()
 	assert.Equal(t, map[string]string{"CLAUDE_CONFIG_DIR": "~/.claude-work"}, application.settings.AI.Environment)
 	home, err := os.UserHomeDir()
 	require.NoError(t, err)
 	assert.Equal(t, []string{"CLAUDE_CONFIG_DIR=" + home + "/.claude-work"}, application.asker.agent.Environment, "the agent gets it")
+}
+
+func TestSettingsPageLaysOutAgainWhenTheDetailGrows(t *testing.T) {
+	application := settingsApp(t)
+	application.openSettingsPage()
+	page := application.settingsPage
+	screen := ebiten.NewImage(500, 700)
+	render := func() {
+		page.page.SetLocation(image.Rect(0, 0, 500, 700))
+		page.page.Render(screen)
+	}
+	page.detail.MaxWidth, page.notice.MaxWidth = 200, 200
+	selectOnPage(t, application, "fold.minimum")
+	render()
+	short := page.detail.GetWidget().Rect.Dy()
+
+	selectOnPage(t, application, "ai.environment") // a long comment, wrapped
+	render()
+	_, wanted := page.detail.PreferredSize()
+	assert.Greater(t, wanted, short, "the long description takes more lines")
+	assert.Equal(t, wanted, page.detail.GetWidget().Rect.Dy(), "laid out at its new height")
+	assert.GreaterOrEqual(t, page.notice.GetWidget().Rect.Min.Y, page.detail.GetWidget().Rect.Max.Y, "nothing over it")
+}
+
+func TestSettingModalTabIndents(t *testing.T) {
+	application := settingsApp(t)
+	modal := editInModal(t, application, "ai.quick")
+	assert.True(t, modal.ui.DisableDefaultFocus, "Tab stays in the box")
+	assert.True(t, application.ui.DisableDefaultFocus, "and in the window's editors")
+	modal.box.SetText("- label: A")
+	modal.box.Key(ebiten.KeyTab, false, false)
+	assert.Equal(t, "- label: A  ", modal.box.GetText(), "two spaces, as YAML indents")
+}
+
+func TestTextBoxAt(t *testing.T) {
+	application := settingsApp(t)
+	modal := editInModal(t, application, "context.lines")
+	modal.ui.Container.SetLocation(image.Rect(0, 0, 800, 600))
+	modal.ui.Container.Render(ebiten.NewImage(800, 600))
+	box := modal.box.GetWidget().Rect
+	require.False(t, box.Empty())
+	assert.True(t, textBoxAt(modal.ui.Container, box.Min.Add(image.Pt(2, 2))), "over the value box")
+	assert.False(t, textBoxAt(modal.ui.Container, image.Pt(1, 1)), "over the dimmed window")
+	save := modal.save.GetWidget().Rect
+	assert.False(t, textBoxAt(modal.ui.Container, save.Min.Add(image.Pt(2, 2))), "over a button")
 }

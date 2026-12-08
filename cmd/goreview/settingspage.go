@@ -16,12 +16,12 @@ import (
 	"github.com/wolfgarnet/goreview/codeview"
 	"github.com/wolfgarnet/goreview/config"
 	"github.com/wolfgarnet/goreview/palette"
-	"github.com/wolfgarnet/goreview/textedit/editor"
 )
 
 // settingsPage shows every setting as it applies to the repository under
 // review, in place of the code: its value, where that comes from, and
-// what each file sets. The files are read again each time it opens.
+// what each file sets. A click or Enter on a setting edits it in a modal.
+// The files are read again each time it opens.
 type settingsPage struct {
 	page   *widget.Container
 	title  *widget.Text
@@ -29,39 +29,25 @@ type settingsPage struct {
 	input  *widget.TextInput
 	list   *widget.List
 	detail *widget.Text
-	// targets choose where edits go: one per file, then this run, in the
-	// row targetRow, made when the page first opens.
-	targets   []*widget.Button
-	targetRow *widget.Container
-	face      *text.Face
-	set       *widget.Button
-	remove    *widget.Button
-	// notice says what the last edit did, or why it was refused.
+	// notice says what the last edit did.
 	notice *widget.Text
-	// block edits a list or map as YAML, in blockRow, added under the page
-	// only while one is edited.
-	block    *editor.Editor
-	blockRow *widget.Container
-	// blockFocus focuses the block on the next update; blockRemove takes
-	// its row out then, as it closes from inside its own Enter.
-	blockFocus  bool
-	blockRemove bool
-	open        bool
+	face   *text.Face
+	open   bool
 	// focusPending focuses the filter on the next update.
 	focusPending bool
 	// following is set while the selection is moved by a key.
 	following bool
+	// pressed is the row a click started on, nil for none.
+	pressed any
 
-	// read are the layers' files as read when the page opened, in the
-	// order of app.layers.
+	// read are the layers' files as read last, in the order of app.layers.
 	read     []config.LayerValues
 	shown    []any
 	selected int
 	// target is where edits go: an index of app.layers, or len(app.layers)
-	// for this run.
+	// for this run; -1 until the page first opens and picks the private
+	// file. The modal starts at it and leaves it where it was last set.
 	target int
-	// editing is the setting whose value is being typed, nil for none.
-	editing *pageEdit
 }
 
 // settingRow is a setting as an entry of the page's list.
@@ -72,16 +58,21 @@ type settingRow struct {
 // valueWidth is how many columns the value in force takes in a row.
 const valueWidth = 24
 
+// filterPlaceholder is the filter's hint.
+const filterPlaceholder = "Filter settings — ↑ ↓ move, Enter or a click edits, Escape closes"
+
 func (app *app) newSettingsPage(face *text.Face) {
 	theme := codeview.DarkTheme
 	scale := app.scale
-	page := &settingsPage{face: face}
+	page := &settingsPage{face: face, target: -1}
 	app.settingsPage = page
 
 	padding := &widget.Insets{Left: int(10 * scale), Right: int(10 * scale), Top: int(4 * scale), Bottom: int(4 * scale)}
 	page.title = widget.NewText(widget.TextOpts.Text("", face, theme.Text), widget.TextOpts.Padding(padding))
 	page.files = widget.NewText(widget.TextOpts.Text("", face, theme.Dim), widget.TextOpts.Padding(padding))
 	page.detail = widget.NewText(widget.TextOpts.Text("", face, theme.Dim), widget.TextOpts.Padding(padding))
+	page.notice = widget.NewText(widget.TextOpts.Text("", face, theme.Text),
+		widget.TextOpts.Padding(&widget.Insets{Left: int(10 * scale), Right: int(10 * scale), Bottom: int(8 * scale)}))
 	background := image.NewNineSliceColor(theme.Background)
 	page.input = widget.NewTextInput(
 		widget.TextInputOpts.Face(face),
@@ -94,12 +85,12 @@ func (app *app) newSettingsPage(face *text.Face) {
 		widget.TextInputOpts.SubmitOnEnter(true),
 		widget.TextInputOpts.AllowDuplicateSubmit(true),
 		widget.TextInputOpts.ChangedHandler(func(args *widget.TextInputChangedEventArgs) {
-			if page.editing == nil {
-				app.filterSettings(args.InputText)
-			}
+			app.filterSettings(args.InputText)
 		}),
 		widget.TextInputOpts.SubmitHandler(func(args *widget.TextInputChangedEventArgs) {
-			app.submitSetting()
+			if key := app.selectedSetting(); key != "" {
+				app.openSettingModal(key)
+			}
 		}),
 	)
 	row := widget.NewContainer(
@@ -124,51 +115,16 @@ func (app *app) newSettingsPage(face *text.Face) {
 			app.showSettingDetail()
 		},
 	)
-	page.targetRow = widget.NewContainer(widget.ContainerOpts.Layout(widget.NewRowLayout(
-		widget.RowLayoutOpts.Spacing(int(4*scale)),
-		widget.RowLayoutOpts.Padding(&widget.Insets{Left: int(10 * scale), Top: int(2 * scale), Bottom: int(6 * scale)}),
-	)))
-	page.set = app.newButton(face, "Set", app.submitSetting)
-	page.remove = app.newButton(face, "Remove", app.removeSetting)
-	page.notice = widget.NewText(
-		widget.TextOpts.Text("", face, theme.Text),
-		widget.TextOpts.Padding(&widget.Insets{Left: int(6 * scale), Top: int(3 * scale)}),
-	)
-	actions := widget.NewContainer(widget.ContainerOpts.Layout(widget.NewRowLayout(
-		widget.RowLayoutOpts.Spacing(int(4*scale)),
-		widget.RowLayoutOpts.Padding(&widget.Insets{Left: int(10 * scale), Bottom: int(8 * scale)}),
-	)))
-	actions.AddChild(page.set, page.remove, page.notice)
 	page.page = widget.NewContainer(
 		widget.ContainerOpts.BackgroundImage(image.NewNineSliceColor(theme.HeaderBackground)),
 		widget.ContainerOpts.Layout(widget.NewGridLayout(
 			widget.GridLayoutOpts.Columns(1),
-			// Title, files, where edits go, filter, the list, the selected
-			// setting, what to do with it.
-			// The YAML box goes last while a list or map is edited.
-			widget.GridLayoutOpts.Stretch([]bool{true}, []bool{false, false, false, false, true, false, false, false}),
+			// Title, files, filter, the list, the selected setting, the
+			// last edit.
+			widget.GridLayoutOpts.Stretch([]bool{true}, []bool{false, false, false, true, false, false}),
 		)),
 	)
-	page.page.AddChild(page.title, page.files, page.targetRow, row, page.list, page.detail, actions)
-
-	options := app.editorOptions(face, "[]", func(string) { app.saveSettingEdit() })
-	options.MaxLines = blockLines
-	options.Intercept = func(key ebiten.Key, shift bool, control bool) bool {
-		if key != ebiten.KeyTab {
-			return false
-		}
-		page.block.Text().Type("  ") // YAML indents with spaces
-		return true
-	}
-	page.block = editor.New(options)
-	page.blockRow = widget.NewContainer(
-		widget.ContainerOpts.Layout(widget.NewGridLayout(
-			widget.GridLayoutOpts.Columns(1),
-			widget.GridLayoutOpts.Stretch([]bool{true}, []bool{true}),
-			widget.GridLayoutOpts.Padding(&widget.Insets{Left: int(8 * scale), Right: int(8 * scale), Bottom: int(8 * scale)}),
-		)),
-	)
-	page.blockRow.AddChild(page.block)
+	page.page.AddChild(page.title, page.files, row, page.list, page.detail, page.notice)
 }
 
 // openSettingsPage shows the page in place of the code, the files read
@@ -179,15 +135,15 @@ func (app *app) openSettingsPage() {
 	if page.open {
 		return
 	}
-	if page.targets == nil {
-		app.makeTargets()
+	if page.target < 0 {
+		page.target = max(0, app.layerIndex("private"))
 	}
 	app.readSettingsFiles()
 	page.title.Label = "Settings"
 	if root := app.settingsRoot(); root != "" {
 		page.title.Label += " for " + homeShort(root)
 	}
-	page.notice.Label = ""
+	app.setPageText(page.notice, "")
 	app.middle.RemoveChild(app.view)
 	app.middle.AddChild(page.page)
 	page.open = true
@@ -200,9 +156,7 @@ func (app *app) closeSettingsPage() {
 	if page == nil || !page.open {
 		return
 	}
-	if page.editing != nil {
-		app.stopSettingEdit()
-	}
+	app.closeSettingModal()
 	page.input.Focus(false)
 	app.middle.RemoveChild(page.page)
 	app.middle.AddChild(app.view)
@@ -229,35 +183,31 @@ func settingsKeyPressed() bool {
 	return control && inpututil.IsKeyJustPressed(ebiten.KeyComma)
 }
 
+// setPageText changes a text of the page and has the page laid out again:
+// a container lays out only when asked, so a description grown by a line
+// would otherwise run into the row under it.
+func (app *app) setPageText(widget *widget.Text, label string) {
+	if widget.Label == label {
+		return
+	}
+	widget.Label = label
+	app.settingsPage.page.RequestRelayout()
+}
+
 // updateSettingsPage runs before the UI each tick: it focuses the filter,
-// moves the selection on Up and Down, and wraps the detail to the page.
+// moves the selection on Up and Down, edits a setting clicked (pressed
+// and released on it), and wraps the texts to the page.
 func (app *app) updateSettingsPage() {
 	if !app.settingsPageOpen() {
 		return
 	}
 	page := app.settingsPage
-	if page.blockRemove {
-		page.page.RemoveChild(page.blockRow)
-		page.blockRemove = false
-	}
-	if page.blockFocus {
-		page.block.Focus(true)
-		page.blockFocus = false
-	}
 	if page.focusPending {
 		page.input.Focus(true)
 		page.input.SelectAll()
 		page.focusPending = false
 	}
-	control := ebiten.IsKeyPressed(ebiten.KeyControl) || ebiten.IsKeyPressed(ebiten.KeyMeta)
 	switch {
-	case page.editing != nil && inpututil.IsKeyJustPressed(ebiten.KeyArrowDown):
-		app.cycleChoice(1)
-	case page.editing != nil && inpututil.IsKeyJustPressed(ebiten.KeyArrowUp):
-		app.cycleChoice(-1)
-	case page.editing != nil:
-	case control && inpututil.IsKeyJustPressed(ebiten.KeyDelete):
-		app.removeSetting()
 	case inpututil.IsKeyJustPressed(ebiten.KeyArrowDown):
 		app.selectSetting(page.selected + 1)
 	case inpututil.IsKeyJustPressed(ebiten.KeyArrowUp):
@@ -265,14 +215,42 @@ func (app *app) updateSettingsPage() {
 	}
 	width := float64(page.page.GetWidget().Rect.Dx()) - 24*app.scale
 	if width > 0 && page.detail.MaxWidth != width {
-		page.detail.MaxWidth = width
+		page.detail.MaxWidth, page.notice.MaxWidth = width, width
+		page.page.RequestRelayout()
 	}
+	cursor := stdimage.Pt(ebiten.CursorPosition())
 	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
-		cursor := stdimage.Pt(ebiten.CursorPosition())
+		page.pressed, _ = page.list.EntryAt(cursor.X, cursor.Y)
 		if cursor.In(page.input.GetWidget().Rect) {
 			page.input.Focus(true)
 		}
 	}
+	if inpututil.IsMouseButtonJustReleased(ebiten.MouseButtonLeft) && page.pressed != nil {
+		released, _ := page.list.EntryAt(cursor.X, cursor.Y)
+		if released == page.pressed {
+			app.openSettingModal(released.(*settingRow).key)
+		}
+		page.pressed = nil
+	}
+}
+
+// readSettingsFiles reads every settings file again, for the page.
+func (app *app) readSettingsFiles() {
+	page := app.settingsPage
+	page.read = nil
+	for _, layer := range app.layers {
+		page.read = append(page.read, layer.Read())
+	}
+	app.setPageText(page.files, app.settingsFiles())
+}
+
+// selectedSetting is the key of the setting selected, "" for none.
+func (app *app) selectedSetting() string {
+	page := app.settingsPage
+	if page.selected < 0 || page.selected >= len(page.shown) {
+		return ""
+	}
+	return page.shown[page.selected].(*settingRow).key
 }
 
 // filterSettings shows the settings whose keys match the filter, in their
@@ -292,14 +270,14 @@ func (app *app) filterSettings(filter string) {
 	page.selected = 0
 	app.selectSetting(0)
 	if len(page.shown) == 0 {
-		page.detail.Label = "No setting matches"
+		app.setPageText(page.detail, "No setting matches")
 	}
 }
 
 // selectSetting moves the selection, kept within the list.
 func (app *app) selectSetting(index int) {
 	page := app.settingsPage
-	if len(page.shown) == 0 || page.editing != nil {
+	if len(page.shown) == 0 {
 		return
 	}
 	page.selected = max(0, min(index, len(page.shown)-1))
@@ -403,7 +381,7 @@ func (app *app) showSettingDetail() {
 	if fixed := fixedSettings[key]; fixed != "" {
 		lines = append(lines, "Note: "+fixed)
 	}
-	page.detail.Label = strings.Join(lines, "\n")
+	app.setPageText(page.detail, strings.Join(lines, "\n"))
 }
 
 // settingsFiles lists the files, what they are, and whether each is there.

@@ -148,6 +148,37 @@ of a file so the one below shows through, or set it for this run only.
   the settings page, Ctrl+,".
 - **Differs from the plan:** nothing.
 
+## Revised after use (v6)
+- **Editing in a modal.** A click on a setting, or `Enter`, opens a window
+  over the page, the window dimmed under it: the key, its comment, what
+  every file sets it to, "Save to" (a file or this run), the value, a
+  status line, and Save, Remove and Cancel. A switch or a setting with
+  choices shows them as buttons (`←` `→`); any other value is typed, a
+  list or map as YAML. The target picked is kept for the next edit.
+- The modal is a widget tree of its own, updated instead of the window
+  while open, so nothing under it takes a key or a click. A click outside
+  it or `Escape` cancels.
+- The modal's buttons keep their names, Save, Remove and Cancel, so they
+  keep their size; the target picked says where they act.
+- `Tab` indents with two spaces. The widget library moves focus on Tab
+  unless told not to; it is told not to in the modal and in the window,
+  where the note and send editors mean Tab as a tab too.
+- The text cursor shows over any text box in what is on top: the modal,
+  the command line, or the window. The UI library owns the cursor: each
+  update it goes back to the arrow, and the shape asked for during it is
+  set when it draws. So shapes are asked of it every tick, not set on
+  the system once; the code view's hand and the panels' resize cursors,
+  which were set once and so overwritten, are asked for the same way.
+- Every button in the tool has a tooltip saying what it does, shown after
+  the mouse rests on it a moment; a "Save to" button names its file and
+  whom it is for. `newButton` takes the tooltip, so a new button has one.
+- The page lost its "Edits go to" row, its Set and Remove buttons and the
+  YAML box under the list; `Ctrl`+`Delete` went with them.
+- **The description no longer runs into the row under it.** A container
+  lays itself out only when asked, and a text's new label doesn't ask, so
+  a description grown by a line kept its old height. The page now asks
+  for a new layout whenever a text of it changes.
+
 ## Design notes
 - **Where a value comes from** is found by loading each file alone over
   an empty configuration and noting the keys it sets, walking its node
@@ -183,3 +214,7 @@ of a file so the one below shows through, or set it for this run only.
 - v3 (2026-12-08): phase 1 built.
 - v4 (2026-12-08): phase 2 built.
 - v5 (2026-12-08): phase 3 built.
+- v6 (2026-12-08): editing moved into a modal opened by a click or
+  Enter; the page lays out again when its texts change.
+- v7 (2026-12-08): fixed button names, Tab indents, text cursor.
+- v8 (2026-12-08): tooltips on buttons.

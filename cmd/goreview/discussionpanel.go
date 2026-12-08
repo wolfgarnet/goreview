@@ -101,11 +101,11 @@ func (app *app) newDiscussionPanel(face *text.Face) {
 			widget.GridLayoutOpts.Stretch([]bool{true}, []bool{false, false, true}),
 		)),
 	)
-	panel.unresolved = app.newButton(face, "", func() {
+	panel.unresolved = app.newButton(face, "", "Show only the threads not resolved yet, or every entry again.", func() {
 		panel.unresolvedOnly = !panel.unresolvedOnly
 		app.fillDiscussion()
 	})
-	panel.bots = app.newButton(face, "", func() {
+	panel.bots = app.newButton(face, "", "Hide or show what bots wrote.", func() {
 		panel.hideBots = !panel.hideBots
 		app.fillDiscussion()
 	})
