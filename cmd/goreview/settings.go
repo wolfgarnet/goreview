@@ -10,6 +10,7 @@ import (
 	"github.com/wolfgarnet/goreview/codeview"
 	"github.com/wolfgarnet/goreview/config"
 	"github.com/wolfgarnet/goreview/palette"
+	"github.com/wolfgarnet/goreview/themes"
 )
 
 // maxValueShown is how much of a value shows beside its setting.
@@ -37,7 +38,7 @@ func onThePage(kind string) string {
 // settingChoices are the values a setting takes, for those with few.
 var settingChoices = map[string][]string{
 	"display.layout": {"unified", "split"},
-	"display.theme":  codeview.ThemeNames,
+	"display.theme":  themes.Names,
 	"ai.agent":       agentChoices(),
 }
 
@@ -270,7 +271,7 @@ func (app *app) useSettings(changed config.Config) {
 		case key == "display.layout":
 			app.view.SetSplit(changed.Display.Layout == "split")
 		case key == "display.theme":
-			app.switchTheme(codeview.Themes[changed.Display.Theme])
+			app.switchTheme(themes.Builtin[changed.Display.Theme])
 		case key == "fold.minimum" || key == "context.lines":
 			app.view.SetFolds(codeview.FoldSettings{Context: changed.Context.Lines, Minimum: changed.Fold.Minimum})
 			reload = reload || key == "context.lines"

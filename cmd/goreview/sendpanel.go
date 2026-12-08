@@ -11,10 +11,10 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 
-	"github.com/wolfgarnet/goreview/codeview"
 	"github.com/wolfgarnet/goreview/github"
 	"github.com/wolfgarnet/goreview/markdown"
 	"github.com/wolfgarnet/goreview/textedit/editor"
+	"github.com/wolfgarnet/goreview/themes"
 )
 
 // kinds are what ↑ and ↓ step through in the send panel.
@@ -141,7 +141,7 @@ func (app *app) showSendTitle() {
 }
 
 // preview lists what sending posts, and what it leaves.
-func (plan reviewPlan) preview(theme codeview.Theme) string {
+func (plan reviewPlan) preview(theme themes.Theme) string {
 	dim := hexColour(theme.Dim)
 	note := hexColour(theme.Note)
 	var builder strings.Builder

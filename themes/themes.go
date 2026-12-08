@@ -1,4 +1,7 @@
-package codeview
+// Package themes holds the window's colours: the built-in themes, and the
+// names their colours go by in the settings files. It knows nothing of the
+// window, so the settings can check a theme too.
+package themes
 
 import (
 	"image/color"
@@ -7,7 +10,7 @@ import (
 	"github.com/wolfgarnet/goreview/syntax"
 )
 
-// Theme is the view's colours.
+// Theme is the window's colours.
 type Theme struct {
 	Background        color.Color
 	HeaderBackground  color.Color
@@ -95,7 +98,6 @@ func (theme *Theme) Live() Theme {
 	var live Theme
 	source := reflect.ValueOf(theme).Elem()
 	target := reflect.ValueOf(&live).Elem()
-	colourType := reflect.TypeFor[color.Color]()
 	for index := range source.NumField() {
 		if source.Field(index).Type() != colourType {
 			continue
@@ -126,15 +128,15 @@ func (colour *liveColour) RGBA() (uint32, uint32, uint32, uint32) {
 	return colour.read().RGBA()
 }
 
-// ThemeNames are the themes there are, the default first: the values of
+// Names are the themes there are, the default first: the values of
 // display.theme.
-var ThemeNames = []string{"dark", "light", "retro"}
+var Names = []string{"dark", "light", "retro"}
 
 // Themes are the themes by name.
-var Themes = map[string]Theme{"dark": DarkTheme, "light": LightTheme, "retro": RetroTheme}
+var Builtin = map[string]Theme{"dark": Dark, "light": Light, "retro": Retro}
 
-// DarkTheme is the default theme.
-var DarkTheme = Theme{
+// Dark is the default theme.
+var Dark = Theme{
 	Background:           hex(0x0d1117),
 	HeaderBackground:     hex(0x161b22),
 	FoldBackground:       hex(0x131a24),
@@ -203,10 +205,10 @@ var DarkTheme = Theme{
 	},
 }
 
-// LightTheme is dark text on white. Its colours fill the dark theme's roles
+// Light is dark text on white. Its colours fill the dark theme's roles
 // at contrasts that read on a light background: code keeps its colours'
 // meaning, keywords red, strings blue, functions purple, comments grey.
-var LightTheme = Theme{
+var Light = Theme{
 	Background:           hex(0xffffff),
 	HeaderBackground:     hex(0xf6f8fa),
 	FoldBackground:       hex(0xf0f3f6),
@@ -275,9 +277,9 @@ var LightTheme = Theme{
 	Flagged: hex(0xcf222e),
 }
 
-// RetroTheme is neon on an eighties night: deep purple, hot pink, cyan and
+// Retro is neon on an eighties night: deep purple, hot pink, cyan and
 // yellow, with chrome-white text. Added lines glow cyan, removed ones pink.
-var RetroTheme = Theme{
+var Retro = Theme{
 	Background:           hex(0x1a0f2e),
 	HeaderBackground:     hex(0x241640),
 	FoldBackground:       hex(0x1f1338),

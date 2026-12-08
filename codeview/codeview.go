@@ -24,13 +24,14 @@ import (
 	"github.com/wolfgarnet/goreview/export"
 	"github.com/wolfgarnet/goreview/review"
 	"github.com/wolfgarnet/goreview/syntax"
+	"github.com/wolfgarnet/goreview/themes"
 )
 
 // CodeView shows the files of a review one at a time.
 type CodeView struct {
 	widget *widget.Widget
 	face   *text.GoTextFace
-	theme  Theme
+	theme  themes.Theme
 	scale  float64
 
 	characterWidth float64
@@ -210,11 +211,11 @@ type Settings struct {
 	// Split starts the view in the side-by-side layout.
 	Split bool
 	// Theme colours the view, and the window around it.
-	Theme Theme
+	Theme themes.Theme
 }
 
 // DefaultSettings are the view's built-in settings.
-var DefaultSettings = Settings{Folds: FoldSettings{Context: 6, Minimum: 4}, TabWidth: 4, Theme: DarkTheme}
+var DefaultSettings = Settings{Folds: FoldSettings{Context: 6, Minimum: 4}, TabWidth: 4, Theme: themes.Dark}
 
 // New makes a view over a review. scale multiplies every size, for HiDPI.
 func New(reviewed *review.Review, face *text.GoTextFace, scale float64, settings Settings, options ...widget.WidgetOpt) *CodeView {
@@ -373,7 +374,7 @@ func (view *CodeView) Refresh() {
 // SetSplit chooses the side-by-side layout, or unified, keeping the line at
 // the top of the view in place.
 // SetTheme colours the view with theme from the next frame.
-func (view *CodeView) SetTheme(theme Theme) {
+func (view *CodeView) SetTheme(theme themes.Theme) {
 	view.theme = theme
 }
 

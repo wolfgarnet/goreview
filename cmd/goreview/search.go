@@ -9,7 +9,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 
-	"github.com/wolfgarnet/goreview/codeview"
+	"github.com/wolfgarnet/goreview/themes"
 )
 
 // searchBar is the Find row under the code view. Typing searches as you go;
@@ -25,7 +25,7 @@ type searchBar struct {
 	focusPending bool
 }
 
-func newSearchBar(face *text.Face, scale float64, theme codeview.Theme, changed func(query string), step func(direction int)) *searchBar {
+func newSearchBar(face *text.Face, scale float64, theme themes.Theme, changed func(query string), step func(direction int)) *searchBar {
 	bar := &searchBar{}
 	bar.row = widget.NewContainer(
 		widget.ContainerOpts.BackgroundImage(image.NewNineSliceColor(theme.HeaderBackground)),

@@ -55,6 +55,7 @@ import (
 	"github.com/wolfgarnet/goreview/review"
 	"github.com/wolfgarnet/goreview/session"
 	"github.com/wolfgarnet/goreview/store"
+	"github.com/wolfgarnet/goreview/themes"
 )
 
 func main() {
@@ -144,7 +145,7 @@ func main() {
 		TabWidth: settings.Display.TabWidth,
 		Split:    settings.Display.Layout == "split",
 		// The one place a theme is picked.
-		Theme: codeview.Themes[settings.Display.Theme],
+		Theme: themes.Builtin[settings.Display.Theme],
 	}
 	app := newApp(reviewed, codeFace, &listFace, scale, viewSettings)
 	app.title, app.rangeTitle = title, title
@@ -222,8 +223,8 @@ type app struct {
 	// palette is the theme in use; theme reads it, colour by colour, each
 	// time a colour is used, so the window follows a switch. The view
 	// keeps its own copy.
-	palette codeview.Theme
-	theme   codeview.Theme
+	palette themes.Theme
+	theme   themes.Theme
 	// blockedCancel is what Escape does, instead of cancelling a fetch;
 	// blockedAside is what Enter does, letting the work go on behind the
 	// window; blockedDetail says how the work goes. Each nil for none.

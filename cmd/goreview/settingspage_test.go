@@ -12,8 +12,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/wolfgarnet/goreview/codeview"
 	"github.com/wolfgarnet/goreview/config"
+	"github.com/wolfgarnet/goreview/themes"
 )
 
 // settingsApp is the app with three settings files under folder: the user
@@ -350,8 +350,8 @@ func TestSettingModalTheme(t *testing.T) {
 	application.chooseModalValue("light")
 	application.saveSettingModal()
 	assert.Equal(t, "Saved display.theme to repository · now light", page.notice.Label)
-	assert.Equal(t, codeview.LightTheme.Background, application.palette.Background, "repository decides it: switched")
-	assert.Equal(t, rgba(codeview.LightTheme.Background), rgba(background), "what was made with the theme follows it")
+	assert.Equal(t, themes.Light.Background, application.palette.Background, "repository decides it: switched")
+	assert.Equal(t, rgba(themes.Light.Background), rgba(background), "what was made with the theme follows it")
 
 	editInModal(t, application, "display.theme")
 	application.chooseModalTarget(0) // user, under repository
@@ -359,7 +359,7 @@ func TestSettingModalTheme(t *testing.T) {
 	application.saveSettingModal()
 	assert.Equal(t, "Saved display.theme to user · now light · repository still decides it", page.notice.Label)
 	assert.Contains(t, fileText(t, application.layers[0].Base), "theme: dark")
-	assert.Equal(t, rgba(codeview.LightTheme.Background), rgba(background), "not switched")
+	assert.Equal(t, rgba(themes.Light.Background), rgba(background), "not switched")
 }
 
 func rgba(colour color.Color) [4]uint32 {

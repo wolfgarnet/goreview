@@ -33,6 +33,7 @@ groups/        changes grouped by what they do: prompt, answer, folders
 github/        pull requests through gh: read, fetch, worktree
 markdown/      Markdown as coloured text (BBCode) for descriptions
 syntax/        Go highlighting
+themes/        colours: the built-in themes and their names in settings
 clip/          clipboard
 palette/       fuzzy matching for the command line
 sample.go      embeds goreview.sample.yaml for the settings' comments

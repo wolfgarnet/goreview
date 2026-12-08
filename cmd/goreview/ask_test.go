@@ -18,6 +18,7 @@ import (
 	"github.com/wolfgarnet/goreview/diff"
 	"github.com/wolfgarnet/goreview/review"
 	"github.com/wolfgarnet/goreview/session"
+	"github.com/wolfgarnet/goreview/themes"
 )
 
 // memoryNotes keeps notes in memory for the review.
@@ -47,7 +48,7 @@ func askApp(t *testing.T, agent ask.Agent) *app {
 	reviewed := review.New([]*diff.File{file})
 	reviewed.UseNotes(memoryNotes{})
 	result := &app{scale: 1, title: "HEAD"}
-	result.startTheme(codeview.DarkTheme)
+	result.startTheme(themes.Dark)
 	result.view = codeview.New(reviewed, face.(*text.GoTextFace), 1, codeview.DefaultSettings)
 	result.view.ShowFile(0)
 	result.right = widget.NewContainer()

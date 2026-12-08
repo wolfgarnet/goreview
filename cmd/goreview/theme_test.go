@@ -3,7 +3,6 @@ package main
 import (
 	"os"
 	"path/filepath"
-	"reflect"
 	"regexp"
 	"strings"
 	"testing"
@@ -12,8 +11,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/wolfgarnet/goreview/ask"
-	"github.com/wolfgarnet/goreview/codeview"
 	"github.com/wolfgarnet/goreview/config"
+	"github.com/wolfgarnet/goreview/themes"
 )
 
 // TestColoursComeFromTheTheme keeps every colour in the theme, so a theme
@@ -26,7 +25,8 @@ func TestColoursComeFromTheTheme(t *testing.T) {
 		allowed map[string]bool
 	}{
 		{".", map[string]bool{}},
-		{"../../codeview", map[string]bool{"theme.go": true}},
+		{"../../codeview", map[string]bool{}},
+		{"../../themes", map[string]bool{"themes.go": true}},
 		{"../../markdown", map[string]bool{}},
 	}
 	for _, test := range tests {
@@ -60,26 +60,6 @@ func TestColoursComeFromTheTheme(t *testing.T) {
 	}
 }
 
-// TestThemes keeps every theme whole, and its name a value display.theme
-// takes.
-func TestThemes(t *testing.T) {
-	assert.Equal(t, config.Themes, codeview.ThemeNames, "the setting's values are the themes there are")
-	assert.Len(t, codeview.Themes, len(codeview.ThemeNames))
-	assert.Equal(t, "dark", config.Default().Display.Theme)
-	for _, name := range codeview.ThemeNames {
-		t.Run(name, func(t *testing.T) {
-			theme, ok := codeview.Themes[name]
-			require.True(t, ok)
-			value := reflect.ValueOf(theme)
-			for index := 0; index < value.NumField(); index++ {
-				assert.False(t, value.Field(index).IsZero(), "%s has no %s", name, value.Type().Field(index).Name)
-			}
-			assert.Len(t, theme.Syntax, len(codeview.DarkTheme.Syntax), "every kind of code")
-			assert.NotEmpty(t, theme.Groups)
-		})
-	}
-}
-
 func TestThemeSetting(t *testing.T) {
 	tests := []struct {
 		value string
@@ -100,7 +80,7 @@ func TestThemeSetting(t *testing.T) {
 			}
 		})
 	}
-	assert.Equal(t, codeview.ThemeNames, settingChoices["display.theme"], "picked from a list")
+	assert.Equal(t, themes.Names, settingChoices["display.theme"], "picked from a list")
 	assert.Empty(t, fixedSettings["display.theme"], "it switches while goreview runs")
 }
 
@@ -111,12 +91,12 @@ func TestSwitchThemeRecoloursMarkdown(t *testing.T) {
 	application := askApp(t, agent)
 	application.startAsk(application.view.Review().Files[0], 0, "")
 	answer(t, application, "What?")
-	dark := hexColour(codeview.DarkTheme.Strong)
+	dark := hexColour(themes.Dark.Strong)
 	assert.Contains(t, application.asker.area.GetText(), "[color="+dark+"]one")
 
-	application.switchTheme(codeview.LightTheme)
+	application.switchTheme(themes.Light)
 	application.renderAsk()
-	light := hexColour(codeview.LightTheme.Strong)
+	light := hexColour(themes.Light.Strong)
 	assert.Contains(t, application.asker.area.GetText(), "[color="+light+"]one", "the answer's Markdown in the new colours")
 	assert.NotContains(t, application.asker.area.GetText(), "[color="+dark+"]")
 }

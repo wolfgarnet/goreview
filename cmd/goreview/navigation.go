@@ -21,6 +21,7 @@ import (
 	"github.com/wolfgarnet/goreview/diff"
 	"github.com/wolfgarnet/goreview/navigate"
 	"github.com/wolfgarnet/goreview/review"
+	"github.com/wolfgarnet/goreview/themes"
 )
 
 // maxReferences caps the references list; more are counted, not listed.
@@ -82,12 +83,12 @@ type fixedHeight struct {
 	// scale sizes the grip; theme colours it, the app's own, so it follows
 	// a change.
 	scale float64
-	theme *codeview.Theme
+	theme *themes.Theme
 }
 
 // newResizable is a pane under the code with a draggable top edge. Its
 // height lasts while the tool runs, so closing and opening it keeps it.
-func newResizable(container *widget.Container, height int, scale float64, theme *codeview.Theme) *fixedHeight {
+func newResizable(container *widget.Container, height int, scale float64, theme *themes.Theme) *fixedHeight {
 	return &fixedHeight{
 		Container: container,
 		height:    height,
@@ -160,10 +161,10 @@ type sideWidth struct {
 	// scale sizes the grip; theme colours it, the app's own, so it follows
 	// a change.
 	scale float64
-	theme *codeview.Theme
+	theme *themes.Theme
 }
 
-func newSideWidth(container *widget.Container, width int, gap int, scale float64, theme *codeview.Theme) *sideWidth {
+func newSideWidth(container *widget.Container, width int, gap int, scale float64, theme *themes.Theme) *sideWidth {
 	return &sideWidth{
 		Container: container,
 		width:     width,

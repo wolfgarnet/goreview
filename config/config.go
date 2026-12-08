@@ -19,6 +19,7 @@ import (
 
 	"github.com/wolfgarnet/goreview/groups"
 	"github.com/wolfgarnet/goreview/scope"
+	"github.com/wolfgarnet/goreview/themes"
 )
 
 // Config is every setting. Field comments say what each does; the YAML keys
@@ -131,10 +132,6 @@ type Quick struct {
 	Label    string `yaml:"label"`
 	Question string `yaml:"question"`
 }
-
-// Themes are the values display.theme takes. The view holds the colours;
-// a test keeps the two lists the same.
-var Themes = []string{"dark", "light", "retro"}
 
 // Default is the configuration with no files.
 func Default() Config {
@@ -313,8 +310,8 @@ func (config Config) validate() error {
 	if !slices.Contains([]string{"unified", "split"}, config.Display.Layout) {
 		return fmt.Errorf("display.layout is %q; use unified or split", config.Display.Layout)
 	}
-	if !slices.Contains(Themes, config.Display.Theme) {
-		return fmt.Errorf("display.theme is %q; use %s", config.Display.Theme, strings.Join(Themes[:len(Themes)-1], ", ")+" or "+Themes[len(Themes)-1])
+	if names := themes.Names; !slices.Contains(names, config.Display.Theme) {
+		return fmt.Errorf("display.theme is %q; use %s", config.Display.Theme, strings.Join(names[:len(names)-1], ", ")+" or "+names[len(names)-1])
 	}
 	for _, pattern := range config.Generated {
 		if _, err := path.Match(pattern, ""); err != nil || pattern == "" {
