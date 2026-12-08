@@ -9,6 +9,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/ebitenui/ebitenui/widget"
+
 	"github.com/wolfgarnet/goreview/config"
 )
 
@@ -233,11 +235,6 @@ func TestSettingsPageRefuses(t *testing.T) {
 	page := application.settingsPage
 	application.openSettingsPage()
 
-	selectOnPage(t, application, "ai.command")
-	application.submitSetting()
-	assert.Nil(t, page.editing)
-	assert.Equal(t, "ai.command is a list: set it in the file for now", page.notice.Label)
-
 	application.chooseTarget(3)
 	selectOnPage(t, application, "display.fontSize")
 	application.submitSetting()
@@ -249,4 +246,46 @@ func TestSettingsPageRefuses(t *testing.T) {
 	page.input.SetText("16")
 	application.submitSetting()
 	assert.Equal(t, "Saved display.fontSize in private · now 16 · takes effect on the next start", page.notice.Label)
+}
+
+func TestSettingsPageEditsAListAsYAML(t *testing.T) {
+	application := settingsApp(t)
+	page := application.settingsPage
+	application.openSettingsPage()
+	private := application.layers[2].Base
+
+	selectOnPage(t, application, "ai.quick")
+	application.submitSetting()
+	require.NotNil(t, page.editing)
+	assert.True(t, page.editing.block)
+	assert.Equal(t, "[]", page.block.GetText())
+	assert.Contains(t, page.page.Children(), widget.PreferredSizeLocateableWidget(page.blockRow), "the YAML box shown")
+	assert.Contains(t, page.notice.Label, "Editing ai.quick in private as YAML below")
+
+	page.block.SetText("- label: Risks\n  question: What could break?\n  wrong: field")
+	application.saveSettingEdit()
+	assert.NotNil(t, page.editing, "refused: still editing")
+	assert.Contains(t, page.notice.Label, "wrong")
+
+	page.block.SetText("- label: Risks\n  question: What could break?")
+	application.saveSettingEdit()
+	assert.Nil(t, page.editing)
+	assert.Equal(t, []config.Quick{{Label: "Risks", Question: "What could break?"}}, application.quick, "in use at once")
+	assert.Contains(t, fileText(t, private), "ai:\n  quick:\n    - label: Risks\n      question: What could break?\n")
+	application.updateSettingsPage()
+	assert.NotContains(t, page.page.Children(), widget.PreferredSizeLocateableWidget(page.blockRow), "the YAML box gone")
+
+	application.submitSetting()
+	assert.Equal(t, "- label: Risks\n  question: What could break?", page.block.GetText(), "as the file sets it")
+	application.stopSettingEdit()
+
+	application.chooseTarget(3) // this run
+	selectOnPage(t, application, "ai.environment")
+	application.submitSetting()
+	page.block.SetText("CLAUDE_CONFIG_DIR: ~/.claude-work")
+	application.saveSettingEdit()
+	assert.Equal(t, map[string]string{"CLAUDE_CONFIG_DIR": "~/.claude-work"}, application.settings.AI.Environment)
+	home, err := os.UserHomeDir()
+	require.NoError(t, err)
+	assert.Equal(t, []string{"CLAUDE_CONFIG_DIR=" + home + "/.claude-work"}, application.asker.agent.Environment, "the agent gets it")
 }

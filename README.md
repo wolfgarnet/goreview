@@ -458,7 +458,9 @@ overrides, and the files themselves. Type to filter; `Escape` closes it.
 Edits go to the file chosen at the top, the private one at first, or to
 this run only. `Enter` flips a switch or edits a value (`↑` `↓` go through
 a setting's choices; `Enter` saves, `Escape` cancels), and `Ctrl`+`Delete`
-takes a setting out of the file so the one below decides it. A file is
+takes a setting out of the file so the one below decides it. A list or a
+map, such as `ai.quick` or `ai.environment`, opens as YAML in a box under
+the list: `Shift`+`Enter` adds a line, `Tab` indents with spaces. A file is
 made when missing; its other settings and comments stay as they are. A
 value is checked with all the files before anything is written, and is put
 to use at once.
@@ -471,5 +473,6 @@ To try a setting, tap `Shift` twice and type part of its key (`tabw` finds
 `display.tabWidth`; "settings" offers them all). Each shows its value, and
 what it does under the list. `Enter` flips a switch, offers a choice's
 values, or edits a number or text in the box; once set, the box closes and
-the change takes effect at once, until goreview exits. The font size, `github.detect`, lists and
-maps are read only at start: they show, but are set in a file.
+the change takes effect at once, until goreview exits. The font size and
+`github.detect` are read only at start: they show, but are set in a file.
+Lists and maps are edited on the settings page.

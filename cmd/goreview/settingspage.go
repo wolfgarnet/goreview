@@ -16,6 +16,7 @@ import (
 	"github.com/wolfgarnet/goreview/codeview"
 	"github.com/wolfgarnet/goreview/config"
 	"github.com/wolfgarnet/goreview/palette"
+	"github.com/wolfgarnet/goreview/textedit/editor"
 )
 
 // settingsPage shows every setting as it applies to the repository under
@@ -37,7 +38,15 @@ type settingsPage struct {
 	remove    *widget.Button
 	// notice says what the last edit did, or why it was refused.
 	notice *widget.Text
-	open   bool
+	// block edits a list or map as YAML, in blockRow, added under the page
+	// only while one is edited.
+	block    *editor.Editor
+	blockRow *widget.Container
+	// blockFocus focuses the block on the next update; blockRemove takes
+	// its row out then, as it closes from inside its own Enter.
+	blockFocus  bool
+	blockRemove bool
+	open        bool
 	// focusPending focuses the filter on the next update.
 	focusPending bool
 	// following is set while the selection is moved by a key.
@@ -136,10 +145,30 @@ func (app *app) newSettingsPage(face *text.Face) {
 			widget.GridLayoutOpts.Columns(1),
 			// Title, files, where edits go, filter, the list, the selected
 			// setting, what to do with it.
-			widget.GridLayoutOpts.Stretch([]bool{true}, []bool{false, false, false, false, true, false, false}),
+			// The YAML box goes last while a list or map is edited.
+			widget.GridLayoutOpts.Stretch([]bool{true}, []bool{false, false, false, false, true, false, false, false}),
 		)),
 	)
 	page.page.AddChild(page.title, page.files, page.targetRow, row, page.list, page.detail, actions)
+
+	options := app.editorOptions(face, "[]", func(string) { app.saveSettingEdit() })
+	options.MaxLines = blockLines
+	options.Intercept = func(key ebiten.Key, shift bool, control bool) bool {
+		if key != ebiten.KeyTab {
+			return false
+		}
+		page.block.Text().Type("  ") // YAML indents with spaces
+		return true
+	}
+	page.block = editor.New(options)
+	page.blockRow = widget.NewContainer(
+		widget.ContainerOpts.Layout(widget.NewGridLayout(
+			widget.GridLayoutOpts.Columns(1),
+			widget.GridLayoutOpts.Stretch([]bool{true}, []bool{true}),
+			widget.GridLayoutOpts.Padding(&widget.Insets{Left: int(8 * scale), Right: int(8 * scale), Bottom: int(8 * scale)}),
+		)),
+	)
+	page.blockRow.AddChild(page.block)
 }
 
 // openSettingsPage shows the page in place of the code, the files read
@@ -207,6 +236,14 @@ func (app *app) updateSettingsPage() {
 		return
 	}
 	page := app.settingsPage
+	if page.blockRemove {
+		page.page.RemoveChild(page.blockRow)
+		page.blockRemove = false
+	}
+	if page.blockFocus {
+		page.block.Focus(true)
+		page.blockFocus = false
+	}
 	if page.focusPending {
 		page.input.Focus(true)
 		page.input.SelectAll()

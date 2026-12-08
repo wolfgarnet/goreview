@@ -19,11 +19,16 @@ const thisRun = "this run"
 // under the list says what the keys do.
 const filterPlaceholder = "Filter settings — ↑ ↓ move, Enter edits, Ctrl+Delete removes, Escape closes"
 
+// blockLines is how high the YAML box grows before it scrolls.
+const blockLines = 12
+
 // pageEdit is a setting's value being typed on the settings page.
 type pageEdit struct {
 	key string
 	// filter is what the box held before, to go back to.
 	filter string
+	// block says it is a list or map, typed as YAML in the block.
+	block bool
 }
 
 // toggleImage is a button's look as one of a set: brighter when chosen.
@@ -136,7 +141,7 @@ func (app *app) submitSetting() {
 	kind, _ := app.settings.Kind(key)
 	switch {
 	case kind == "list" || kind == "map":
-		page.notice.Label = key + " is a " + kind + ": set it in the file for now"
+		app.startBlockEdit(key)
 	case page.target >= len(app.layers) && fixedSettings[key] != "":
 		page.notice.Label = key + " can't change while goreview runs: " + fixedSettings[key]
 	case kind == "bool":
@@ -171,6 +176,39 @@ func (app *app) startSettingEdit(key string) {
 	page.notice.Label = "Editing " + key + " " + where + " · " + hint
 }
 
+// startBlockEdit puts a list or map in the YAML box under the page: as the
+// target file sets it, else as in force.
+func (app *app) startBlockEdit(key string) {
+	page := app.settingsPage
+	shown := app.settings
+	if page.target < len(page.read) {
+		if set, ok := page.read[page.target].Values[key]; ok {
+			if fromFile, err := config.Default().With(key, set); err == nil {
+				shown = fromFile
+			}
+		}
+	}
+	block, err := shown.Block(key)
+	if err != nil {
+		page.notice.Label = err.Error()
+		return
+	}
+	page.editing = &pageEdit{key: key, filter: page.input.GetText(), block: true}
+	page.block.SetText(block)
+	if page.blockRemove {
+		page.blockRemove = false // still there: keep it
+	} else {
+		page.page.AddChild(page.blockRow)
+	}
+	page.input.Focus(false)
+	page.blockFocus = true
+	where := "in " + app.targetName()
+	if page.target >= len(app.layers) {
+		where = "for this run"
+	}
+	page.notice.Label = "Editing " + key + " " + where + " as YAML below · Enter saves, Shift+Enter adds a line, Escape cancels"
+}
+
 // quoteEmpty writes "" for an empty choice.
 func quoteEmpty(choices []string) []string {
 	var shown []string
@@ -196,7 +234,14 @@ func (app *app) cycleChoice(direction int) {
 // open to fix it.
 func (app *app) saveSettingEdit() {
 	page := app.settingsPage
-	if app.writeSetting(page.editing.key, page.input.GetText()) {
+	if page.editing == nil {
+		return
+	}
+	value := page.input.GetText()
+	if page.editing.block {
+		value = page.block.GetText()
+	}
+	if app.writeSetting(page.editing.key, value) {
 		app.stopSettingEdit()
 	}
 }
@@ -207,6 +252,11 @@ func (app *app) stopSettingEdit() {
 	page := app.settingsPage
 	key := page.editing.key
 	filter := page.editing.filter
+	if page.editing.block {
+		page.block.Focus(false)
+		page.blockRemove = true
+		page.focusPending = true
+	}
 	page.editing = nil
 	page.input.SetText(filter)
 	app.filterSettings(filter)

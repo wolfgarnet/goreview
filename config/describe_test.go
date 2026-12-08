@@ -93,3 +93,37 @@ func TestComments(t *testing.T) {
 		}
 	}
 }
+
+func TestBlock(t *testing.T) {
+	config := Default()
+	config.AI.Quick = []Quick{{Label: "Risks", Question: "What could break?"}}
+	config.AI.Environment = map[string]string{"B": "2", "A": "1"}
+	tests := []struct {
+		key  string
+		want string
+	}{
+		{"ai.command", "[]"},
+		{"fileTypes", "{}"},
+		{"ai.environment", "A: \"1\"\nB: \"2\""},
+		{"ai.quick", "- label: Risks\n  question: What could break?"},
+		{"context.lines", "6"},
+	}
+	for _, test := range tests {
+		t.Run(test.key, func(t *testing.T) {
+			block, err := config.Block(test.key)
+			require.NoError(t, err)
+			assert.Equal(t, test.want, block)
+			_, err = config.With(test.key, block)
+			assert.NoError(t, err, "reads back")
+		})
+	}
+}
+
+func TestWithRefusesUnknownFields(t *testing.T) {
+	_, err := Default().With("ai.quick", "- label: A\n  question: B\n  wrong: C\n")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "wrong")
+	empty, err := Default().With("ai.command", "")
+	require.NoError(t, err, "empty text is an empty list")
+	assert.Empty(t, empty.AI.Command)
+}

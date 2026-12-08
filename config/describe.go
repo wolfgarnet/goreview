@@ -2,7 +2,9 @@ package config
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"reflect"
 	"strconv"
 	"strings"
@@ -132,7 +134,9 @@ func (config Config) With(key string, text string) (Config, error) {
 		value.SetFloat(parsed)
 	default:
 		target := reflect.New(value.Type())
-		if err := yaml.Unmarshal([]byte(text), target.Interface()); err != nil {
+		decoder := yaml.NewDecoder(strings.NewReader(text))
+		decoder.KnownFields(true) // a misspelt field is an error, as in a file
+		if err := decoder.Decode(target.Interface()); err != nil && !errors.Is(err, io.EOF) {
 			return config, fmt.Errorf("%s: %w", key, err)
 		}
 		value.Set(target.Elem())
@@ -192,4 +196,21 @@ func commentStart(line string) int {
 		}
 	}
 	return -1
+}
+
+// Block is a setting's value as YAML to edit, a list or map one item a
+// line; an empty one as [] or {}.
+func (config Config) Block(key string) (string, error) {
+	value, err := field(&config, key)
+	if err != nil {
+		return "", err
+	}
+	if (value.Kind() == reflect.Slice || value.Kind() == reflect.Map) && value.Len() == 0 {
+		return map[bool]string{true: "{}", false: "[]"}[value.Kind() == reflect.Map], nil
+	}
+	data, err := yaml.Marshal(value.Interface())
+	if err != nil {
+		return "", fmt.Errorf("showing %s: %w", key, err)
+	}
+	return strings.TrimRight(string(data), "\n"), nil
 }

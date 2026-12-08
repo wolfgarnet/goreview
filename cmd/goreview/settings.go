@@ -23,11 +23,15 @@ var settingComments = config.Comments(goreview.Sample)
 var fixedSettings = map[string]string{
 	"display.fontSize": "the font is made at start; -fontsize sets it for a run",
 	"github.detect":    "the pull request is looked up at start",
-	"ai.command":       "a list: set it in a settings file",
-	"ai.quick":         "a list: set it in a settings file",
-	"ai.environment":   "a map: set it in a settings file",
-	"generated":        "a list: set it in a settings file",
-	"fileTypes":        "a map: set it in a settings file",
+}
+
+// onThePage is why the command line leaves a list or map to the settings
+// page, "" for any other setting.
+func onThePage(kind string) string {
+	if kind == "list" || kind == "map" {
+		return "a " + kind + ": edit it on the settings page, Ctrl+,"
+	}
+	return ""
 }
 
 // settingChoices are the values a setting takes, for those with few.
@@ -108,9 +112,10 @@ func (app *app) settingEntries(query string) []*commandEntry {
 			detail: settingComment(key), stay: true,
 		}
 		switch {
-		case fixedSettings[key] != "":
-			entry.detail += " (" + fixedSettings[key] + ")"
-			entry.run = func() { app.view.Notify(chosen + ": " + fixedSettings[chosen]) }
+		case fixedSettings[key] != "" || onThePage(kind) != "":
+			reason := fixedSettings[key] + onThePage(kind)
+			entry.detail += " (" + reason + ")"
+			entry.run = func() { app.view.Notify(chosen + ": " + reason) }
 			entry.stay = false
 		case kind == "bool":
 			// Flipped and done: the box closes, as for an action.

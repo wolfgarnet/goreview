@@ -79,7 +79,7 @@ of a file so the one below shows through, or set it for this run only.
   - "This run only" sets it as the command line does.
   - A value written is put to use at once, as the command line does: the
     review reloads when a context or tab width setting changes.
-- [ ] **Phase 3 — Lists and maps**:
+- [x] **Phase 3 — Lists and maps**:
   - `ai.command`, `ai.quick`, `ai.environment`, `generated` and
     `fileTypes` edited as YAML text in a multi-line box, checked as a file
     would be.
@@ -133,6 +133,21 @@ of a file so the one below shows through, or set it for this run only.
   - Buttons "Set in …" and "Remove from …" beside the notice, for the
     mouse.
 
+## Built (phase 3)
+- `Enter` on a list or map opens a YAML box under the page, filled with
+  the value as the target file sets it, else as in force, one item a
+  line; `[]` or `{}` when empty. `Enter` saves, `Shift`+`Enter` adds a
+  line, `Tab` types two spaces, `Escape` cancels. The box is added and
+  removed, not hidden, and taken out on the next update since it closes
+  from inside its own Enter.
+- A list or map can be set for this run too; only the font size and
+  `github.detect` can't.
+- A typed list or map refuses a field it doesn't know, as a file does;
+  before, a misspelt field in an `ai.quick` entry was dropped silently.
+- The command line sends lists and maps to the page: "a list: edit it on
+  the settings page, Ctrl+,".
+- **Differs from the plan:** nothing.
+
 ## Design notes
 - **Where a value comes from** is found by loading each file alone over
   an empty configuration and noting the keys it sets, walking its node
@@ -167,3 +182,4 @@ of a file so the one below shows through, or set it for this run only.
   one row per setting; Ctrl+, opens the page.
 - v3 (2026-12-08): phase 1 built.
 - v4 (2026-12-08): phase 2 built.
+- v5 (2026-12-08): phase 3 built.
