@@ -38,7 +38,7 @@ type sendPanel struct {
 }
 
 func (app *app) newSendPanel(face *text.Face) {
-	theme := codeview.DarkTheme
+	theme := app.theme
 	scale := app.scale
 	panel := &sendPanel{}
 	app.sender = panel
@@ -79,7 +79,7 @@ func (app *app) newSendPanel(face *text.Face) {
 		)),
 	)
 	container.AddChild(panel.title, panel.area, row)
-	panel.panel = newResizable(container, int(280*scale), scale)
+	panel.panel = newResizable(container, int(280*scale), scale, &app.theme)
 }
 
 // openSend plans the review on the pull request's whole diff and opens the
@@ -118,7 +118,7 @@ func (app *app) openSend() {
 		read:   func(commit string, path string) (string, error) { return showFile(directory, commit, path) },
 	}, app.view.Review().AllRangeNotes(), posted)
 	panel.head = pull.opened.Head
-	panel.area.SetText(panel.plan.preview())
+	panel.area.SetText(panel.plan.preview(app.theme))
 	app.showSendTitle()
 	panel.focusPending = true
 	if !panel.open {
@@ -141,9 +141,9 @@ func (app *app) showSendTitle() {
 }
 
 // preview lists what sending posts, and what it leaves.
-func (plan reviewPlan) preview() string {
-	dim := hexColour(codeview.DarkTheme.Dim)
-	note := hexColour(codeview.DarkTheme.Note)
+func (plan reviewPlan) preview(theme codeview.Theme) string {
+	dim := hexColour(theme.Dim)
+	note := hexColour(theme.Note)
 	var builder strings.Builder
 	switch count := len(plan.comments); count {
 	case 0:

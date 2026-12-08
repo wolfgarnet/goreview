@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"image/color"
 
-	"github.com/wolfgarnet/goreview/codeview"
 	"github.com/wolfgarnet/goreview/markdown"
 	"github.com/wolfgarnet/goreview/syntax"
 )
@@ -12,13 +11,16 @@ import (
 // markdownStyle colours Markdown, in descriptions and AI answers, from the
 // code's palette: headings like builtins, code like strings, links like
 // notes.
-var markdownStyle = markdown.Style{
-	Heading:  hexColour(codeview.DarkTheme.Syntax[syntax.Builtin]),
-	Strong:   "#ffffff",
-	Emphasis: hexColour(codeview.DarkTheme.Syntax[syntax.Function]),
-	Code:     hexColour(codeview.DarkTheme.Syntax[syntax.String]),
-	Link:     hexColour(codeview.DarkTheme.Note),
-	Dim:      hexColour(codeview.DarkTheme.Dim),
+func (app *app) markdownStyle() markdown.Style {
+	theme := app.theme
+	return markdown.Style{
+		Heading:  hexColour(theme.Syntax[syntax.Builtin]),
+		Strong:   hexColour(theme.Strong),
+		Emphasis: hexColour(theme.Syntax[syntax.Function]),
+		Code:     hexColour(theme.Syntax[syntax.String]),
+		Link:     hexColour(theme.Note),
+		Dim:      hexColour(theme.Dim),
+	}
 }
 
 func hexColour(colour color.Color) string {

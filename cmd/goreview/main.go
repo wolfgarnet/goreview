@@ -30,7 +30,6 @@ import (
 	"flag"
 	"fmt"
 	stdimage "image"
-	"image/color"
 	"log"
 	"os"
 	"os/exec"
@@ -144,6 +143,8 @@ func main() {
 		Folds:    codeview.FoldSettings{Context: settings.Context.Lines, Minimum: settings.Fold.Minimum},
 		TabWidth: settings.Display.TabWidth,
 		Split:    settings.Display.Layout == "split",
+		// The one place a theme is picked.
+		Theme: codeview.DarkTheme,
 	}
 	app := newApp(reviewed, codeFace, &listFace, scale, viewSettings)
 	app.title, app.rangeTitle = title, title
@@ -218,6 +219,8 @@ type app struct {
 	// waits for, when it isn't a fetch.
 	blockedFixed bool
 	working      *work
+	// theme colours the window; the view keeps its own copy.
+	theme codeview.Theme
 	// blockedCancel is what Escape does, instead of cancelling a fetch;
 	// blockedAside is what Enter does, letting the work go on behind the
 	// window; blockedDetail says how the work goes. Each nil for none.
@@ -283,10 +286,10 @@ type app struct {
 }
 
 func newApp(reviewed *review.Review, codeFace *text.GoTextFace, listFace *text.Face, scale float64, viewSettings codeview.Settings) *app {
-	result := &app{scale: scale, tabWidth: viewSettings.TabWidth}
+	result := &app{scale: scale, tabWidth: viewSettings.TabWidth, theme: viewSettings.Theme}
 
 	root := widget.NewContainer(
-		widget.ContainerOpts.BackgroundImage(image.NewNineSliceColor(codeview.DarkTheme.Background)),
+		widget.ContainerOpts.BackgroundImage(image.NewNineSliceColor(result.theme.Background)),
 		widget.ContainerOpts.Layout(widget.NewGridLayout(
 			widget.GridLayoutOpts.Columns(2),
 			widget.GridLayoutOpts.Stretch([]bool{false, true}, []bool{true}),
@@ -338,7 +341,7 @@ func newApp(reviewed *review.Review, codeFace *text.GoTextFace, listFace *text.F
 	result.view.OnEditRangeNote = result.editRangeNote
 	result.view.OnEditOldNote = result.editOldNote
 	result.view.OnNoteSelection = result.noteSelection
-	result.search = newSearchBar(listFace, scale, result.view.SetSearch, result.view.StepMatch)
+	result.search = newSearchBar(listFace, scale, result.theme, result.view.SetSearch, result.view.StepMatch)
 	result.view.OnFind = result.find
 	result.view.OnExport = result.exportNotes
 
@@ -350,7 +353,7 @@ func newApp(reviewed *review.Review, codeFace *text.GoTextFace, listFace *text.F
 		)),
 	)
 	result.left.AddChild(&fixedHeight{Container: widget.NewContainer()}, widget.NewContainer(), result.list)
-	root.AddChild(newSideWidth(result.left, int(380*scale), int(6*scale), scale))
+	root.AddChild(newSideWidth(result.left, int(380*scale), int(6*scale), scale, &result.theme))
 	root.AddChild(result.right)
 	// Tab is the text editors' own (it types a tab), not a move between
 	// widgets: nothing in the window is reached by Tab.
@@ -552,14 +555,15 @@ func (app *app) onFileBox() bool {
 
 // sliderParams styles a scrollbar the tool's way.
 func (app *app) sliderParams() *widget.SliderParams {
-	track := image.NewNineSliceColor(codeview.DarkTheme.HeaderBackground)
+	theme := app.theme
+	track := image.NewNineSliceColor(theme.HeaderBackground)
 	minimumHandle := int(12 * app.scale)
 	return &widget.SliderParams{
 		TrackImage: &widget.SliderTrackImage{Idle: track, Hover: track},
 		HandleImage: &widget.ButtonImage{
-			Idle:    image.NewNineSliceColor(color.NRGBA{0x48, 0x50, 0x5a, 0xff}),
-			Hover:   image.NewNineSliceColor(color.NRGBA{0x60, 0x68, 0x72, 0xff}),
-			Pressed: image.NewNineSliceColor(color.NRGBA{0x70, 0x78, 0x82, 0xff}),
+			Idle:    image.NewNineSliceColor(theme.ScrollHandle),
+			Hover:   image.NewNineSliceColor(theme.ScrollHandleHover),
+			Pressed: image.NewNineSliceColor(theme.ScrollHandlePressed),
 		},
 		MinHandleSize: &minimumHandle,
 		TrackPadding:  widget.NewInsetsSimple(int(2 * app.scale)),
@@ -570,7 +574,7 @@ func (app *app) sliderParams() *widget.SliderParams {
 // its narrowest; selected fires when the reviewer picks an entry, and with
 // reselect set, again when they pick the selected one.
 func (app *app) newList(face *text.Face, minimumWidth int, label func(entry any) string, selected func(entry any), extra ...widget.ListOpt) *widget.List {
-	theme := codeview.DarkTheme
+	theme := app.theme
 	scale := app.scale
 	panel := image.NewNineSliceColor(theme.HeaderBackground)
 
@@ -588,11 +592,11 @@ func (app *app) newList(face *text.Face, minimumWidth int, label func(entry any)
 		widget.ListOpts.EntryColor(&widget.ListEntryColor{
 			Selected:                   theme.Text,
 			Unselected:                 theme.Dim,
-			SelectedBackground:         color.NRGBA{0x1f, 0x3a, 0x5f, 0xff},
-			SelectingBackground:        color.NRGBA{0x21, 0x26, 0x2d, 0xff},
-			SelectingFocusedBackground: color.NRGBA{0x21, 0x26, 0x2d, 0xff},
-			SelectedFocusedBackground:  color.NRGBA{0x1f, 0x3a, 0x5f, 0xff},
-			FocusedBackground:          color.NRGBA{0x21, 0x26, 0x2d, 0xff},
+			SelectedBackground:         theme.ListSelected,
+			SelectingBackground:        theme.ListFocused,
+			SelectingFocusedBackground: theme.ListFocused,
+			SelectedFocusedBackground:  theme.ListSelected,
+			FocusedBackground:          theme.ListFocused,
 			DisabledUnselected:         theme.Dim,
 			DisabledSelected:           theme.Dim,
 			DisabledSelectedBackground: theme.HeaderBackground,

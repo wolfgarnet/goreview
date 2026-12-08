@@ -11,7 +11,6 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 
-	"github.com/wolfgarnet/goreview/codeview"
 	"github.com/wolfgarnet/goreview/github"
 )
 
@@ -41,7 +40,7 @@ type listResult struct {
 }
 
 func (app *app) newPullList(face *text.Face) {
-	theme := codeview.DarkTheme
+	theme := app.theme
 	scale := app.scale
 	panel := &pullList{}
 	app.pull.list = panel
@@ -93,7 +92,7 @@ func (app *app) newPullList(face *text.Face) {
 		)),
 	)
 	container.AddChild(panel.title, row, panel.list)
-	panel.panel = newResizable(container, int(320*scale), scale)
+	panel.panel = newResizable(container, int(320*scale), scale, &app.theme)
 }
 
 // pullLabel is one row: number, title, author, age, and marks for a draft,

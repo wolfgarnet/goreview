@@ -46,14 +46,14 @@ func askApp(t *testing.T, agent ask.Agent) *app {
 	}}
 	reviewed := review.New([]*diff.File{file})
 	reviewed.UseNotes(memoryNotes{})
-	result := &app{scale: 1, title: "HEAD"}
+	result := &app{scale: 1, title: "HEAD", theme: codeview.DarkTheme}
 	result.view = codeview.New(reviewed, face.(*text.GoTextFace), 1, codeview.DefaultSettings)
 	result.view.ShowFile(0)
 	result.right = widget.NewContainer()
 	result.loader = &session.Loader{Directory: t.TempDir()}
 	result.newAskPanel(&face, agent, nil)
 	result.editor = result.newNoteEditor(&face, notePlaceholder, func(string) {})
-	result.search = newSearchBar(&face, 1, func(string) {}, func(int) {})
+	result.search = newSearchBar(&face, 1, result.theme, func(string) {}, func(int) {})
 	return result
 }
 
@@ -170,8 +170,8 @@ func TestAnswersShowAsMarkdown(t *testing.T) {
 
 	answer(t, application, "What is [link]?")
 	shown := application.asker.area.GetText()
-	assert.Contains(t, shown, "[color="+markdownStyle.Strong+"]one[/color]", "the answer's Markdown in colour")
-	assert.Contains(t, shown, "[color="+markdownStyle.Code+"]x[/color]")
+	assert.Contains(t, shown, "[color="+application.markdownStyle().Strong+"]one[/color]", "the answer's Markdown in colour")
+	assert.Contains(t, shown, "[color="+application.markdownStyle().Code+"]x[/color]")
 	assert.Contains(t, shown, "› What is [ link]?", "the question as typed, kept from reading as BBCode")
 	require.Len(t, application.asker.turns, 1)
 	assert.Equal(t, "It adds **one** `x`.", application.asker.turns[0].Answer, "the answer kept as Markdown, to copy and save")

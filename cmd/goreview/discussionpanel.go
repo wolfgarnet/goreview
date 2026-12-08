@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	stdimage "image"
-	"image/color"
 	"sort"
 	"strings"
 	"time"
@@ -59,7 +58,7 @@ type discussionPanel struct {
 }
 
 func (app *app) newDiscussionPanel(face *text.Face) {
-	theme := codeview.DarkTheme
+	theme := app.theme
 	scale := app.scale
 	background := image.NewNineSliceColor(theme.HeaderBackground)
 	panel := &discussionPanel{}
@@ -82,7 +81,7 @@ func (app *app) newDiscussionPanel(face *text.Face) {
 	listBox.AddChild(panel.list)
 	// The entry read in full sits on a lighter background, set apart from
 	// the list above it.
-	detail := image.NewNineSliceColor(color.NRGBA{0x1d, 0x23, 0x2b, 0xff})
+	detail := image.NewNineSliceColor(theme.Raised)
 	panel.area = widget.NewTextArea(
 		widget.TextAreaOpts.ContainerOpts(widget.ContainerOpts.WidgetOpts(widget.WidgetOpts.MinSize(0, int(60*scale)))),
 		widget.TextAreaOpts.ScrollContainerImage(&widget.ScrollContainerImage{Idle: detail, Disabled: detail, Mask: detail}),
@@ -117,7 +116,7 @@ func (app *app) newDiscussionPanel(face *text.Face) {
 	)))
 	header.AddChild(panel.title, panel.unresolved, panel.bots)
 	container.AddChild(header, listBox, panel.area)
-	panel.panel = newResizable(container, int(360*scale), scale)
+	panel.panel = newResizable(container, int(360*scale), scale, &app.theme)
 	app.discussion = panel
 }
 
@@ -169,7 +168,7 @@ func (app *app) fillDiscussion() {
 	}
 	panel.list.SetEntries(panel.entries)
 	panel.title.Label = discussionTitle(discussion, len(entries))
-	panel.area.SetText(markdown.Text("Click an entry to read it; a thread or a check's message also goes to its line. Escape closes.", hexColour(codeview.DarkTheme.Dim)))
+	panel.area.SetText(markdown.Text("Click an entry to read it; a thread or a check's message also goes to its line. Escape closes.", hexColour(app.theme.Dim)))
 }
 
 // discussionTitle heads the panel, saying when GitHub has more than were
@@ -518,5 +517,5 @@ func (app *app) discussionMenu() {
 
 // showDetail shows an entry in full under the list.
 func (app *app) showDetail(entry *discussionEntry) {
-	app.discussion.area.SetText(markdown.Render(entry.detail(time.Now()), markdownStyle))
+	app.discussion.area.SetText(markdown.Render(entry.detail(time.Now()), app.markdownStyle()))
 }

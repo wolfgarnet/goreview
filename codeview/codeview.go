@@ -209,17 +209,19 @@ type Settings struct {
 	TabWidth int
 	// Split starts the view in the side-by-side layout.
 	Split bool
+	// Theme colours the view, and the window around it.
+	Theme Theme
 }
 
 // DefaultSettings are the view's built-in settings.
-var DefaultSettings = Settings{Folds: FoldSettings{Context: 6, Minimum: 4}, TabWidth: 4}
+var DefaultSettings = Settings{Folds: FoldSettings{Context: 6, Minimum: 4}, TabWidth: 4, Theme: DarkTheme}
 
 // New makes a view over a review. scale multiplies every size, for HiDPI.
 func New(reviewed *review.Review, face *text.GoTextFace, scale float64, settings Settings, options ...widget.WidgetOpt) *CodeView {
 	view := &CodeView{
 		widget:    widget.NewWidget(options...),
 		face:      face,
-		theme:     DarkTheme,
+		theme:     settings.Theme,
 		scale:     scale,
 		folds:     settings.Folds,
 		tabWidth:  max(1, settings.TabWidth),
@@ -1589,8 +1591,8 @@ func (view *CodeView) drawCheckbox(destination *ebiten.Image, x float64, top flo
 	stroke := float32(math.Max(1, 1.5*view.scale))
 	if checked {
 		vector.FillRect(destination, boxX, boxY, side, side, view.theme.Accent, true)
-		vector.StrokeLine(destination, boxX+side*0.22, boxY+side*0.52, boxX+side*0.42, boxY+side*0.72, stroke*1.4, color.White, true)
-		vector.StrokeLine(destination, boxX+side*0.42, boxY+side*0.72, boxX+side*0.78, boxY+side*0.3, stroke*1.4, color.White, true)
+		vector.StrokeLine(destination, boxX+side*0.22, boxY+side*0.52, boxX+side*0.42, boxY+side*0.72, stroke*1.4, view.theme.CheckMark, true)
+		vector.StrokeLine(destination, boxX+side*0.42, boxY+side*0.72, boxX+side*0.78, boxY+side*0.3, stroke*1.4, view.theme.CheckMark, true)
 		return
 	}
 	vector.StrokeRect(destination, boxX, boxY, side, side, stroke, view.theme.Text, true)

@@ -366,12 +366,12 @@ func TestGroupMarksAndFlags(t *testing.T) {
 	assert.Equal(t, codeview.GroupMark{}, application.groupMark(reviewed.Files[0], 0), "no group selected: no marks")
 
 	application.pickGroupRow(grouper.rows[0].(*groupRow))
-	assert.Equal(t, codeview.GroupMark{Colour: groupColours[0]}, application.groupMark(reviewed.Files[0], 0))
+	assert.Equal(t, codeview.GroupMark{Colour: application.theme.Groups[0]}, application.groupMark(reviewed.Files[0], 0))
 	assert.Equal(t, codeview.GroupMark{Outside: true}, application.groupMark(reviewed.Files[1], 0))
 
 	application.pickGroupRow(grouper.rows[1].(*groupRow))
 	assert.Equal(t, "Tidy-ups · 0/2 checked · mechanical, the AI says · 2 changes here are not mechanical", grouper.title.Label)
-	assert.Equal(t, codeview.GroupMark{Colour: flaggedColour}, application.groupMark(reviewed.Files[0], 1))
+	assert.Equal(t, codeview.GroupMark{Colour: application.theme.Flagged}, application.groupMark(reviewed.Files[0], 1))
 
 	application.showByGroup(false)
 	assert.Equal(t, codeview.GroupMark{}, application.groupMark(reviewed.Files[0], 0), "by file: no marks")

@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"image/color"
 	"strings"
 	"time"
 
@@ -109,7 +108,7 @@ type groupRow struct {
 }
 
 func (app *app) newGrouper(face *text.Face, checksPath string) {
-	theme := codeview.DarkTheme
+	theme := app.theme
 	scale := app.scale
 	grouper := &grouper{face: face, checksPath: checksPath, closed: map[*groups.Group]bool{}}
 	app.grouper = grouper
@@ -154,7 +153,7 @@ func (app *app) newGrouper(face *text.Face, checksPath string) {
 		app.newButton(face, "Ask about it…", "Ask the AI your own question about the group.", app.askAboutGroup),
 	)
 	grouper.header = widget.NewContainer(
-		widget.ContainerOpts.BackgroundImage(image.NewNineSliceColor(color.NRGBA{0x1d, 0x23, 0x2b, 0xff})),
+		widget.ContainerOpts.BackgroundImage(image.NewNineSliceColor(theme.Raised)),
 		widget.ContainerOpts.Layout(widget.NewGridLayout(
 			widget.GridLayoutOpts.Columns(1),
 			widget.GridLayoutOpts.Stretch([]bool{true}, nil),
@@ -484,8 +483,8 @@ func (app *app) refreshGroups() {
 // status line while there is something to say.
 func (app *app) refreshToggle() {
 	grouper := app.grouper
-	grouper.byRows.SetImage(toggleImage(grouper.byGroup))
-	grouper.byFile.SetImage(toggleImage(!grouper.byGroup))
+	grouper.byRows.SetImage(app.toggleImage(grouper.byGroup))
+	grouper.byFile.SetImage(app.toggleImage(!grouper.byGroup))
 	zoom := ""
 	if deepest := deepestGroup(grouper.nodes); grouper.byGroup && deepest > 1 {
 		zoom = fmt.Sprintf("Level %d of %d · - +", grouper.level, deepest)
@@ -877,21 +876,6 @@ func (app *app) focusGroupChange(change groups.Change) {
 	app.grouper.focus = change
 }
 
-// groupColours are the bars beside a group's changes, by the group's place
-// in the list.
-var groupColours = []color.Color{
-	color.NRGBA{0x58, 0xa6, 0xff, 0xff},
-	color.NRGBA{0xbc, 0x8c, 0xff, 0xff},
-	color.NRGBA{0x3f, 0xb9, 0x50, 0xff},
-	color.NRGBA{0xff, 0xa6, 0x57, 0xff},
-	color.NRGBA{0x39, 0xc5, 0xcf, 0xff},
-	color.NRGBA{0xf7, 0x78, 0xba, 0xff},
-}
-
-// flaggedColour marks a change that is not mechanical in a group said to
-// be.
-var flaggedColour = color.NRGBA{0xf8, 0x51, 0x49, 0xff}
-
 // mechanical says the AI calls a group, or one around it, mechanical.
 func mechanical(node *groups.Node) bool {
 	for at := node; at != nil; at = at.Parent {
@@ -933,12 +917,13 @@ func (app *app) markGroup(node *groups.Node) {
 		return false
 	}
 	number(grouper.nodes)
-	colour := groupColours[place%len(groupColours)]
+	colours := app.theme.Groups
+	colour := colours[place%len(colours)]
 	grouper.marks = map[groups.Change]codeview.GroupMark{}
 	for _, change := range node.All() {
 		mark := codeview.GroupMark{Colour: colour}
 		if grouper.flagged[change] {
-			mark.Colour = flaggedColour
+			mark.Colour = app.theme.Flagged
 		}
 		grouper.marks[change] = mark
 	}

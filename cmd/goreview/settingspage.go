@@ -13,7 +13,6 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 
-	"github.com/wolfgarnet/goreview/codeview"
 	"github.com/wolfgarnet/goreview/config"
 	"github.com/wolfgarnet/goreview/palette"
 )
@@ -62,7 +61,7 @@ const valueWidth = 24
 const filterPlaceholder = "Filter settings — ↑ ↓ move, Enter or a click edits, Escape closes"
 
 func (app *app) newSettingsPage(face *text.Face) {
-	theme := codeview.DarkTheme
+	theme := app.theme
 	scale := app.scale
 	page := &settingsPage{face: face, target: -1}
 	app.settingsPage = page

@@ -15,7 +15,6 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 
 	"github.com/wolfgarnet/goreview/ask"
-	"github.com/wolfgarnet/goreview/codeview"
 	"github.com/wolfgarnet/goreview/export"
 	"github.com/wolfgarnet/goreview/markdown"
 	"github.com/wolfgarnet/goreview/review"
@@ -99,11 +98,11 @@ func (app *app) renderAsk() {
 	for _, part := range panel.transcript {
 		switch part.kind {
 		case questionPart:
-			parts = append(parts, markdown.Text("› "+part.text, markdownStyle.Strong))
+			parts = append(parts, markdown.Text("› "+part.text, app.markdownStyle().Strong))
 		case noticePart:
-			parts = append(parts, markdown.Text(part.text, markdownStyle.Dim))
+			parts = append(parts, markdown.Text(part.text, app.markdownStyle().Dim))
 		default:
-			parts = append(parts, markdown.Render(part.text, markdownStyle))
+			parts = append(parts, markdown.Render(part.text, app.markdownStyle()))
 		}
 	}
 	panel.area.SetText(strings.Join(parts, "\n\n"))
@@ -117,7 +116,7 @@ func (app *app) clearAsk() {
 }
 
 func (app *app) newAskPanel(face *text.Face, agent ask.Agent, agentErr error) {
-	theme := codeview.DarkTheme
+	theme := app.theme
 	scale := app.scale
 	panel := &askPanel{agent: agent, agentErr: agentErr}
 	app.asker = panel
@@ -154,7 +153,7 @@ func (app *app) newAskPanel(face *text.Face, agent ask.Agent, agentErr error) {
 		)),
 	)
 	container.AddChild(panel.title, panel.area, buttons)
-	panel.panel = newResizable(container, int(320*scale), scale)
+	panel.panel = newResizable(container, int(320*scale), scale, &app.theme)
 
 	panel.row = widget.NewContainer(
 		widget.ContainerOpts.BackgroundImage(image.NewNineSliceColor(theme.HeaderBackground)),
@@ -471,10 +470,10 @@ func (app *app) askHasKeys() bool {
 // newButton makes a button in the tool's style, with a tooltip saying what
 // it does.
 func (app *app) newButton(face *text.Face, label string, tooltip string, clicked func()) *widget.Button {
-	theme := codeview.DarkTheme
+	theme := app.theme
 	return widget.NewButton(
 		widget.ButtonOpts.WidgetOpts(widget.WidgetOpts.ToolTip(app.tooltip(face, tooltip))),
-		widget.ButtonOpts.Image(toggleImage(false)),
+		widget.ButtonOpts.Image(app.toggleImage(false)),
 		widget.ButtonOpts.Text(label, face, &widget.ButtonTextColor{Idle: theme.Text, Hover: theme.Text, Pressed: theme.Text, Disabled: theme.Dim}),
 		widget.ButtonOpts.TextPadding(&widget.Insets{Left: int(10 * app.scale), Right: int(10 * app.scale), Top: int(3 * app.scale), Bottom: int(3 * app.scale)}),
 		widget.ButtonOpts.ClickedHandler(func(*widget.ButtonClickedEventArgs) { clicked() }),

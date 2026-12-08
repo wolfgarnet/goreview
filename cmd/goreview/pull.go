@@ -118,7 +118,7 @@ func failPull(directory string, err error) {
 // description panel, navigation at the pull request's head, and the list,
 // open from the start when there is no pull request yet.
 func (app *app) usePull(directory string, folder string, opened github.Opened, detected bool, face *text.Face) {
-	theme := codeview.DarkTheme
+	theme := app.theme
 	scale := app.scale
 	pull := &pullRequest{
 		client:   github.Client{Directory: directory},
@@ -170,7 +170,7 @@ func (app *app) usePull(directory string, folder string, opened github.Opened, d
 		)),
 	)
 	container.AddChild(title, pull.area)
-	pull.description = newResizable(container, int(320*scale), scale)
+	pull.description = newResizable(container, int(320*scale), scale, &app.theme)
 
 	app.newPullList(face)
 	app.newSendPanel(face)
@@ -198,7 +198,7 @@ func (app *app) showPull() {
 	}
 	pull.hasDiscussion = false
 	app.showBanner()
-	body := markdown.Render(pull.opened.Pull.Body, markdownStyle)
+	body := markdown.Render(pull.opened.Pull.Body, app.markdownStyle())
 	if body == "" {
 		body = "No description."
 	}

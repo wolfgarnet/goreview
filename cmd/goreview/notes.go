@@ -11,7 +11,6 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 
-	"github.com/wolfgarnet/goreview/codeview"
 	"github.com/wolfgarnet/goreview/export"
 	"github.com/wolfgarnet/goreview/review"
 	"github.com/wolfgarnet/goreview/textedit/editor"
@@ -49,7 +48,7 @@ const notePlaceholder = "Write a note — Enter or a click elsewhere saves, Shif
 const noteLines = 6
 
 func (app *app) newNoteEditor(face *text.Face, placeholder string, submit func(note string)) *noteEditor {
-	theme := codeview.DarkTheme
+	theme := app.theme
 	scale := app.scale
 	result := &noteEditor{}
 	result.row = widget.NewContainer(
@@ -79,7 +78,7 @@ func (app *app) newTextEditor(face *text.Face, placeholder string, submit func(t
 
 // editorOptions are the tool's editor options, for a host to adjust.
 func (app *app) editorOptions(face *text.Face, placeholder string, submit func(text string)) editor.Options {
-	theme := codeview.DarkTheme
+	theme := app.theme
 	return editor.Options{
 		Face: *face,
 		Colours: editor.Colours{

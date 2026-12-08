@@ -49,6 +49,27 @@ type Theme struct {
 	Overlay color.Color
 	// Creature draws the cow that looks on while work goes on.
 	Creature color.Color
+	// Shade dims the window, more lightly than Overlay, behind the command
+	// line.
+	Shade color.Color
+	// Raised is behind a block set off inside a panel: a group's header,
+	// the discussion entry read in full.
+	Raised color.Color
+	// ListSelected is behind the chosen entry of a list, ListFocused behind
+	// the one the mouse or keys are on.
+	ListSelected, ListFocused color.Color
+	// ScrollHandle is a scrollbar's handle in a panel, at rest, under the
+	// mouse and dragged.
+	ScrollHandle, ScrollHandleHover, ScrollHandlePressed color.Color
+	// CheckMark is the tick in a checked box, on Accent.
+	CheckMark color.Color
+	// Strong is bold text in Markdown.
+	Strong color.Color
+	// Groups tell change groups apart, by their place in the list, as bars
+	// beside the code; Flagged marks a change not mechanical in a group
+	// said to be.
+	Groups  []color.Color
+	Flagged color.Color
 }
 
 // Dimmed fades a text colour, for code in a change already checked off.
@@ -106,6 +127,24 @@ var DarkTheme = Theme{
 	PickedPressed:        hex(0x4272ad),
 	Overlay:              color.NRGBA{0, 0, 0, 0x99},
 	Creature:             hex(0xe3b341),
+	Shade:                color.NRGBA{0, 0, 0, 0x66},
+	Raised:               hex(0x1d232b),
+	ListSelected:         hex(0x1f3a5f),
+	ListFocused:          hex(0x21262d),
+	ScrollHandle:         hex(0x48505a),
+	ScrollHandleHover:    hex(0x606872),
+	ScrollHandlePressed:  hex(0x707882),
+	CheckMark:            hex(0xffffff),
+	Strong:               hex(0xffffff),
+	Groups: []color.Color{
+		hex(0x58a6ff),
+		hex(0xbc8cff),
+		hex(0x3fb950),
+		hex(0xffa657),
+		hex(0x39c5cf),
+		hex(0xf778ba),
+	},
+	Flagged: hex(0xf85149),
 	Syntax: map[syntax.Kind]color.Color{
 		syntax.Plain:    hex(0xe6edf3),
 		syntax.Keyword:  hex(0xff7b72),

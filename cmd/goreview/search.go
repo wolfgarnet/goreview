@@ -25,8 +25,7 @@ type searchBar struct {
 	focusPending bool
 }
 
-func newSearchBar(face *text.Face, scale float64, changed func(query string), step func(direction int)) *searchBar {
-	theme := codeview.DarkTheme
+func newSearchBar(face *text.Face, scale float64, theme codeview.Theme, changed func(query string), step func(direction int)) *searchBar {
 	bar := &searchBar{}
 	bar.row = widget.NewContainer(
 		widget.ContainerOpts.BackgroundImage(image.NewNineSliceColor(theme.HeaderBackground)),

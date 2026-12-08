@@ -11,7 +11,6 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 	"github.com/hajimehoshi/ebiten/v2/vector"
 
-	"github.com/wolfgarnet/goreview/codeview"
 )
 
 // block stops the window taking input while something loads, saying what.
@@ -75,7 +74,7 @@ func (app *app) drawBlocked(screen *ebiten.Image) {
 	if app.blocked == "" || app.face == nil {
 		return
 	}
-	theme := codeview.DarkTheme
+	theme := app.theme
 	bounds := screen.Bounds()
 	vector.DrawFilledRect(screen, 0, 0, float32(bounds.Dx()), float32(bounds.Dy()), theme.Overlay, false)
 

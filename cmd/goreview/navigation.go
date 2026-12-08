@@ -79,18 +79,21 @@ type fixedHeight struct {
 	dragStart   int
 	heightStart int
 	hovering    bool
-	// scale sizes the grip.
+	// scale sizes the grip; theme colours it, the app's own, so it follows
+	// a change.
 	scale float64
+	theme *codeview.Theme
 }
 
 // newResizable is a pane under the code with a draggable top edge. Its
 // height lasts while the tool runs, so closing and opening it keeps it.
-func newResizable(container *widget.Container, height int, scale float64) *fixedHeight {
+func newResizable(container *widget.Container, height int, scale float64, theme *codeview.Theme) *fixedHeight {
 	return &fixedHeight{
 		Container: container,
 		height:    height,
 		resizable: true,
 		scale:     scale,
+		theme:     theme,
 		grab:      int(6 * scale),
 		minimum:   int(80 * scale),
 		keepCode:  int(160 * scale),
@@ -154,16 +157,19 @@ type sideWidth struct {
 	dragStart  int
 	widthStart int
 	hovering   bool
-	// scale sizes the grip.
+	// scale sizes the grip; theme colours it, the app's own, so it follows
+	// a change.
 	scale float64
+	theme *codeview.Theme
 }
 
-func newSideWidth(container *widget.Container, width int, gap int, scale float64) *sideWidth {
+func newSideWidth(container *widget.Container, width int, gap int, scale float64, theme *codeview.Theme) *sideWidth {
 	return &sideWidth{
 		Container: container,
 		width:     width,
 		gap:       gap,
 		scale:     scale,
+		theme:     theme,
 		minimum:   int(160 * scale),
 		keepCode:  int(400 * scale),
 	}
@@ -218,9 +224,9 @@ func gripSize(reach int, scale float64) (float32, float32) {
 func (wrapper *sideWidth) Render(screen *ebiten.Image) {
 	wrapper.Container.Render(screen)
 	rect := wrapper.GetWidget().Rect
-	shade := codeview.DarkTheme.TickChecked
+	shade := wrapper.theme.TickChecked
 	if wrapper.hovering {
-		shade = codeview.DarkTheme.Dim
+		shade = wrapper.theme.Dim
 	}
 	height, thickness := gripSize(wrapper.gap, wrapper.scale)
 	x := float32(rect.Max.X) + (float32(wrapper.gap)-thickness)/2
@@ -236,9 +242,9 @@ func (wrapper *fixedHeight) Render(screen *ebiten.Image) {
 		return
 	}
 	rect := wrapper.GetWidget().Rect
-	shade := codeview.DarkTheme.TickChecked
+	shade := wrapper.theme.TickChecked
 	if wrapper.hovering {
-		shade = codeview.DarkTheme.Dim
+		shade = wrapper.theme.Dim
 	}
 	width, thickness := gripSize(wrapper.grab, wrapper.scale)
 	x := float32(rect.Min.X) + (float32(rect.Dx())-width)/2
@@ -258,7 +264,7 @@ func (app *app) newNavigator(directory string, face *text.Face) {
 	}
 	navigator.root = strings.TrimSpace(string(output))
 
-	theme := codeview.DarkTheme
+	theme := app.theme
 	scale := app.scale
 	navigator.panelTitle = widget.NewText(
 		widget.TextOpts.Text("", face, theme.Dim),
@@ -273,7 +279,7 @@ func (app *app) newNavigator(directory string, face *text.Face) {
 		)),
 	)
 	container.AddChild(navigator.panelTitle, navigator.list)
-	navigator.panel = newResizable(container, int(240*scale), scale)
+	navigator.panel = newResizable(container, int(240*scale), scale, &app.theme)
 }
 
 // startIndexing type-checks the module in the background, the changed Go

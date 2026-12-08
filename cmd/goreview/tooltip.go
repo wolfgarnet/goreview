@@ -9,7 +9,6 @@ import (
 	"github.com/ebitenui/ebitenui/widget"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 
-	"github.com/wolfgarnet/goreview/codeview"
 )
 
 // tooltipColumns is where a tooltip's text breaks onto the next line: its
@@ -23,7 +22,7 @@ const tooltipDelay = 600 * time.Millisecond
 // tooltip is what a widget does, shown on a small card while the mouse
 // rests on it. Padding and offset follow the window's scale.
 func (app *app) tooltip(face *text.Face, label string) *widget.ToolTip {
-	theme := codeview.DarkTheme
+	theme := app.theme
 	scale := app.scale
 	card := widget.NewContainer(
 		widget.ContainerOpts.BackgroundImage(image.NewBorderedNineSliceColor(theme.FoldBackground, theme.TickChecked, max(1, int(scale)))),

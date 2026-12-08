@@ -12,7 +12,6 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 
-	"github.com/wolfgarnet/goreview/codeview"
 	"github.com/wolfgarnet/goreview/config"
 	"github.com/wolfgarnet/goreview/textedit/editor"
 )
@@ -57,7 +56,7 @@ type settingModal struct {
 // file sets it, else as in force.
 func (app *app) openSettingModal(key string) {
 	page := app.settingsPage
-	theme := codeview.DarkTheme
+	theme := app.theme
 	scale := app.scale
 	face := page.face
 	kind, _ := app.settings.Kind(key)
@@ -293,27 +292,27 @@ func (app *app) refreshModal() {
 	modal := app.settingModal
 	page := app.settingsPage
 	for index, button := range modal.targets {
-		button.SetImage(choiceImage(index == page.target))
+		button.SetImage(app.choiceImage(index == page.target))
 	}
 	for index, button := range modal.buttons {
-		button.SetImage(choiceImage(modal.choices[index] == modal.chosen))
+		button.SetImage(app.choiceImage(modal.choices[index] == modal.chosen))
 	}
 }
 
 // choiceImage is a choice's look in the modal: picked, it stands out, so
 // the value saved is plain to see.
-func choiceImage(picked bool) *widget.ButtonImage {
-	theme := codeview.DarkTheme
+func (app *app) choiceImage(picked bool) *widget.ButtonImage {
+	theme := app.theme
 	if picked {
 		return buttonImage(theme.Picked, theme.PickedHover, theme.PickedPressed)
 	}
-	return toggleImage(false)
+	return app.toggleImage(false)
 }
 
 // toggleImage is a button's look as one of a set: brighter when chosen,
 // and every button's look at rest.
-func toggleImage(active bool) *widget.ButtonImage {
-	theme := codeview.DarkTheme
+func (app *app) toggleImage(active bool) *widget.ButtonImage {
+	theme := app.theme
 	if active {
 		return buttonImage(theme.ButtonOn, theme.ButtonOnHover, theme.ButtonOnPressed)
 	}

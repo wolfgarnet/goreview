@@ -584,9 +584,9 @@ func (app *app) drawCommandLine(screen *ebiten.Image) {
 	if line == nil || !line.open {
 		return
 	}
-	theme := codeview.DarkTheme
+	theme := app.theme
 	bounds := screen.Bounds()
-	vector.FillRect(screen, 0, 0, float32(bounds.Dx()), float32(bounds.Dy()), color.NRGBA{0, 0, 0, 0x66}, false)
+	vector.FillRect(screen, 0, 0, float32(bounds.Dx()), float32(bounds.Dy()), theme.Shade, false)
 	geometry := app.commandGeometry()
 	border := float32(max(1, app.scale))
 	box := geometry.box
@@ -611,7 +611,7 @@ func (app *app) drawCommandLine(screen *ebiten.Image) {
 		entry := line.entries[index]
 		top := list.Min.Y + row*geometry.rowHeight
 		if index == line.selected {
-			vector.FillRect(screen, float32(list.Min.X), float32(top), float32(list.Dx()), float32(geometry.rowHeight), color.NRGBA{0x1f, 0x3a, 0x5f, 0xff}, false)
+			vector.FillRect(screen, float32(list.Min.X), float32(top), float32(list.Dx()), float32(geometry.rowHeight), theme.ListSelected, false)
 		}
 		y := float64(top) + textTop
 		if entry.heading {
@@ -671,7 +671,7 @@ func (app *app) drawCommandDetail(screen *ebiten.Image, geometry commandGeometry
 	columns := int((float64(geometry.detail.Dx()) - 2*padding) / text.Advance("x", face))
 	shown, _ := fitLabel(detail, nil, columns, fitEnd, 0)
 	top := float64(geometry.detail.Min.Y) + (float64(geometry.rowHeight)-app.listLineHeight())/2
-	drawText(screen, shown, face, float64(geometry.detail.Min.X)+padding/2, top, codeview.DarkTheme.Dim)
+	drawText(screen, shown, face, float64(geometry.detail.Min.X)+padding/2, top, app.theme.Dim)
 }
 
 func drawText(screen *ebiten.Image, value string, face text.Face, x float64, y float64, colour color.Color) {
