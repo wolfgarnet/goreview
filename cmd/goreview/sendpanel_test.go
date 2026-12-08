@@ -72,6 +72,19 @@ func sendApp(t *testing.T) (*app, string) {
 	require.NoError(t, err)
 	face := text.Face(&text.GoTextFace{Source: source, Size: 12})
 	application.newSendPanel(&face)
+	// Sending, replying and resolving read the threads again in the
+	// background, through the fake gh, which writes into the folders above:
+	// wait for that read before they are removed. Cleanups run last first,
+	// so this runs before theirs.
+	t.Cleanup(func() {
+		if reading := application.pull.reading; reading != nil {
+			select {
+			case <-reading:
+			case <-time.After(10 * time.Second):
+				t.Error("the threads were still being read")
+			}
+		}
+	})
 	return application, calls
 }
 
