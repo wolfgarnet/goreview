@@ -35,7 +35,7 @@ func settingsApp(t *testing.T) *app {
 		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
 		require.NoError(t, os.WriteFile(path, []byte(text), 0o644))
 	}
-	settings, _, err := config.Load([]string{layers[0].Base, layers[1].Base, layers[2].Base})
+	settings, _, err := config.Load(layers)
 	require.NoError(t, err)
 	application.settings, application.layers = settings, layers
 	return application

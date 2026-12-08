@@ -327,13 +327,16 @@ ai:
 The agent is the first of `claude`, `codex` and `gemini` found on your PATH,
 or the one `ai.agent` names, run as:
 
-- **claude**: `claude -p` in plan mode, with only the Read, Grep and Glob
-  tools; follow-ups use `--resume`.
+- **claude**: `claude -p` in plan mode, with the Read, Grep and Glob tools
+  and no others, and only your own settings and MCP servers: a project's
+  hooks and servers don't load, since the code under review may be a
+  stranger's. Follow-ups use `--resume`.
 - **codex**: `codex exec` in its `read-only` sandbox; follow-ups use
   `codex exec resume`. Built from Codex's documentation, not yet tried.
 - **gemini**: `gemini -p` with `--approval-mode plan` (a recent Gemini CLI);
   follow-ups use `--resume`. Built from Gemini CLI's documentation, not yet
-  tried.
+  tried. Unlike claude's, its run still reads the project's
+  `.gemini/settings.json`, so ask it only about code you trust.
 
 Any other agent works through `ai.command`, given the prompt on standard
 input, its output taken as the answer; a follow-up sends the whole
@@ -345,8 +348,13 @@ ai:
   # command: [ollama, run, qwen2.5-coder]
 ```
 
-`ai.environment` sets variables for the agent. Set per repository, it picks
-the account the agent signs in with there:
+`ai.agent`, `ai.command` and `ai.environment` decide what runs on your
+machine, so only your own files may set them: the user file, or the
+repository's private one. The repository's shared `.goreview.yaml` can be
+changed by any branch, and goreview refuses it when it sets them.
+
+`ai.environment` sets variables for the agent. Set in the repository's
+private file, it picks the account the agent signs in with there:
 
 ```yaml
 ai:
@@ -449,7 +457,8 @@ never silently does nothing.
 
 - `~/.config/goreview/config.yaml` — yours, for every repository.
 - `.goreview.yaml` in the reviewed repository's root — the project's, and
-  can be committed.
+  can be committed. It may not set `ai.agent`, `ai.command` or
+  `ai.environment`.
 - `.git/goreview/config.yaml` — yours, for this repository alone, never
   committed: for example `ai.environment` picking a work account.
 

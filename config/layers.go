@@ -64,7 +64,7 @@ func (layer Layer) Read() LayerValues {
 		return read
 	}
 	config := Default()
-	if err := decode(data, &config); err != nil {
+	if err := decodeLayer(layer, data, &config); err != nil {
 		read.Err = fmt.Errorf("%s: %w", file, err)
 		return read
 	}

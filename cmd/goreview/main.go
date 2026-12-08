@@ -73,11 +73,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	var configFiles []string
-	for _, layer := range layers {
-		configFiles = append(configFiles, layer.Base)
-	}
-	settings, _, err := config.Load(configFiles)
+	settings, _, err := config.Load(layers)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -196,7 +192,9 @@ func main() {
 	app.applyChoice()
 	ebiten.SetWindowSize(1600, 1000)
 	ebiten.SetWindowResizingMode(ebiten.WindowResizingModeEnabled)
-	if err := ebiten.RunGame(app); err != nil {
+	err = ebiten.RunGame(app)
+	app.stopAgents()
+	if err != nil {
 		log.Fatal(err)
 	}
 }

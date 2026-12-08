@@ -356,6 +356,35 @@ func (app *app) stopAsk() {
 	app.renderAsk()
 }
 
+// stopWait is how long stopAgents waits for the agents to go.
+const stopWait = 2 * time.Second
+
+// stopAgents stops every agent still running, as goreview exits: each runs
+// in a process group of its own, so it would outlive goreview, still
+// working, and still spending. It waits until each is killed, at most
+// stopWait in all; an agent's events close once it is.
+func (app *app) stopAgents() {
+	var running []<-chan ask.Event
+	if panel := app.asker; panel != nil && panel.running {
+		panel.cancel()
+		running = append(running, panel.events)
+	}
+	if grouper := app.grouper; grouper != nil && grouper.running && grouper.cancel != nil {
+		grouper.cancel()
+		running = append(running, grouper.events)
+	}
+	deadline := time.After(stopWait)
+	for _, events := range running {
+		for open := true; open; {
+			select {
+			case _, open = <-events:
+			case <-deadline:
+				return
+			}
+		}
+	}
+}
+
 // closeAsk closes the panel, stopping the agent; the conversation is kept,
 // so asking about the same change again continues it.
 func (app *app) closeAsk() {

@@ -26,10 +26,6 @@ func TestLayers(t *testing.T) {
 	assert.Equal(t, "user", layers[0].Name)
 	assert.Equal(t, Layer{Name: "repository", Base: filepath.Join(root, ".goreview")}, layers[1])
 	assert.Equal(t, Layer{Name: "private", Base: filepath.Join(root, ".git", "goreview", "config")}, layers[2])
-
-	files, err := Files(repository)
-	require.NoError(t, err)
-	assert.Equal(t, []string{layers[0].Base, layers[1].Base, layers[2].Base}, files)
 }
 
 func TestLayerRead(t *testing.T) {

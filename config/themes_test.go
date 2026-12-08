@@ -30,7 +30,7 @@ display:
 func TestOwnTheme(t *testing.T) {
 	folder := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(folder, "config.yaml"), []byte(dusk), 0o644))
-	loaded, _, err := Load([]string{filepath.Join(folder, "config")})
+	loaded, _, err := Load(own(filepath.Join(folder, "config")))
 	require.NoError(t, err)
 
 	theme, err := loaded.Theme()
@@ -92,7 +92,7 @@ func TestOwnThemesMergeByName(t *testing.T) {
 	for name, text := range files {
 		require.NoError(t, os.WriteFile(filepath.Join(folder, name), []byte(text), 0o644))
 	}
-	loaded, _, err := Load([]string{filepath.Join(folder, "user"), filepath.Join(folder, "repository")})
+	loaded, _, err := Load(own(filepath.Join(folder, "user"), filepath.Join(folder, "repository")))
 	require.NoError(t, err)
 	assert.Equal(t, "retro", loaded.Themes["dusk"].Base, "the file above wins for a theme in both")
 	assert.Equal(t, "light", loaded.Themes["dawn"].Base, "a theme in one file stays")
@@ -112,7 +112,7 @@ func TestAddTheme(t *testing.T) {
 	require.NoError(t, os.WriteFile(layers[1].Base+".yaml", []byte("# mine\nthemes:\n  dawn: {base: light}\ndisplay:\n  layout: split\n"), 0o644))
 
 	require.NoError(t, AddTheme(layers, 1, "retro-copy", "retro", themes.Retro))
-	loaded, _, err := Load([]string{layers[0].Base, layers[1].Base})
+	loaded, _, err := Load(own(layers[0].Base, layers[1].Base))
 	require.NoError(t, err)
 	assert.Equal(t, "retro-copy", loaded.Display.Theme, "picked")
 	assert.Equal(t, "split", loaded.Display.Layout, "the file's other settings stay")

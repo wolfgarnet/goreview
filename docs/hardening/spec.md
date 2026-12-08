@@ -1,0 +1,115 @@
+# Hardening — Living Spec
+
+## Goal
+Make goreview safe to point at code written by others, and trustworthy
+when it writes to GitHub or to its own files. A review of the whole tool
+found that content in the repository, or in a pull request, can make
+goreview run commands, that GitHub can be told more than the reviewer
+meant, and that checks and notes can be lost. This spec fixes those
+findings, phase by phase.
+
+## Non-goals
+- New features. Every phase keeps behaviour as it is, except where the
+  behaviour is the finding.
+- Sandboxing agents goreview doesn't know. A custom `ai.command` is the
+  reviewer's own program, run as they configured it.
+- Splitting the `app` type or the large files. That is worth doing, but
+  it's a refactor of its own.
+
+## Assumptions & constraints
+- A pull request's code, description, commits and threads are untrusted.
+  So is the repository's shared `.goreview.yaml`: anyone with a branch can
+  change it.
+- The agent runs where the code under review is: the checkout, or the pull
+  request's worktree. In the worktree, every file is the author's.
+- Claude Code skips its workspace-trust prompt in print mode (`-p`), so
+  project settings, including hooks and MCP servers, load without asking.
+- Codex runs in its own read-only OS sandbox. Its project config loads only
+  for folders the reviewer trusted.
+
+## Phases
+1. **Agents and settings can't run the author's code.**
+   - Claude runs with `--tools Read,Grep,Glob`, so it has no other tools,
+     and with `--setting-sources user --strict-mcp-config`, so the
+     project's settings, hooks and MCP servers don't load.
+   - The repository's shared file may not set `ai.agent`, `ai.command` or
+     `ai.environment`. A file that does is refused when it loads, saying
+     where to put the setting instead.
+   - Quitting stops any agent still running, and waits briefly for it to
+     go.
+2. **GitHub is told only what the reviewer meant.**
+   - The send panel starts at "comment" each time it opens. Approve and
+     request changes take a second Enter to confirm. An approval with
+     nothing in it still goes, but only once confirmed.
+   - Files are marked viewed on GitHub only when the whole pull request is
+     on show: not with one commit picked, and not for a pull request only
+     detected for a local diff.
+   - Marks for one file go to GitHub in order: one at a time, the last
+     wish winning.
+   - The diff is read without textconv, so lines are numbered as GitHub
+     numbers them.
+3. **Checks, notes and answers stay intact.**
+   - The checks file is locked while it is read and written, and every
+     write merges with what is on disk, so two goreview windows don't
+     overwrite each other.
+   - Two changes in one file that read the same get identities of their
+     own.
+   - An agent's output line that is too long stops the agent and says so,
+     rather than hanging.
+   - The agent waits for the pull request's worktree to be ready, and the
+     worktree isn't moved while an agent is reading it.
+   - A setting the shared file has but this build doesn't know is a
+     warning, not a reason to exit.
+   - All of goreview's files are written through one atomic-write helper.
+4. **Cleanup.**
+   - The `github` package doc says what it writes.
+   - Error wrapping follows CLAUDE.md (`errors.As`, `%w`).
+   - Fix the misplaced doc comments.
+   - File names are cut by character, not byte, and can't inject BBCode.
+   - The discussion reads the newest comments.
+   - Grouping answers are parsed from the JSON object that decodes.
+
+## Built
+- **Phase 1:**
+  - `ask.Claude` adds `--tools Read,Grep,Glob`, `--setting-sources user`
+    and `--strict-mcp-config`. The Gemini profile now says, in its doc
+    comment and in the README, that its project settings still load.
+  - `config.Load` takes `[]Layer`. `decodeLayer` refuses `ai.agent`,
+    `ai.command` and `ai.environment` in the `Shared` layer. `Load`,
+    `Layer.Read` (the settings page) and `Set`/`Remove` (its writes) all
+    use it.
+  - `config.Files` is gone: nothing but its tests used it, and the layers
+    say more.
+  - `app.stopAgents` cancels the answer and the grouping under way, then
+    waits for their events to close, at most two seconds. `main` calls it
+    once `RunGame` returns, so it covers Escape, the quit command and the
+    window's close button alike.
+  - README and `goreview.sample.yaml` say which file may set what.
+
+## Design notes
+- The shared file is checked by what it sets once decoded, not by the keys
+  it spells. A YAML anchor or merge key can't slip a setting past the
+  check.
+- `config.Load` takes the layers rather than file names, so it knows which
+  file is the shared one. The settings page's writes are checked the same
+  way, so it can't write a refused setting into the shared file.
+- Claude keeps `--allowedTools` beside `--tools`: `--tools` says what
+  exists, `--allowedTools` that it runs without asking.
+
+## Open questions
+- **Gemini.** Its workspace `.gemini/settings.json` can define MCP servers
+  and hooks. Its docs disagree on whether folder trust is on by default,
+  and no flag ignores workspace settings. In a folder it doesn't trust, a
+  headless run exits with an error. The docs also say leaving plan mode
+  headless switches to YOLO mode. Until this is tried on a real install,
+  the Gemini profile stays as it is, and the spec says it isn't hardened.
+
+## Decisions
+- A shared file that sets a refused key is an error, not a warning. The
+  settings are strict elsewhere too, and a silently ignored setting would
+  leave the team wondering why it does nothing.
+
+## Revision history
+- v1 (2026-12-08): goal, phases and design, from a review of the whole
+  tool.
+- v2 (2026-12-08): phase 1 built.

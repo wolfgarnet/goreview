@@ -118,7 +118,7 @@ func checkWith(layers []Layer, index int, data []byte, name string) error {
 			}
 			file = found
 		}
-		if err := decode(contents, &config); err != nil {
+		if err := decodeLayer(layer, contents, &config); err != nil {
 			return fmt.Errorf("%s: %w", file, err)
 		}
 	}

@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"os"
 	"os/exec"
 	"strings"
 	"testing"
@@ -177,4 +178,27 @@ func TestAnswersShowAsMarkdown(t *testing.T) {
 	assert.Contains(t, shown, "› What is [ link]?", "the question as typed, kept from reading as BBCode")
 	require.Len(t, application.asker.turns, 1)
 	assert.Equal(t, "It adds **one** `x`.", application.asker.turns[0].Answer, "the answer kept as Markdown, to copy and save")
+}
+
+// An agent's process group would outlive goreview: quitting kills it,
+// helpers included.
+func TestStopAgentsKillsTheAgent(t *testing.T) {
+	marker := t.TempDir() + "/pid"
+	// The helper writes its pid, then outlives the agent unless killed.
+	application := askApp(t, ask.Custom([]string{"sh", "-c", "sleep 30 & echo $! > " + marker + "; wait"}))
+	application.startAsk(application.view.Review().Files[0], 0, "")
+	application.submitQuestion("why?")
+	var pid string
+	require.Eventually(t, func() bool {
+		data, err := os.ReadFile(marker)
+		pid = strings.TrimSpace(string(data))
+		return err == nil && pid != ""
+	}, 5*time.Second, 10*time.Millisecond)
+
+	started := time.Now()
+	application.stopAgents()
+	assert.Less(t, time.Since(started), stopWait, "it went before the wait ran out")
+	// Killed, it may take a moment to be reaped.
+	assert.Eventually(t, func() bool { return exec.Command("kill", "-0", pid).Run() != nil },
+		time.Second, 10*time.Millisecond, "the helper is gone")
 }

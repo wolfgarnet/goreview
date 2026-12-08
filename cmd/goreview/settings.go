@@ -244,11 +244,7 @@ func (app *app) applySetting(key string, text string) bool {
 // reloadSettings reads the settings files again, with this run's changes
 // over them, and puts what changed to use.
 func (app *app) reloadSettings() error {
-	var files []string
-	for _, layer := range app.layers {
-		files = append(files, layer.Base)
-	}
-	loaded, _, err := config.Load(files)
+	loaded, _, err := config.Load(app.layers)
 	if err != nil {
 		return err
 	}

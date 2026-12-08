@@ -91,8 +91,8 @@ func TestArguments(t *testing.T) {
 		session string
 		want    []string
 	}{
-		{name: "claude first", agent: Claude, want: []string{"claude", "-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--permission-mode", "plan", "--allowedTools", "Read,Grep,Glob"}},
-		{name: "claude follow-up resumes", agent: Claude, session: "s", want: []string{"claude", "-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--permission-mode", "plan", "--allowedTools", "Read,Grep,Glob", "--resume", "s"}},
+		{name: "claude first", agent: Claude, want: []string{"claude", "-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--permission-mode", "plan", "--tools", "Read,Grep,Glob", "--allowedTools", "Read,Grep,Glob", "--setting-sources", "user", "--strict-mcp-config"}},
+		{name: "claude follow-up resumes", agent: Claude, session: "s", want: []string{"claude", "-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--permission-mode", "plan", "--tools", "Read,Grep,Glob", "--allowedTools", "Read,Grep,Glob", "--setting-sources", "user", "--strict-mcp-config", "--resume", "s"}},
 		{name: "codex first", agent: Codex, want: []string{"codex", "exec", "--sandbox", "read-only", "--json", "-"}},
 		{name: "codex follow-up: sandbox before resume", agent: Codex, session: "t", want: []string{"codex", "exec", "--sandbox", "read-only", "--json", "resume", "t", "-"}},
 		{name: "gemini follow-up", agent: Gemini, session: "g", want: []string{"gemini", "--approval-mode", "plan", "--output-format", "stream-json", "-p", "Answer the code review question given on standard input.", "--resume", "g"}},

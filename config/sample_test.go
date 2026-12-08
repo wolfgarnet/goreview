@@ -18,7 +18,7 @@ const sample = "../goreview.sample"
 // The sample lists every setting with its default, so it must load and
 // equal the defaults: a setting changed without the sample fails here.
 func TestSampleIsTheDefaults(t *testing.T) {
-	loaded, used, err := Load([]string{sample})
+	loaded, used, err := Load(own(sample))
 	require.NoError(t, err)
 	require.Len(t, used, 1, "the sample was read")
 	// An empty list in the sample is no list in the defaults.

@@ -259,28 +259,14 @@ func (config Config) Scope() scope.Settings {
 	return settings
 }
 
-// Files lists the configuration files that apply to the repository at
-// directory, lowest precedence first, without extensions. None need exist.
-func Files(directory string) ([]string, error) {
-	layers, err := Layers(directory)
-	if err != nil {
-		return nil, err
-	}
-	var files []string
-	for _, layer := range layers {
-		files = append(files, layer.Base)
-	}
-	return files, nil
-}
-
-// Load reads the files in order over the defaults. Each name is given
-// without its extension; name.yaml and name.yml are both looked for, and
-// having both is an error, since only one could win.
-func Load(names []string) (Config, []string, error) {
+// Load reads the layers' files in order over the defaults. A layer's Base
+// is its file without the extension; Base.yaml and Base.yml are both
+// looked for, and having both is an error, since only one could win.
+func Load(layers []Layer) (Config, []string, error) {
 	config := Default()
 	var read []string
-	for _, name := range names {
-		file, err := pick(name)
+	for _, layer := range layers {
+		file, err := pick(layer.Base)
 		if err != nil {
 			return Config{}, nil, err
 		}
@@ -291,7 +277,7 @@ func Load(names []string) (Config, []string, error) {
 		if err != nil {
 			return Config{}, nil, fmt.Errorf("reading %s: %w", file, err)
 		}
-		if err := decode(data, &config); err != nil {
+		if err := decodeLayer(layer, data, &config); err != nil {
 			return Config{}, nil, fmt.Errorf("%s: %w", file, err)
 		}
 		read = append(read, file)
@@ -331,6 +317,37 @@ func decode(data []byte, config *Config) error {
 		return err
 	}
 	return nil
+}
+
+// Shared is the name of the layer committed with the repository: anyone
+// with a branch can change it.
+const Shared = "repository"
+
+// decodeLayer is decode, refusing in the shared file the settings that run
+// a program or change what it runs with: there they would run whatever a
+// branch says for everyone who reviews it.
+func decodeLayer(layer Layer, data []byte, config *Config) error {
+	if layer.Name == Shared {
+		// What the file sets once decoded, not the keys it spells, so an
+		// anchor or a merge key can't slip one past.
+		var alone Config
+		if err := decode(data, &alone); err != nil {
+			return err
+		}
+		for _, setting := range []struct {
+			key string
+			set bool
+		}{
+			{"ai.agent", alone.AI.Agent != ""},
+			{"ai.command", len(alone.AI.Command) > 0},
+			{"ai.environment", len(alone.AI.Environment) > 0},
+		} {
+			if setting.set {
+				return fmt.Errorf("%s can't be set in the repository's shared file, which any branch can change; set it in your own settings or the repository's private ones", setting.key)
+			}
+		}
+	}
+	return decode(data, config)
 }
 
 func (config Config) validate() error {

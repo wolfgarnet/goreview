@@ -87,6 +87,12 @@ const readOnlyTools = "Read,Grep,Glob"
 // Claude runs Claude Code in print mode, in plan mode with only reading
 // tools allowed, streaming JSON with partial messages so the answer arrives
 // as it is written. A follow-up resumes the session.
+//
+// The code under review may be a stranger's, and print mode loads project
+// settings without asking whether the folder is trusted. So the reading
+// tools are the only tools there are (--tools), not just the ones allowed
+// without asking (--allowedTools), and only the reviewer's own settings and
+// MCP servers load: a project's hooks and servers would run its commands.
 var Claude = Agent{
 	Name: "claude",
 	Arguments: func(session string) []string {
@@ -94,7 +100,10 @@ var Claude = Agent{
 			"claude", "-p",
 			"--output-format", "stream-json", "--verbose", "--include-partial-messages",
 			"--permission-mode", "plan",
+			"--tools", readOnlyTools,
 			"--allowedTools", readOnlyTools,
+			"--setting-sources", "user",
+			"--strict-mcp-config",
 		}
 		if session != "" {
 			arguments = append(arguments, "--resume", session)
@@ -124,6 +133,8 @@ var Codex = Agent{
 // streaming JSON. Its -p prompt is short; standard input, which Gemini
 // appends to it, carries the question. A follow-up resumes the session.
 // Built from the documentation, not tried; plan mode needs a recent version.
+// Unlike Claude's, its project settings still load: see
+// docs/hardening/spec.md.
 var Gemini = Agent{
 	Name: "gemini",
 	Arguments: func(session string) []string {

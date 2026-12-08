@@ -23,9 +23,18 @@ func write(t *testing.T, files map[string]string) string {
 	return directory
 }
 
+// own is the files as layers of the reviewer's own, none of them shared.
+func own(bases ...string) []Layer {
+	layers := make([]Layer, len(bases))
+	for index, base := range bases {
+		layers[index] = Layer{Name: "user", Base: base}
+	}
+	return layers
+}
+
 func TestLoadNoFilesIsTheDefault(t *testing.T) {
 	directory := t.TempDir()
-	config, read, err := Load([]string{filepath.Join(directory, "user"), filepath.Join(directory, "repo")})
+	config, read, err := Load(own(filepath.Join(directory, "user"), filepath.Join(directory, "repo")))
 	require.NoError(t, err)
 	assert.Empty(t, read)
 	assert.Equal(t, Default(), config)
@@ -53,7 +62,7 @@ fileTypes:
   "*.txt": indentation
 `,
 	})
-	config, read, err := Load([]string{filepath.Join(directory, "user"), filepath.Join(directory, "repo")})
+	config, read, err := Load(own(filepath.Join(directory, "user"), filepath.Join(directory, "repo")))
 	require.NoError(t, err)
 	assert.Equal(t, []string{filepath.Join(directory, "user.yaml"), filepath.Join(directory, "repo.yml")}, read)
 
@@ -93,7 +102,7 @@ func TestLoadRefuses(t *testing.T) {
 	for _, testCase := range testCases {
 		t.Run(testCase.name, func(t *testing.T) {
 			directory := write(t, testCase.files)
-			_, _, err := Load([]string{filepath.Join(directory, "repo")})
+			_, _, err := Load(own(filepath.Join(directory, "repo")))
 			assert.Error(t, err)
 		})
 	}
@@ -101,7 +110,7 @@ func TestLoadRefuses(t *testing.T) {
 
 func TestLoadAcceptsAnEmptyFile(t *testing.T) {
 	directory := write(t, map[string]string{"repo.yaml": "# nothing yet\n"})
-	config, read, err := Load([]string{filepath.Join(directory, "repo")})
+	config, read, err := Load(own(filepath.Join(directory, "repo")))
 	require.NoError(t, err)
 	assert.Len(t, read, 1)
 	assert.Equal(t, Default(), config)
@@ -125,7 +134,7 @@ func TestDefaultsMatchScope(t *testing.T) {
 	assert.Equal(t, scope.DefaultSettings, settings, "one set of defaults, not two drifting apart")
 }
 
-func TestFilesFindsTheRepositoryRoot(t *testing.T) {
+func TestLayersFindTheRepositoryRoot(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git not installed")
 	}
@@ -135,13 +144,12 @@ func TestFilesFindsTheRepositoryRoot(t *testing.T) {
 	nested := filepath.Join(repository, "a", "b")
 	require.NoError(t, os.MkdirAll(nested, 0o755))
 
-	files, err := Files(nested)
+	layers, err := Layers(nested)
 	require.NoError(t, err)
-	require.NotEmpty(t, files)
 
 	root, err := filepath.EvalSymlinks(repository)
 	require.NoError(t, err)
-	assert.Contains(t, files, filepath.Join(root, ".goreview"))
+	assert.Contains(t, layers, Layer{Name: Shared, Base: filepath.Join(root, ".goreview")})
 }
 
 func TestLoadAI(t *testing.T) {
@@ -149,7 +157,7 @@ func TestLoadAI(t *testing.T) {
 		"user.yaml": "ai:\n  agent: codex\n  command: [llm, -m, big]\n",
 		"repo.yaml": "ai:\n  command: [ollama, run, small]\n",
 	})
-	config, _, err := Load([]string{filepath.Join(directory, "user"), filepath.Join(directory, "repo")})
+	config, _, err := Load(own(filepath.Join(directory, "user"), filepath.Join(directory, "repo")))
 	require.NoError(t, err)
 	assert.Equal(t, "codex", config.AI.Agent)
 	assert.Equal(t, []string{"ollama", "run", "small"}, config.AI.Command, "the repository's command replaces the user's whole")
@@ -160,7 +168,7 @@ func TestLoadQuickQuestions(t *testing.T) {
 		"user.yaml": "ai:\n  quick:\n    - label: Risks\n      question: What could this break?\n",
 		"repo.yaml": "ai:\n  quick:\n    - label: Tests\n      question: Which tests cover this?\n",
 	})
-	config, _, err := Load([]string{filepath.Join(directory, "user"), filepath.Join(directory, "repo")})
+	config, _, err := Load(own(filepath.Join(directory, "user"), filepath.Join(directory, "repo")))
 	require.NoError(t, err)
 	assert.Equal(t, []Quick{{Label: "Tests", Question: "Which tests cover this?"}}, config.AI.Quick, "the repository's list replaces the user's whole")
 }
@@ -174,7 +182,7 @@ func TestLoadExplain(t *testing.T) {
 	directory := write(t, map[string]string{
 		"repo.yaml": "ai:\n  explain:\n    change: |\n      Explain this change for a newcomer.\n      Mention the tests that cover it.\n",
 	})
-	config, _, err := Load([]string{filepath.Join(directory, "repo")})
+	config, _, err := Load(own(filepath.Join(directory, "repo")))
 	require.NoError(t, err)
 	assert.Equal(t, "Explain this change for a newcomer.\nMention the tests that cover it.\n", config.AI.Explain.Change, "several lines with |")
 	assert.Equal(t, Default().AI.Explain.Unit, config.AI.Explain.Unit, "a key left out keeps its default")
