@@ -355,7 +355,9 @@ ai:
 `ai.agent`, `ai.command` and `ai.environment` decide what runs on your
 machine, so only your own files may set them: the user file, or the
 repository's private one. The repository's shared `.goreview.yaml` can be
-changed by any branch, and goreview refuses it when it sets them.
+changed by any branch, and goreview refuses it when it sets them. For
+the same reason it can't turn on `github.markViewed`, which writes to
+GitHub in your name.
 
 `ai.environment` sets variables for the agent. Set in the repository's
 private file, it picks the account the agent signs in with there:
@@ -463,7 +465,7 @@ warnings instead, so a teammate's newer goreview doesn't stop yours.
 - `~/.config/goreview/config.yaml` — yours, for every repository.
 - `.goreview.yaml` in the reviewed repository's root — the project's, and
   can be committed. It may not set `ai.agent`, `ai.command` or
-  `ai.environment`.
+  `ai.environment`, or turn on `github.markViewed`.
 - `.git/goreview/config.yaml` — yours, for this repository alone, never
   committed: for example `ai.environment` picking a work account.
 

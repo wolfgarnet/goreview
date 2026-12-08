@@ -145,6 +145,11 @@ findings, phase by phase.
   - `groups.decodeAnswer` tries each JSON object in the answer in turn
     and reads the one with its key, for groups and for file descriptions.
 
+- **Loose ends:**
+  - The shared file may not turn on `github.markViewed`: a branch could
+    otherwise make every reviewer's goreview write viewed marks to GitHub.
+    Turning it off there is still allowed.
+
 ## Design notes
 - The shared file is checked by what it sets once decoded, not by the keys
   it spells. A YAML anchor or merge key can't slip a setting past the
@@ -184,3 +189,4 @@ findings, phase by phase.
   questions.
 - v6 (2026-12-08): a held Enter no longer confirms a verdict.
 - v7 (2026-12-08): many checks recorded in one write.
+- v8 (2026-12-08): the shared file can't turn on github.markViewed.

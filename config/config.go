@@ -362,7 +362,7 @@ func unknownKeys(err error) []string {
 //
 // The shared file may not set what runs a program or changes what it runs
 // with: there it would run whatever a branch says for everyone who reviews
-// it. And a key it has that this goreview doesn't know is a warning, not an
+// it. Nor may it turn on what writes to GitHub in the reviewer's name. And a key it has that this goreview doesn't know is a warning, not an
 // error: a teammate's newer goreview may have written it, and an older one
 // shouldn't refuse to start.
 func decodeLayer(layer Layer, data []byte, config *Config) ([]string, error) {
@@ -390,6 +390,7 @@ func decodeLayer(layer Layer, data []byte, config *Config) ([]string, error) {
 		{"ai.agent", alone.AI.Agent != ""},
 		{"ai.command", len(alone.AI.Command) > 0},
 		{"ai.environment", len(alone.AI.Environment) > 0},
+		{"github.markViewed", alone.GitHub.MarkViewed},
 	} {
 		if setting.set {
 			return nil, fmt.Errorf("%s can't be set in the repository's shared file, which any branch can change; set it in your own settings or the repository's private ones", setting.key)
