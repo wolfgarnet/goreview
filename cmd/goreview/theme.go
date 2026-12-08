@@ -1,6 +1,10 @@
 package main
 
 import (
+	"fmt"
+	"slices"
+
+	"github.com/wolfgarnet/goreview/config"
 	"github.com/wolfgarnet/goreview/themes"
 )
 
@@ -35,4 +39,47 @@ func (app *app) switchTheme(theme themes.Theme) {
 	if app.pull != nil && app.pull.area != nil {
 		app.showDescription()
 	}
+}
+
+// copyTheme writes the theme in use, every colour of it, into the private
+// file under a free name, and picks it there: a theme of your own to
+// change on the settings page, under themes.
+func (app *app) copyTheme() {
+	index := app.layerIndex("private")
+	if index < 0 {
+		app.view.Notify("There is no private settings file here to copy the theme to")
+		return
+	}
+	current := app.settings.Display.Theme
+	base := current
+	if own, ok := app.settings.Themes[current]; ok {
+		base = own.Base
+		if base == "" {
+			base = themes.Names[0]
+		}
+	}
+	names := app.settings.ThemeNames()
+	name := current + "-copy"
+	for number := 2; slices.Contains(names, name); number++ {
+		name = fmt.Sprintf("%s-copy-%d", current, number)
+	}
+	if err := config.AddTheme(app.layers, index, name, base, app.palette); err != nil {
+		app.view.Notify("Copying the theme failed: " + err.Error())
+		return
+	}
+	// The file decides again, as after a save on the page.
+	delete(app.runSettings, "display.theme")
+	if app.settingsPage != nil {
+		app.readSettingsFiles()
+	}
+	if err := app.reloadSettings(); err != nil {
+		app.view.Notify("Copied the theme, but the settings don't load: " + err.Error())
+		return
+	}
+	if app.settingsPageOpen() {
+		page := app.settingsPage
+		page.list.SetEntries(page.shown) // labels again
+		app.selectSetting(page.selected)
+	}
+	app.view.Notify("Copied " + current + " to " + name + " in the private file, and picked it · change its colours on the settings page, under themes")
 }

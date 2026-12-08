@@ -493,6 +493,12 @@ display:
   theme: dusk
 ```
 
+To start from the theme you have, tap `Shift` twice and run **Copy the
+theme to the settings**: it writes the theme in use, every colour of it,
+into the private settings file as a theme of its own, say `retro-copy`,
+and picks it. Change its colours on the settings page, under `themes`;
+the window follows as you save.
+
 To try a setting, tap `Shift` twice and type part of its key (`tabw` finds
 `display.tabWidth`; "settings" offers them all). Each shows its value, and
 what it does under the list. `Enter` flips a switch, offers a choice's

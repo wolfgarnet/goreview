@@ -4,6 +4,7 @@ import (
 	"image/color"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -102,4 +103,43 @@ func TestOwnThemeShownAsWritten(t *testing.T) {
 	shown, err := changed.Get("themes")
 	require.NoError(t, err)
 	assert.Equal(t, `{"dusk":{"base":"light","colours":{"text":"#ffffff"}}}`, shown, "the names the file uses")
+}
+
+func TestAddTheme(t *testing.T) {
+	folder := t.TempDir()
+	layers := []Layer{{Name: "user", Base: filepath.Join(folder, "user")}, {Name: "private", Base: filepath.Join(folder, "private")}}
+	require.NoError(t, os.WriteFile(layers[1].Base+".yaml", []byte("# mine\nthemes:\n  dawn: {base: light}\ndisplay:\n  layout: split\n"), 0o644))
+
+	require.NoError(t, AddTheme(layers, 1, "retro-copy", "retro", themes.Retro))
+	loaded, _, err := Load([]string{layers[0].Base, layers[1].Base})
+	require.NoError(t, err)
+	assert.Equal(t, "retro-copy", loaded.Display.Theme, "picked")
+	assert.Equal(t, "split", loaded.Display.Layout, "the file's other settings stay")
+	assert.Contains(t, loaded.Themes, "dawn", "and its other themes")
+	copied, err := loaded.Theme()
+	require.NoError(t, err)
+	assert.Equal(t, rgbaOf(themes.Retro.Background), rgbaOf(copied.Background))
+	assert.Equal(t, rgbaOf(themes.Retro.Selection), rgbaOf(copied.Selection), "how opaque, too")
+	assert.Equal(t, rgbaOf(themes.Retro.Syntax[syntax.Keyword]), rgbaOf(copied.Syntax[syntax.Keyword]))
+	assert.Len(t, copied.Groups, len(themes.Retro.Groups))
+	colours := loaded.Themes["retro-copy"].Colours
+	single := 0
+	for _, name := range themes.ColourNames() {
+		if !strings.HasPrefix(name, "syntax.") {
+			single++
+		}
+	}
+	assert.Len(t, colours, single+2, "every colour written, then syntax and groups")
+	assert.Len(t, colours["syntax"], len(themes.ColourNames())-single, "every code colour")
+
+	written, err := os.ReadFile(layers[1].Base + ".yaml")
+	require.NoError(t, err)
+	assert.Contains(t, string(written), "# mine", "comments stay")
+	assert.Contains(t, string(written), "background: \"#1a0f2e\"", "quoted, in the order of the names")
+	assert.Less(t, strings.Index(string(written), "background:"), strings.Index(string(written), "headerBackground:"))
+}
+
+func rgbaOf(colour color.Color) [4]uint32 {
+	red, green, blue, alpha := colour.RGBA()
+	return [4]uint32{red, green, blue, alpha}
 }

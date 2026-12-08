@@ -96,6 +96,20 @@ display:
     couldn't be picked. It now reads the value for its type only, and
     leaves the rest to the check with every file.
 
+- **Phase 3:**
+  - "Copy the theme to the settings" on the command line, where there is
+    a private file. It writes the theme in use into the private file
+    under a free name, `<theme>-copy`, then `-copy-2` and on, and picks
+    it there, so the window looks as before and every edit shows at once.
+    A value the command line set for the session is dropped, so the file
+    decides.
+  - `config.AddTheme` writes it in one go, checked with every file: every
+    colour quoted, in the order of `themes.ColourNames`, the code colours
+    in a `syntax` map and the group colours in a list, both on one line.
+    The file's other settings, themes and comments stay.
+  - The copy's `base` is the built-in theme it comes from, for a copy of
+    a copy too.
+
 ## Design notes
 - A colour's name is its field's name, starting lower case, so the type
   is the one list of names. `syntax.<kind>` names a code colour; `groups`
@@ -107,15 +121,17 @@ display:
   above wins for a theme defined in both.
 
 ## Open questions
-- May a custom theme's `base` be another custom theme? It's handy for
-  small variations, but needs a check for loops. The plan: built-in
-  only, for now.
-- Should phase 3's command write the whole theme, every colour, or only
-  a `base` and an empty `colours`? The plan: every colour, so all the
-  names are there to edit.
+- None.
+
+## Decisions
+- A theme's `base` is a built-in theme only, for now: a base of your own
+  would need a check for loops.
+- The copy command writes every colour, so all the names are there to
+  edit.
 
 ## Revision history
 - v1 (2026-12-08): goal, phases and design.
 - v2 (2026-12-08): phase 1 built; the package is `themes`, as drawing code
   calls its variables `theme`.
 - v3 (2026-12-08): phase 2 built.
+- v4 (2026-12-08): phase 3 built; choosing your themes moved to phase 2.

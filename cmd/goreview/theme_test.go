@@ -133,3 +133,33 @@ func TestOwnThemeSwitchesAtOnce(t *testing.T) {
 	assert.True(t, application.settingModalOpen(), "refused")
 	assert.Contains(t, modal.status.Label, "themes.dusk.colours.backgound: no such colour")
 }
+
+func TestCopyTheTheme(t *testing.T) {
+	application := settingsApp(t)
+	application.openSettingsPage()
+	require.Contains(t, actionNames(application), "Copy the theme to the settings")
+	background := application.theme.Background // as a widget holds it
+	require.True(t, application.applySetting("display.theme", "retro"))
+	private := application.layers[2].Base
+
+	application.copyTheme()
+	assert.Equal(t, "retro-copy", application.settings.Display.Theme, "picked")
+	assert.Empty(t, application.runSettings, "the file decides it, not the session")
+	assert.Equal(t, rgba(themes.Retro.Background), rgba(background), "looks as before: every colour copied")
+	assert.Contains(t, fileText(t, private), "retro-copy:\n    base: retro\n    colours:\n      background: \"#1a0f2e\"")
+	assert.Equal(t, "display.theme retro-copy private (default: dark)", pageRows(application)["display.theme"], "the page shows it")
+
+	application.copyTheme()
+	assert.Equal(t, "retro-copy-copy", application.settings.Display.Theme, "a copy of a copy")
+	assert.Contains(t, fileText(t, private), "retro-copy-copy:\n    base: retro\n", "its base the built-in one")
+
+	application.settings.Display.Theme = "retro"
+	application.settings.Themes["retro-copy-2"] = config.Theme{}
+	application.copyTheme()
+	assert.Equal(t, "retro-copy-3", application.settings.Display.Theme, "a free name")
+
+	modal := editInModal(t, application, "themes")
+	modal.box.SetText(strings.Replace(modal.box.GetText(), "background: \"#1a0f2e\"", "background: \"#000080\"", 1))
+	application.saveSettingModal()
+	require.False(t, application.settingModalOpen(), modal.status.Label)
+}

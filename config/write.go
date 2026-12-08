@@ -3,11 +3,14 @@ package config
 import (
 	"bytes"
 	"fmt"
+	"image/color"
 	"os"
 	"path/filepath"
 	"strings"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/wolfgarnet/goreview/themes"
 )
 
 // newFileComment starts a settings file made by goreview.
@@ -172,4 +175,42 @@ func removeNode(mapping *yaml.Node, parts []string) {
 		mapping.Content = append(mapping.Content[:index], mapping.Content[index+2:]...)
 		return
 	}
+}
+
+// AddTheme writes a theme of the reviewer's own into the file of
+// layers[index], beside the themes there, and picks it there with
+// display.theme: every colour of theme, in the order of
+// themes.ColourNames, so each is there to edit. base is the built-in theme
+// it names as its own. Checked with every file before anything is written.
+func AddTheme(layers []Layer, index int, name string, base string, theme themes.Theme) error {
+	colours := &yaml.Node{Kind: yaml.MappingNode}
+	codeColours := &yaml.Node{Kind: yaml.MappingNode, Style: yaml.FlowStyle}
+	for _, colourName := range themes.ColourNames() {
+		colour, _ := theme.Colour(colourName)
+		if kind, ok := strings.CutPrefix(colourName, "syntax."); ok {
+			codeColours.Content = append(codeColours.Content, scalar(kind), colourNode(colour))
+			continue
+		}
+		colours.Content = append(colours.Content, scalar(colourName), colourNode(colour))
+	}
+	groups := &yaml.Node{Kind: yaml.SequenceNode, Style: yaml.FlowStyle}
+	for _, colour := range theme.Groups {
+		groups.Content = append(groups.Content, colourNode(colour))
+	}
+	colours.Content = append(colours.Content, scalar("syntax"), codeColours, scalar(themes.GroupsName), groups)
+	value := &yaml.Node{Kind: yaml.MappingNode, Content: []*yaml.Node{scalar("base"), scalar(base), scalar("colours"), colours}}
+	return rewrite(layers, index, func(root *yaml.Node) {
+		setNode(root, []string{"themes", name}, value)
+		setNode(root, []string{"display", "theme"}, scalar(name))
+	})
+}
+
+func scalar(text string) *yaml.Node {
+	return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: text}
+}
+
+// colourNode is a colour as a file writes it: quoted, as a # would start a
+// comment.
+func colourNode(colour color.Color) *yaml.Node {
+	return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: themes.Format(colour), Style: yaml.DoubleQuotedStyle}
 }
