@@ -11,8 +11,8 @@ import (
 )
 
 // maxLine is the longest output line read; stream-json lines carrying a
-// whole file the agent read can be long.
-const maxLine = 16 << 20
+// whole file the agent read can be long. A variable for tests.
+var maxLine = 16 << 20
 
 // Run asks agent a question: it starts the agent in directory with prompt on
 // standard input, continuing session when it is not "", and delivers what
@@ -31,8 +31,11 @@ func Run(ctx context.Context, agent Agent, directory string, session string, pro
 	}
 	go func() {
 		defer close(events)
+		// The agent stops with ctx, or when its output can't be read.
+		running, stop := context.WithCancel(ctx)
+		defer stop()
 		arguments := agent.Arguments(session)
-		command := exec.CommandContext(ctx, arguments[0], arguments[1:]...)
+		command := exec.CommandContext(running, arguments[0], arguments[1:]...)
 		command.Dir = directory
 		if len(agent.Environment) > 0 {
 			command.Env = append(os.Environ(), agent.Environment...)
@@ -63,6 +66,14 @@ func Run(ctx context.Context, agent Agent, directory string, session string, pro
 				reported = reported || event.Error != ""
 				send(event)
 			}
+		}
+		if err := scanner.Err(); err != nil {
+			// Unread, the agent would block writing, and never end.
+			if ctx.Err() == nil {
+				send(Event{Error: "reading " + arguments[0] + "'s output: " + err.Error()})
+				reported = true
+			}
+			stop()
 		}
 		err = command.Wait()
 		switch {

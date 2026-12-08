@@ -9,6 +9,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+
+	"github.com/wolfgarnet/goreview/atomicfile"
 )
 
 // formatVersion is written into the file; a newer one is not read.
@@ -51,14 +53,7 @@ func Write(path string, set Set) error {
 	if err != nil {
 		return fmt.Errorf("writing groups: %w", err)
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return fmt.Errorf("writing groups: %w", err)
-	}
-	temporary := path + ".tmp"
-	if err := os.WriteFile(temporary, data, 0o644); err != nil {
-		return fmt.Errorf("writing groups: %w", err)
-	}
-	if err := os.Rename(temporary, path); err != nil {
+	if err := atomicfile.Write(path, data, 0o644); err != nil {
 		return fmt.Errorf("writing groups: %w", err)
 	}
 	return nil

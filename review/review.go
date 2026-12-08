@@ -5,6 +5,7 @@ package review
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"strconv"
 	"strings"
 
 	"github.com/wolfgarnet/goreview/diff"
@@ -92,8 +93,19 @@ func New(files []*diff.File) *Review {
 	for _, file := range files {
 		reviewed := &File{Diff: file, Expanded: map[int]bool{}}
 		reviewed.Changes = findChanges(file.Lines)
+		seen := map[string]int{}
 		for index := range reviewed.Changes {
-			reviewed.Changes[index].ID = identify(file, reviewed.Changes[index])
+			id := identify(file, reviewed.Changes[index])
+			// Changes that read the same, context and all, are still two
+			// changes: each after the first gets its place among them. The
+			// first keeps the plain identity, so checks made before stay.
+			if count := seen[id]; count > 0 {
+				seen[id]++
+				id = again(id, count)
+			} else {
+				seen[id] = 1
+			}
+			reviewed.Changes[index].ID = id
 		}
 		reviewed.Checked = make([]bool, len(reviewed.Changes))
 		reviewed.Fresh = make([]bool, len(reviewed.Changes))
@@ -340,6 +352,13 @@ func identify(file *diff.File, change Change) string {
 		}
 	}
 	return hex.EncodeToString(hash.Sum(nil)[:16])
+}
+
+// again is the identity of the change that reads as the one with id, after
+// count others that do.
+func again(id string, count int) string {
+	sum := sha256.Sum256([]byte(id + "#" + strconv.Itoa(count)))
+	return hex.EncodeToString(sum[:16])
 }
 
 // highlight colours the old and the new file separately, each as a whole

@@ -40,8 +40,11 @@ type navigator struct {
 	// unavailable says why there is no index, once that is known.
 	unavailable string
 	// prepare, when set, makes root ready before indexing: the worktree of a
-	// pull request that is not checked out.
+	// pull request that is not checked out. hold, set with it, makes it
+	// ready for an agent and keeps it at the pull request's head until
+	// released.
 	prepare func() error
+	hold    func() (release func(), err error)
 
 	history codeview.History
 	// sources keeps the files outside the diff that were opened, so going

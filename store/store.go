@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/wolfgarnet/goreview/atomicfile"
 	"github.com/wolfgarnet/goreview/review"
 )
 
@@ -66,32 +67,47 @@ func Locate(directory string) (string, error) {
 // cannot be read is an error, never an empty set: starting empty would wipe
 // every check on the next Mark.
 func Open(path string) (*Store, error) {
-	store := &Store{path: path, reviewed: map[string]time.Time{}, notes: map[string]string{}, records: map[string]review.NoteRecord{}, now: time.Now}
+	stored, err := read(path)
+	if err != nil {
+		return nil, err
+	}
+	store := &Store{path: path, now: time.Now}
+	store.use(stored)
+	return store, nil
+}
+
+// read reads the file at path, a missing one as empty.
+func read(path string) (document, error) {
+	stored := document{Reviewed: map[string]time.Time{}, Notes: map[string]string{}, Records: map[string]review.NoteRecord{}}
 	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return store, nil
+		return stored, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("reading checks: %w", err)
+		return document{}, fmt.Errorf("reading checks: %w", err)
 	}
-	var stored document
 	if err := json.Unmarshal(data, &stored); err != nil {
-		return nil, fmt.Errorf("reading checks %s: %w", path, err)
+		return document{}, fmt.Errorf("reading checks %s: %w", path, err)
 	}
 	if stored.Version > formatVersion {
-		return nil, fmt.Errorf("checks %s are format %d; this build reads up to %d", path, stored.Version, formatVersion)
+		return document{}, fmt.Errorf("checks %s are format %d; this build reads up to %d", path, stored.Version, formatVersion)
 	}
-	if stored.Reviewed != nil {
-		store.reviewed = stored.Reviewed
+	// A file without a section reads it as null.
+	if stored.Reviewed == nil {
+		stored.Reviewed = map[string]time.Time{}
 	}
-	if stored.Notes != nil {
-		store.notes = stored.Notes
+	if stored.Notes == nil {
+		stored.Notes = map[string]string{}
 	}
-	store.ranges = stored.Ranges
-	if stored.Records != nil {
-		store.records = stored.Records
+	if stored.Records == nil {
+		stored.Records = map[string]review.NoteRecord{}
 	}
-	return store, nil
+	return stored, nil
+}
+
+// use makes what was read the store's.
+func (store *Store) use(stored document) {
+	store.reviewed, store.notes, store.ranges, store.records = stored.Reviewed, stored.Notes, stored.Ranges, stored.Records
 }
 
 // Path is the file the store writes.
@@ -105,15 +121,17 @@ func (store *Store) Reviewed(id string) bool {
 
 // Mark checks or unchecks a change and writes the file.
 func (store *Store) Mark(id string, reviewed bool) error {
-	if reviewed == store.Reviewed(id) {
-		return nil
-	}
-	if reviewed {
-		store.reviewed[id] = store.now().UTC().Truncate(time.Second)
-	} else {
-		delete(store.reviewed, id)
-	}
-	return store.write()
+	return store.update(func(stored *document) bool {
+		if _, ok := stored.Reviewed[id]; ok == reviewed {
+			return false
+		}
+		if reviewed {
+			stored.Reviewed[id] = store.now().UTC().Truncate(time.Second)
+		} else {
+			delete(stored.Reviewed, id)
+		}
+		return true
+	})
 }
 
 // Note is the note on the change with id, or "".
@@ -122,15 +140,17 @@ func (store *Store) Note(id string) string { return store.notes[id] }
 // SetNote sets the note on a change and writes the file; an empty note
 // removes it.
 func (store *Store) SetNote(id string, note string) error {
-	if note == store.notes[id] {
-		return nil
-	}
-	if note == "" {
-		delete(store.notes, id)
-	} else {
-		store.notes[id] = note
-	}
-	return store.write()
+	return store.update(func(stored *document) bool {
+		if note == stored.Notes[id] {
+			return false
+		}
+		if note == "" {
+			delete(stored.Notes, id)
+		} else {
+			stored.Notes[id] = note
+		}
+		return true
+	})
 }
 
 // NoteRecords are where change notes were written, by change id.
@@ -145,15 +165,17 @@ func (store *Store) NoteRecords() map[string]review.NoteRecord {
 // SetNoteRecord records where a change note was written, a zero record
 // forgetting it, and writes the file.
 func (store *Store) SetNoteRecord(id string, record review.NoteRecord) error {
-	if store.records[id] == record {
-		return nil
-	}
-	if record == (review.NoteRecord{}) {
-		delete(store.records, id)
-	} else {
-		store.records[id] = record
-	}
-	return store.write()
+	return store.update(func(stored *document) bool {
+		if stored.Records[id] == record {
+			return false
+		}
+		if record == (review.NoteRecord{}) {
+			delete(stored.Records, id)
+		} else {
+			stored.Records[id] = record
+		}
+		return true
+	})
 }
 
 // RangeNotes is every note on selected lines.
@@ -164,51 +186,59 @@ func (store *Store) RangeNotes() []review.RangeNote {
 // SetRangeNote adds a note on selected lines, or replaces the one with its
 // id, and writes the file.
 func (store *Store) SetRangeNote(note review.RangeNote) error {
-	for index, kept := range store.ranges {
-		if kept.ID == note.ID {
-			store.ranges[index] = note
-			return store.write()
+	return store.update(func(stored *document) bool {
+		for index, kept := range stored.Ranges {
+			if kept.ID == note.ID {
+				if kept == note {
+					return false
+				}
+				stored.Ranges[index] = note
+				return true
+			}
 		}
-	}
-	store.ranges = append(store.ranges, note)
-	return store.write()
+		stored.Ranges = append(stored.Ranges, note)
+		return true
+	})
 }
 
 // DeleteRangeNote removes a note on selected lines and writes the file.
 func (store *Store) DeleteRangeNote(id string) error {
-	for index, kept := range store.ranges {
-		if kept.ID == id {
-			store.ranges = append(store.ranges[:index], store.ranges[index+1:]...)
-			return store.write()
+	return store.update(func(stored *document) bool {
+		for index, kept := range stored.Ranges {
+			if kept.ID == id {
+				stored.Ranges = append(stored.Ranges[:index], stored.Ranges[index+1:]...)
+				return true
+			}
 		}
-	}
-	return nil
+		return false
+	})
 }
 
-// write replaces the file through a temporary one, so a crash mid-write
-// leaves the old checks rather than half a file.
-func (store *Store) write() error {
-	data, err := json.MarshalIndent(document{Version: formatVersion, Reviewed: store.reviewed, Notes: store.notes, Ranges: store.ranges, Records: store.records}, "", "\t")
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Dir(store.path), 0o755); err != nil {
-		return fmt.Errorf("saving checks: %w", err)
-	}
-	temporary, err := os.CreateTemp(filepath.Dir(store.path), "checks-*.json")
+// update changes the file. Another goreview, in this worktree or another
+// of the clone, may have written it since this one read it: so, under a
+// lock, update reads it again, makes the change there, and writes it back,
+// rather than writing what this one holds over theirs. change reports
+// whether it changed anything; the store then holds what the file does.
+func (store *Store) update(change func(stored *document) bool) error {
+	unlock, err := lock(store.path + ".lock")
 	if err != nil {
 		return fmt.Errorf("saving checks: %w", err)
 	}
-	defer os.Remove(temporary.Name()) // a no-op once renamed
-	if _, err := temporary.Write(data); err != nil {
-		temporary.Close()
+	defer unlock()
+	stored, err := read(store.path)
+	if err != nil {
 		return fmt.Errorf("saving checks: %w", err)
 	}
-	if err := temporary.Close(); err != nil {
-		return fmt.Errorf("saving checks: %w", err)
+	if change(&stored) {
+		stored.Version = formatVersion
+		data, err := json.MarshalIndent(stored, "", "\t")
+		if err != nil {
+			return fmt.Errorf("saving checks: %w", err)
+		}
+		if err := atomicfile.Write(store.path, data, 0o644); err != nil {
+			return fmt.Errorf("saving checks: %w", err)
+		}
 	}
-	if err := os.Rename(temporary.Name(), store.path); err != nil {
-		return fmt.Errorf("saving checks: %w", err)
-	}
+	store.use(stored)
 	return nil
 }

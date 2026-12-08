@@ -9,6 +9,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+
+	"github.com/wolfgarnet/goreview/atomicfile"
 )
 
 // Posted is what was sent of each note: a change id and its note's text
@@ -60,11 +62,9 @@ func AddPosted(folder string, number int, notes map[string]string) error {
 	if err != nil {
 		return fmt.Errorf("writing posted notes: %w", err)
 	}
-	path := postedPath(folder, number)
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return fmt.Errorf("writing posted notes: %w", err)
-	}
-	if err := os.WriteFile(path, data, 0o644); err != nil {
+	// Whole or not at all: a half-written file can't be read, and then
+	// nothing can be sent until it is moved aside.
+	if err := atomicfile.Write(postedPath(folder, number), data, 0o644); err != nil {
 		return fmt.Errorf("writing posted notes: %w", err)
 	}
 	return nil

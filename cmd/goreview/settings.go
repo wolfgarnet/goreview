@@ -244,9 +244,12 @@ func (app *app) applySetting(key string, text string) bool {
 // reloadSettings reads the settings files again, with this run's changes
 // over them, and puts what changed to use.
 func (app *app) reloadSettings() error {
-	loaded, _, err := config.Load(app.layers)
+	loaded, report, err := config.Load(app.layers)
 	if err != nil {
 		return err
+	}
+	if len(report.Warnings) > 0 {
+		app.view.SetProblem(strings.Join(report.Warnings, " · "))
 	}
 	for key, text := range app.runSettings {
 		if changed, err := loaded.With(key, text); err == nil {

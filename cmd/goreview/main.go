@@ -73,9 +73,12 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	settings, _, err := config.Load(layers)
+	settings, report, err := config.Load(layers)
 	if err != nil {
 		log.Fatal(err)
+	}
+	for _, warning := range report.Warnings {
+		fmt.Fprintln(os.Stderr, "goreview: "+warning)
 	}
 	if *fontSize > 0 {
 		settings.Display.FontSize = *fontSize
@@ -190,6 +193,9 @@ func main() {
 	app.startIndexing(reviewed)
 
 	app.applyChoice()
+	if len(report.Warnings) > 0 {
+		app.view.SetProblem(strings.Join(report.Warnings, " · "))
+	}
 	ebiten.SetWindowSize(1600, 1000)
 	ebiten.SetWindowResizingMode(ebiten.WindowResizingModeEnabled)
 	err = ebiten.RunGame(app)

@@ -2,7 +2,6 @@ package main
 
 import (
 	stdimage "image"
-	"os"
 	"strings"
 
 	"github.com/ebitenui/ebitenui/image"
@@ -11,6 +10,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 
+	"github.com/wolfgarnet/goreview/atomicfile"
 	"github.com/wolfgarnet/goreview/export"
 	"github.com/wolfgarnet/goreview/review"
 	"github.com/wolfgarnet/goreview/textedit/editor"
@@ -217,7 +217,7 @@ func (app *app) clickKeepsEditor(cursor stdimage.Point) bool {
 // the clipboard, and says where they went.
 func (app *app) exportNotes() {
 	markdown := export.Markdown(app.view.Review(), app.title)
-	if err := os.WriteFile(app.exportPath, []byte(markdown), 0o644); err != nil {
+	if err := atomicfile.Write(app.exportPath, []byte(markdown), 0o644); err != nil {
 		app.view.SetProblem("Export failed: " + err.Error())
 		return
 	}

@@ -299,3 +299,22 @@ func TestPullAndThreadsInThePrompt(t *testing.T) {
 	assert.Contains(t, prompt, "Review threads on it:\nOn the line \"x\":\nana: Why?\n")
 	assert.Less(t, strings.Index(prompt, "The pull request:"), strings.Index(prompt, "The change:"), "the pull request first")
 }
+
+// A line longer than goreview reads stops the agent with a failure: left
+// unread, the agent would block writing, and the answer never end.
+func TestRunStopsOnALineTooLong(t *testing.T) {
+	previous := maxLine
+	maxLine = 1 << 16
+	t.Cleanup(func() { maxLine = previous })
+	agent := shellAgent(t, `echo short; head -c 200000 /dev/zero | tr '\0' a; echo; sleep 30`)
+	done := make(chan []Event)
+	go func() { done <- collect(Run(context.Background(), agent, t.TempDir(), "", "")) }()
+	select {
+	case events := <-done:
+		require.Len(t, events, 2)
+		assert.Equal(t, Event{Text: "short\n"}, events[0])
+		assert.Contains(t, events[1].Error, "reading sh's output: bufio.Scanner: token too long")
+	case <-time.After(5 * time.Second):
+		t.Fatal("the agent was not stopped")
+	}
+}

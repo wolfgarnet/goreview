@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -412,4 +413,43 @@ func TestSeen(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []int{7}, pruned)
 	assert.Empty(t, Seen(fixture.clone, 7), "pruned with the other refs")
+}
+
+// An agent holds the worktree at the commit it reads: a move to another
+// waits for it to let go, and one at the same commit doesn't.
+func TestWorktreeHold(t *testing.T) {
+	fixture := newFixture(t)
+	runGit(t, fixture.clone, "fetch", "-q", "origin", "+refs/pull/7/head:"+HeadRef(7))
+	worktree := NewWorktree(fixture.clone, t.TempDir(), 7)
+
+	release, err := worktree.Hold(fixture.head)
+	require.NoError(t, err)
+	assert.True(t, AtHead(worktree.Path, fixture.head), "ready when held")
+	again, err := worktree.Hold(fixture.head)
+	require.NoError(t, err, "held twice at one commit")
+	require.NoError(t, worktree.Prepare(fixture.head), "no move: no wait")
+
+	moved := make(chan error, 1)
+	go func() { moved <- worktree.Prepare(fixture.base) }()
+	select {
+	case <-moved:
+		t.Fatal("moved under an agent")
+	case <-time.After(200 * time.Millisecond):
+	}
+	release()
+	release() // once is enough
+	select {
+	case <-moved:
+		t.Fatal("moved under the second agent")
+	case <-time.After(200 * time.Millisecond):
+	}
+	assert.True(t, AtHead(worktree.Path, fixture.head))
+	again()
+	select {
+	case err := <-moved:
+		require.NoError(t, err)
+	case <-time.After(10 * time.Second):
+		t.Fatal("never moved")
+	}
+	assert.True(t, AtHead(worktree.Path, fixture.base))
 }

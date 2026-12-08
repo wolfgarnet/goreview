@@ -230,10 +230,12 @@ func (app *app) placeNavigation() {
 	}
 	root := pull.checkout
 	var prepare func() error
+	var hold func() (func(), error)
 	if !github.AtHead(pull.checkout, pull.opened.Head) {
 		worktree, head := pull.worktree, pull.opened.Head
 		root = worktree.Path
 		prepare = func() error { return worktree.Prepare(head) }
+		hold = func() (func(), error) { return worktree.Hold(head) }
 	}
 	if root != navigator.root {
 		// Locations are under the root: an index of the other one would
@@ -241,7 +243,7 @@ func (app *app) placeNavigation() {
 		navigator.index = nil
 		navigator.sources = map[string]*review.File{}
 	}
-	navigator.root, navigator.prepare = root, prepare
+	navigator.root, navigator.prepare, navigator.hold = root, prepare, hold
 }
 
 // withSince offers "since last review" in a pull request's commit picker,

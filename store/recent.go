@@ -7,6 +7,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+
+	"github.com/wolfgarnet/goreview/atomicfile"
 )
 
 // maxRecent is how many entries the command line remembers.
@@ -54,29 +56,13 @@ func Remember(entries []Recent, entry Recent) []Recent {
 	return kept
 }
 
-// WriteRecent saves the recent entries through a temporary file, as the
-// checks are saved.
+// WriteRecent saves the recent entries, whole or not at all.
 func WriteRecent(path string, entries []Recent) error {
 	data, err := json.MarshalIndent(entries, "", "\t")
 	if err != nil {
 		return fmt.Errorf("saving recent entries: %w", err)
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return fmt.Errorf("saving recent entries: %w", err)
-	}
-	temporary, err := os.CreateTemp(filepath.Dir(path), "recent-*.json")
-	if err != nil {
-		return fmt.Errorf("saving recent entries: %w", err)
-	}
-	defer os.Remove(temporary.Name()) // a no-op once renamed
-	if _, err := temporary.Write(data); err != nil {
-		temporary.Close()
-		return fmt.Errorf("saving recent entries: %w", err)
-	}
-	if err := temporary.Close(); err != nil {
-		return fmt.Errorf("saving recent entries: %w", err)
-	}
-	if err := os.Rename(temporary.Name(), path); err != nil {
+	if err := atomicfile.Write(path, data, 0o644); err != nil {
 		return fmt.Errorf("saving recent entries: %w", err)
 	}
 	return nil

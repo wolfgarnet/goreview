@@ -5,7 +5,8 @@
 #   .goreview.yaml                   the repository's, in its root; wins over yours,
 #                                    but may not set ai.agent, ai.command or ai.environment
 #   .git/goreview/config.yaml        yours, for this repository; wins over both
-# .yml works too. Unknown keys are errors, so a typo never silently does nothing.
+# .yml works too. Unknown keys are errors, so a typo never silently does nothing;
+# in .goreview.yaml they are warnings, as a newer goreview may have written them.
 # config/sample_test.go checks this file against the built-in defaults.
 
 fold:

@@ -20,7 +20,7 @@ const sample = "../goreview.sample"
 func TestSampleIsTheDefaults(t *testing.T) {
 	loaded, used, err := Load(own(sample))
 	require.NoError(t, err)
-	require.Len(t, used, 1, "the sample was read")
+	require.Len(t, used.Read, 1, "the sample was read")
 	// An empty list in the sample is no list in the defaults.
 	if len(loaded.AI.Command) == 0 {
 		loaded.AI.Command = nil

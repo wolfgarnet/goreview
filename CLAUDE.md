@@ -25,6 +25,7 @@ review/        changes, checks and notes per file
 scope/         finds the code unit around a change (Go, JSON, indentation)
 session/       loads a review; commit ranges
 store/         checks and notes in .git/goreview/
+atomicfile/    files written whole or not at all
 config/        YAML settings, user and repository
 export/        notes as Markdown
 navigate/      Go definitions and references (go/packages)

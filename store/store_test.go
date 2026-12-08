@@ -1,9 +1,11 @@
 package store
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -164,4 +166,44 @@ func TestNoteRecords(t *testing.T) {
 	reopened, err := Open(path)
 	require.NoError(t, err)
 	assert.Equal(t, map[string]review.NoteRecord{"aaa": record}, reopened.NoteRecords(), "a zero record forgets")
+}
+
+// Two goreview windows share one file, as worktrees of a clone do: each
+// write keeps what the other wrote, even at the same moment.
+func TestTwoStoresKeepEachOthersWrites(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "goreview", "checks.json")
+	first, err := Open(path)
+	require.NoError(t, err)
+	second, err := Open(path)
+	require.NoError(t, err)
+
+	require.NoError(t, first.Mark("a", true))
+	require.NoError(t, second.SetNote("b", "Why?"))
+	require.NoError(t, second.Mark("c", true))
+	require.NoError(t, first.Mark("a", false))
+	assert.True(t, first.Reviewed("c"), "the other's check, read back on writing")
+
+	var group sync.WaitGroup
+	// A store belongs to one goroutine, as it does in goreview; several at
+	// once are several windows.
+	for index := range 20 {
+		group.Add(1)
+		go func() {
+			defer group.Done()
+			store, err := Open(path)
+			if assert.NoError(t, err) {
+				assert.NoError(t, store.Mark(fmt.Sprintf("many%d", index), true))
+			}
+		}()
+	}
+	group.Wait()
+
+	reopened, err := Open(path)
+	require.NoError(t, err)
+	assert.False(t, reopened.Reviewed("a"), "unchecked last")
+	assert.True(t, reopened.Reviewed("c"))
+	assert.Equal(t, "Why?", reopened.Note("b"))
+	for index := range 20 {
+		assert.True(t, reopened.Reviewed(fmt.Sprintf("many%d", index)), "many%d", index)
+	}
 }

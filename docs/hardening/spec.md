@@ -97,6 +97,29 @@ findings, phase by phase.
   - `syncViewed` does nothing for a detected pull request or with a commit
     picked (`loader.Selected`).
   - `diff.Load` passes `--no-textconv`.
+- **Phase 3:**
+  - `atomicfile.Write` writes through a temporary file of its own, synced
+    before the rename. The checks, recent entries, posted notes, groups,
+    settings and the notes export all use it. Before, posted notes were
+    written in place, and groups and settings used a fixed `.tmp` name.
+  - `store.update` takes a `flock` on `checks.json.lock`, reads the file
+    again, makes the one change there, and writes it only if it changed;
+    the store then holds what is on disk. Without `flock` (not Unix) it
+    still re-reads, with no lock.
+  - A change that reads the same as an earlier one in its file, context
+    and all, gets `again(id, count)`. The first keeps the plain identity,
+    so checks saved before stay.
+  - `ask.Run` checks the scanner's error: it reports it and kills the
+    agent, which no longer hangs.
+  - `github.Worktree.Hold` makes the worktree ready at a commit and keeps
+    it there until released; `Prepare` waits for holders at another commit.
+    The app's `runAgent`, used for questions and grouping, holds it in the
+    background while the agent runs. `agentDirectory`, which fell back to
+    the checkout while the worktree was missing, is gone.
+  - `config.Load` returns a `Report`: the files read and the warnings. An
+    unknown key in the shared file is a warning, shown in the footer and
+    on standard error; the refused agent settings are still checked
+    behind it.
 
 ## Design notes
 - The shared file is checked by what it sets once decoded, not by the keys
@@ -132,3 +155,4 @@ findings, phase by phase.
   tool.
 - v2 (2026-12-08): phase 1 built.
 - v3 (2026-12-08): phase 2 built.
+- v4 (2026-12-08): phase 3 built.

@@ -2,8 +2,10 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -201,4 +203,42 @@ func TestStopAgentsKillsTheAgent(t *testing.T) {
 	// Killed, it may take a moment to be reaped.
 	assert.Eventually(t, func() bool { return exec.Command("kill", "-0", pid).Run() != nil },
 		time.Second, 10*time.Millisecond, "the helper is gone")
+}
+
+// In a pull request's worktree, the agent runs once it is held, and lets go
+// when done; a worktree that can't be made is the answer's failure.
+func TestRunAgentHoldsTheWorktree(t *testing.T) {
+	worktree := t.TempDir()
+	tests := []struct {
+		name    string
+		failure error
+	}{
+		{name: "held and released"},
+		{name: "not made", failure: errors.New("making the pull request's worktree: no space")},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			application := askApp(t, ask.Custom([]string{"sh", "-c", "pwd"}))
+			holds, releases := 0, 0
+			application.navigator = &navigator{root: worktree, hold: func() (func(), error) {
+				holds++
+				if test.failure != nil {
+					return nil, test.failure
+				}
+				return func() { releases++ }, nil
+			}}
+			application.startAsk(application.view.Review().Files[0], 0, "")
+			answer(t, application, "where?")
+
+			assert.Equal(t, 1, holds)
+			if test.failure != nil {
+				assert.Equal(t, "no space", strings.TrimPrefix(application.asker.failed, "making the pull request's worktree: "))
+				return
+			}
+			assert.Equal(t, 1, releases, "let go once the agent is done")
+			resolved, err := filepath.EvalSymlinks(worktree)
+			require.NoError(t, err)
+			assert.Equal(t, resolved, strings.TrimSpace(application.lastAnswer()), "run in the worktree")
+		})
+	}
 }

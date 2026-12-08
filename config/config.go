@@ -13,6 +13,7 @@ import (
 	"maps"
 	"os"
 	"path"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -259,33 +260,44 @@ func (config Config) Scope() scope.Settings {
 	return settings
 }
 
+// Report says what Load read: the files, and the warnings about them, each
+// naming its file.
+type Report struct {
+	Read     []string
+	Warnings []string
+}
+
 // Load reads the layers' files in order over the defaults. A layer's Base
 // is its file without the extension; Base.yaml and Base.yml are both
 // looked for, and having both is an error, since only one could win.
-func Load(layers []Layer) (Config, []string, error) {
+func Load(layers []Layer) (Config, Report, error) {
 	config := Default()
-	var read []string
+	var report Report
 	for _, layer := range layers {
 		file, err := pick(layer.Base)
 		if err != nil {
-			return Config{}, nil, err
+			return Config{}, Report{}, err
 		}
 		if file == "" {
 			continue
 		}
 		data, err := os.ReadFile(file)
 		if err != nil {
-			return Config{}, nil, fmt.Errorf("reading %s: %w", file, err)
+			return Config{}, Report{}, fmt.Errorf("reading %s: %w", file, err)
 		}
-		if err := decodeLayer(layer, data, &config); err != nil {
-			return Config{}, nil, fmt.Errorf("%s: %w", file, err)
+		warnings, err := decodeLayer(layer, data, &config)
+		if err != nil {
+			return Config{}, Report{}, fmt.Errorf("%s: %w", file, err)
 		}
-		read = append(read, file)
+		for _, warning := range warnings {
+			report.Warnings = append(report.Warnings, file+": "+warning)
+		}
+		report.Read = append(report.Read, file)
 	}
 	if err := config.validate(); err != nil {
-		return Config{}, nil, fmt.Errorf("configuration (%s): %w", strings.Join(read, ", "), err)
+		return Config{}, Report{}, fmt.Errorf("configuration (%s): %w", strings.Join(report.Read, ", "), err)
 	}
-	return config, read, nil
+	return config, report, nil
 }
 
 // pick is the existing file for a name, or "" when there is none.
@@ -309,10 +321,10 @@ func pick(name string) (string, error) {
 
 // decode lays a file over config: keys it sets replace what is there, keys
 // it leaves out keep their value. A key the configuration does not have is an
-// error, so a misspelt setting is never silently ignored.
-func decode(data []byte, config *Config) error {
+// error when strict, so a misspelt setting is never silently ignored.
+func decode(data []byte, config *Config, strict bool) error {
 	decoder := yaml.NewDecoder(bytes.NewReader(data))
-	decoder.KnownFields(true)
+	decoder.KnownFields(strict)
 	if err := decoder.Decode(config); err != nil && !errors.Is(err, io.EOF) {
 		return err
 	}
@@ -323,31 +335,71 @@ func decode(data []byte, config *Config) error {
 // with a branch can change it.
 const Shared = "repository"
 
-// decodeLayer is decode, refusing in the shared file the settings that run
-// a program or change what it runs with: there they would run whatever a
-// branch says for everyone who reviews it.
-func decodeLayer(layer Layer, data []byte, config *Config) error {
-	if layer.Name == Shared {
-		// What the file sets once decoded, not the keys it spells, so an
-		// anchor or a merge key can't slip one past.
-		var alone Config
-		if err := decode(data, &alone); err != nil {
-			return err
+// unknownPattern is how the YAML decoder reports a key the configuration
+// does not have.
+var unknownPattern = regexp.MustCompile(`^line (\d+): field (\S+) not found in type `)
+
+// unknownKeys are the keys err reports unknown, as "line 3: key"; nil when
+// it reports anything else as well.
+func unknownKeys(err error) []string {
+	var typeError *yaml.TypeError
+	if !errors.As(err, &typeError) {
+		return nil
+	}
+	var keys []string
+	for _, message := range typeError.Errors {
+		match := unknownPattern.FindStringSubmatch(message)
+		if match == nil {
+			return nil
 		}
-		for _, setting := range []struct {
-			key string
-			set bool
-		}{
-			{"ai.agent", alone.AI.Agent != ""},
-			{"ai.command", len(alone.AI.Command) > 0},
-			{"ai.environment", len(alone.AI.Environment) > 0},
-		} {
-			if setting.set {
-				return fmt.Errorf("%s can't be set in the repository's shared file, which any branch can change; set it in your own settings or the repository's private ones", setting.key)
-			}
+		keys = append(keys, "line "+match[1]+": "+match[2])
+	}
+	return keys
+}
+
+// decodeLayer is decode for a layer's file, with what goes wrong in it as
+// warnings.
+//
+// The shared file may not set what runs a program or changes what it runs
+// with: there it would run whatever a branch says for everyone who reviews
+// it. And a key it has that this goreview doesn't know is a warning, not an
+// error: a teammate's newer goreview may have written it, and an older one
+// shouldn't refuse to start.
+func decodeLayer(layer Layer, data []byte, config *Config) ([]string, error) {
+	if layer.Name != Shared {
+		return nil, decode(data, config, true)
+	}
+	// What the file sets once decoded, not the keys it spells, so an
+	// anchor or a merge key can't slip one past.
+	var alone Config
+	err := decode(data, &alone, true)
+	unknown := unknownKeys(err)
+	if err != nil && unknown == nil {
+		return nil, err
+	}
+	if unknown != nil {
+		alone = Config{}
+		if err := decode(data, &alone, false); err != nil {
+			return nil, err
 		}
 	}
-	return decode(data, config)
+	for _, setting := range []struct {
+		key string
+		set bool
+	}{
+		{"ai.agent", alone.AI.Agent != ""},
+		{"ai.command", len(alone.AI.Command) > 0},
+		{"ai.environment", len(alone.AI.Environment) > 0},
+	} {
+		if setting.set {
+			return nil, fmt.Errorf("%s can't be set in the repository's shared file, which any branch can change; set it in your own settings or the repository's private ones", setting.key)
+		}
+	}
+	var warnings []string
+	for _, key := range unknown {
+		warnings = append(warnings, key+" is not a setting this goreview knows (from a newer one?): ignored")
+	}
+	return warnings, decode(data, config, unknown == nil)
 }
 
 func (config Config) validate() error {

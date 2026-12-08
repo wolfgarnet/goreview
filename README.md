@@ -457,7 +457,8 @@ the `generated` setting.
 Three optional YAML files, each read when present, a later one winning over
 an earlier one, and all over the defaults. `.yml` works too; having both
 `.yaml` and `.yml` of one is an error. Unknown keys are errors, so a typo
-never silently does nothing.
+never silently does nothing; in the repository's shared file they are
+warnings instead, so a teammate's newer goreview doesn't stop yours.
 
 - `~/.config/goreview/config.yaml` — yours, for every repository.
 - `.goreview.yaml` in the reviewed repository's root — the project's, and

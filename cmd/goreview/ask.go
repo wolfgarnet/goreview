@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	stdimage "image"
-	"os"
 	"strings"
 	"time"
 
@@ -271,18 +270,44 @@ func (app *app) submitQuestion(question string) {
 	panel.question, panel.final, panel.activity, panel.failed = question, "", "thinking", ""
 	panel.answer.Reset()
 	panel.started = time.Now()
-	panel.events = ask.Run(ctx, panel.agent, app.agentDirectory(), panel.session, prompt)
+	panel.events = app.runAgent(ctx, panel.session, prompt)
 }
 
-// agentDirectory is where the agent runs: the repository's top folder, or
-// a pull request's worktree once it is made.
-func (app *app) agentDirectory() string {
-	if app.navigator != nil && app.navigator.root != "" {
-		if _, err := os.Stat(app.navigator.root); err == nil {
-			return app.navigator.root
-		}
+// runAgent asks the agent where the code under review is: the repository's
+// top folder, or a pull request's worktree. The worktree is made ready
+// first, and held at the pull request's head while the agent reads it, so
+// the agent never reads another commit, or one half checked out. That may
+// take a checkout, so it happens with the agent, in the background.
+func (app *app) runAgent(ctx context.Context, session string, prompt string) <-chan ask.Event {
+	agent := app.asker.agent
+	navigator := app.navigator
+	if navigator == nil || navigator.root == "" {
+		return ask.Run(ctx, agent, app.loader.Directory, session, prompt)
 	}
-	return app.loader.Directory
+	directory, hold := navigator.root, navigator.hold
+	if hold == nil {
+		return ask.Run(ctx, agent, directory, session, prompt)
+	}
+	events := make(chan ask.Event, 1)
+	go func() {
+		defer close(events)
+		release, err := hold()
+		if err != nil {
+			select {
+			case events <- ask.Event{Error: err.Error()}:
+			case <-ctx.Done():
+			}
+			return
+		}
+		defer release()
+		for event := range ask.Run(ctx, agent, directory, session, prompt) {
+			select {
+			case events <- event:
+			case <-ctx.Done():
+			}
+		}
+	}()
+	return events
 }
 
 // pollAsk takes the agent's events, on the UI's goroutine, every tick.

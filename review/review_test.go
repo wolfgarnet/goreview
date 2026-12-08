@@ -280,3 +280,40 @@ func TestSource(t *testing.T) {
 		})
 	}
 }
+
+// Two changes that read the same, context and all, are two changes: each
+// is checked and noted on its own. The first keeps its identity.
+func TestRepeatedChangesHaveIdentitiesOfTheirOwn(t *testing.T) {
+	// Three unchanged lines either side: all the context an identity has.
+	block := []diff.Line{
+		{Kind: diff.Context, Text: "\tvalue, err := read()"},
+		{Kind: diff.Context, Text: "\tif err != nil {"},
+		{Kind: diff.Context, Text: "\t\treturn err"},
+		{Kind: diff.Added, Text: "\t}"},
+		{Kind: diff.Context, Text: "\tuse(value)"},
+		{Kind: diff.Context, Text: ""},
+		{Kind: diff.Context, Text: "\t// next"},
+	}
+	var lines []diff.Line
+	for range 3 {
+		lines = append(lines, block...)
+	}
+	file := &diff.File{NewPath: "a.go", OldPath: "a.go", Lines: lines}
+	alone := &diff.File{NewPath: "a.go", OldPath: "a.go", Lines: block}
+
+	reviewed := New([]*diff.File{file})
+	changes := reviewed.Files[0].Changes
+	require.Len(t, changes, 3)
+	assert.NotEqual(t, changes[0].ID, changes[1].ID)
+	assert.NotEqual(t, changes[1].ID, changes[2].ID)
+	assert.NotEqual(t, changes[0].ID, changes[2].ID)
+	assert.Equal(t, New([]*diff.File{alone}).Files[0].Changes[0].ID, changes[0].ID, "the first keeps the plain identity")
+	assert.Equal(t, changes[1].ID, New([]*diff.File{file}).Files[0].Changes[1].ID, "the same on every load")
+
+	checks := &memoryChecks{reviewed: map[string]bool{}}
+	reviewed.UseChecks(checks)
+	require.NoError(t, reviewed.SetChecked(reviewed.Files[0], 1, true))
+	again := New([]*diff.File{file})
+	again.UseChecks(checks)
+	assert.Equal(t, []bool{false, true, false}, again.Files[0].Checked)
+}

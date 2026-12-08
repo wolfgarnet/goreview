@@ -603,7 +603,7 @@ func (app *app) runGroupsAgent(prompt string) {
 	grouper.cancel = cancel
 	grouper.answer.Reset()
 	grouper.final, grouper.failed, grouper.activity = "", "", "thinking"
-	grouper.events = ask.Run(ctx, app.asker.agent, app.agentDirectory(), "", prompt)
+	grouper.events = app.runAgent(ctx, "", prompt)
 }
 
 // changeCommit names the commit each change's added lines mostly came

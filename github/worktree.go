@@ -22,22 +22,61 @@ type Worktree struct {
 	// mutex keeps a preparation from overlapping the next, as when a
 	// reload starts one while the last is still checking out.
 	mutex sync.Mutex
+	// holders are the agents reading the worktree, at commit held; it is
+	// not moved under them. released says one let go.
+	holders  int
+	held     string
+	released *sync.Cond
 }
 
 // NewWorktree is the worktree for a pull request; folder is goreview's
 // folder in git's common directory.
 func NewWorktree(repository string, folder string, number int) *Worktree {
-	return &Worktree{Path: worktreePath(folder, number), repository: repository}
+	worktree := &Worktree{Path: worktreePath(folder, number), repository: repository}
+	worktree.released = sync.NewCond(&worktree.mutex)
+	return worktree
+}
+
+// Hold makes the worktree ready at a commit, as Prepare does, and keeps it
+// there until release is called: an agent reading it would otherwise read
+// half one commit, half another. It waits for those holding it at another
+// commit to let go.
+func (worktree *Worktree) Hold(commit string) (release func(), err error) {
+	worktree.mutex.Lock()
+	defer worktree.mutex.Unlock()
+	if err := worktree.prepare(commit); err != nil {
+		return nil, err
+	}
+	worktree.holders++
+	worktree.held = commit
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			worktree.mutex.Lock()
+			defer worktree.mutex.Unlock()
+			worktree.holders--
+			worktree.released.Broadcast()
+		})
+	}, nil
 }
 
 func worktreePath(folder string, number int) string {
 	return filepath.Join(folder, "pr", strconv.Itoa(number))
 }
 
-// Prepare makes the worktree, or moves it, to a commit.
+// Prepare makes the worktree, or moves it, to a commit, once no one holds
+// it at another.
 func (worktree *Worktree) Prepare(commit string) error {
 	worktree.mutex.Lock()
 	defer worktree.mutex.Unlock()
+	return worktree.prepare(commit)
+}
+
+// prepare is Prepare, the mutex held.
+func (worktree *Worktree) prepare(commit string) error {
+	for worktree.holders > 0 && worktree.held != commit {
+		worktree.released.Wait()
+	}
 	if _, err := os.Stat(filepath.Join(worktree.Path, ".git")); err == nil {
 		if AtHead(worktree.Path, commit) {
 			return nil

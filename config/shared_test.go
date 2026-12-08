@@ -68,3 +68,60 @@ func TestSetRefusesAgentSettingsInTheSharedFile(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{"llm"}, loaded.AI.Command)
 }
+
+// A teammate's newer goreview may write a setting this one doesn't know:
+// in the shared file that's a warning, and the rest still loads. In the
+// reviewer's own files it stays an error, as a typo there is theirs to fix.
+func TestSharedFileWarnsOfUnknownKeys(t *testing.T) {
+	tests := []struct {
+		name     string
+		layer    string
+		file     string
+		warnings []string
+		fails    string
+	}{
+		{
+			name:     "unknown keys in the shared file",
+			layer:    Shared,
+			file:     "context:\n  lines: 9\n  future: 1\nlater: true\n",
+			warnings: []string{"line 3: future is not a setting", "line 4: later is not a setting"},
+		},
+		{
+			name:  "with a refused setting",
+			layer: Shared,
+			file:  "later: true\nai:\n  command: [sh]\n",
+			fails: "ai.command can't be set",
+		},
+		{
+			name:  "a wrong value is still an error",
+			layer: Shared,
+			file:  "later: true\ncontext:\n  lines: many\n",
+			fails: "cannot unmarshal",
+		},
+		{
+			name:  "unknown keys in your own file",
+			layer: "private",
+			file:  "context:\n  lines: 9\n  future: 1\n",
+			fails: "field future not found",
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			base := filepath.Join(t.TempDir(), "config")
+			require.NoError(t, os.WriteFile(base+".yaml", []byte(test.file), 0o644))
+
+			loaded, report, err := Load([]Layer{{Name: test.layer, Base: base}})
+			if test.fails != "" {
+				require.Error(t, err)
+				assert.Contains(t, err.Error(), test.fails)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, 9, loaded.Context.Lines, "the known settings load")
+			require.Len(t, report.Warnings, len(test.warnings))
+			for index, warning := range test.warnings {
+				assert.Contains(t, report.Warnings[index], base+".yaml: "+warning)
+			}
+		})
+	}
+}

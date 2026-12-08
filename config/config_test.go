@@ -36,7 +36,7 @@ func TestLoadNoFilesIsTheDefault(t *testing.T) {
 	directory := t.TempDir()
 	config, read, err := Load(own(filepath.Join(directory, "user"), filepath.Join(directory, "repo")))
 	require.NoError(t, err)
-	assert.Empty(t, read)
+	assert.Empty(t, read.Read)
 	assert.Equal(t, Default(), config)
 }
 
@@ -64,7 +64,7 @@ fileTypes:
 	})
 	config, read, err := Load(own(filepath.Join(directory, "user"), filepath.Join(directory, "repo")))
 	require.NoError(t, err)
-	assert.Equal(t, []string{filepath.Join(directory, "user.yaml"), filepath.Join(directory, "repo.yml")}, read)
+	assert.Equal(t, []string{filepath.Join(directory, "user.yaml"), filepath.Join(directory, "repo.yml")}, read.Read)
 
 	assert.Equal(t, 10, config.Context.Lines, "user setting the repository leaves alone")
 	assert.Equal(t, 200, config.Context.Go.MaxLines, "repository wins")
@@ -112,7 +112,7 @@ func TestLoadAcceptsAnEmptyFile(t *testing.T) {
 	directory := write(t, map[string]string{"repo.yaml": "# nothing yet\n"})
 	config, read, err := Load(own(filepath.Join(directory, "repo")))
 	require.NoError(t, err)
-	assert.Len(t, read, 1)
+	assert.Len(t, read.Read, 1)
 	assert.Equal(t, Default(), config)
 }
 

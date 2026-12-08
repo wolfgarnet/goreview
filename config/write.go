@@ -5,11 +5,11 @@ import (
 	"fmt"
 	"image/color"
 	"os"
-	"path/filepath"
 	"strings"
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/wolfgarnet/goreview/atomicfile"
 	"github.com/wolfgarnet/goreview/themes"
 )
 
@@ -86,17 +86,7 @@ func rewrite(layers []Layer, index int, change func(root *yaml.Node)) error {
 	if err := checkWith(layers, index, written.Bytes(), file); err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
-		return fmt.Errorf("writing %s: %w", file, err)
-	}
-	temporary := file + ".tmp"
-	if err := os.WriteFile(temporary, written.Bytes(), 0o644); err != nil {
-		return fmt.Errorf("writing %s: %w", file, err)
-	}
-	if err := os.Rename(temporary, file); err != nil {
-		return fmt.Errorf("writing %s: %w", file, err)
-	}
-	return nil
+	return atomicfile.Write(file, written.Bytes(), 0o644)
 }
 
 // checkWith loads every layer's file over the defaults, the one at index
@@ -118,7 +108,7 @@ func checkWith(layers []Layer, index int, data []byte, name string) error {
 			}
 			file = found
 		}
-		if err := decodeLayer(layer, contents, &config); err != nil {
+		if _, err := decodeLayer(layer, contents, &config); err != nil {
 			return fmt.Errorf("%s: %w", file, err)
 		}
 	}
