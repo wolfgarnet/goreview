@@ -121,16 +121,27 @@ func (store *Store) Reviewed(id string) bool {
 
 // Mark checks or unchecks a change and writes the file.
 func (store *Store) Mark(id string, reviewed bool) error {
+	return store.MarkMany([]string{id}, reviewed)
+}
+
+// MarkMany checks or unchecks changes and writes the file once: each write
+// locks, reads and syncs the file, so a whole file or group checked one
+// change at a time would wait on the disk for each.
+func (store *Store) MarkMany(ids []string, reviewed bool) error {
 	return store.update(func(stored *document) bool {
-		if _, ok := stored.Reviewed[id]; ok == reviewed {
-			return false
+		changed := false
+		for _, id := range ids {
+			if _, ok := stored.Reviewed[id]; ok == reviewed {
+				continue
+			}
+			if reviewed {
+				stored.Reviewed[id] = store.now().UTC().Truncate(time.Second)
+			} else {
+				delete(stored.Reviewed, id)
+			}
+			changed = true
 		}
-		if reviewed {
-			stored.Reviewed[id] = store.now().UTC().Truncate(time.Second)
-		} else {
-			delete(stored.Reviewed, id)
-		}
-		return true
+		return changed
 	})
 }
 

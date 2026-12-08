@@ -16,11 +16,13 @@ type memoryChecks map[string]bool
 
 func (checks memoryChecks) Reviewed(id string) bool { return checks[id] }
 
-func (checks memoryChecks) Mark(id string, reviewed bool) error {
-	if reviewed {
-		checks[id] = true
-	} else {
-		delete(checks, id)
+func (checks memoryChecks) MarkMany(ids []string, reviewed bool) error {
+	for _, id := range ids {
+		if reviewed {
+			checks[id] = true
+		} else {
+			delete(checks, id)
+		}
 	}
 	return nil
 }

@@ -708,11 +708,8 @@ func (view *CodeView) setChecked(change int, checked bool) {
 // progress event at the end.
 func (view *CodeView) CheckChanges(file *review.File, changes []int, checked bool) {
 	view.problem = ""
-	for _, change := range changes {
-		if err := view.review.SetChecked(file, change, checked); err != nil {
-			view.problem = "Not saved: " + err.Error()
-			break
-		}
+	if err := view.review.SetCheckedMany(file, changes, checked); err != nil {
+		view.problem = "Not saved: " + err.Error()
 	}
 	if view.OnProgress != nil {
 		view.OnProgress(file)
@@ -723,11 +720,12 @@ func (view *CodeView) CheckChanges(file *review.File, changes []int, checked boo
 // progress event at the end.
 func (view *CodeView) CheckFile(file *review.File, checked bool) {
 	view.problem = ""
-	for change := range file.Changes {
-		if err := view.review.SetChecked(file, change, checked); err != nil {
-			view.problem = "Not saved: " + err.Error()
-			break
-		}
+	all := make([]int, len(file.Changes))
+	for change := range all {
+		all[change] = change
+	}
+	if err := view.review.SetCheckedMany(file, all, checked); err != nil {
+		view.problem = "Not saved: " + err.Error()
 	}
 	if view.OnProgress != nil {
 		view.OnProgress(file)

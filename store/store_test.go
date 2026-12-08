@@ -207,3 +207,21 @@ func TestTwoStoresKeepEachOthersWrites(t *testing.T) {
 		assert.True(t, reopened.Reviewed(fmt.Sprintf("many%d", index)), "many%d", index)
 	}
 }
+
+func TestMarkMany(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "goreview", "checks.json")
+	first, err := Open(path)
+	require.NoError(t, err)
+	second, err := Open(path)
+	require.NoError(t, err)
+
+	require.NoError(t, second.Mark("theirs", true))
+	require.NoError(t, first.MarkMany([]string{"a", "b", "c"}, true))
+	require.NoError(t, first.MarkMany([]string{"a", "c", "missing"}, false))
+
+	reopened, err := Open(path)
+	require.NoError(t, err)
+	for id, want := range map[string]bool{"a": false, "b": true, "c": false, "missing": false, "theirs": true} {
+		assert.Equal(t, want, reopened.Reviewed(id), id)
+	}
+}

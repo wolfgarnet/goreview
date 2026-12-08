@@ -133,12 +133,14 @@ type memoryChecks struct {
 
 func (checks *memoryChecks) Reviewed(id string) bool { return checks.reviewed[id] }
 
-func (checks *memoryChecks) Mark(id string, reviewed bool) error {
+func (checks *memoryChecks) MarkMany(ids []string, reviewed bool) error {
 	checks.marks++
-	if reviewed {
-		checks.reviewed[id] = true
-	} else {
-		delete(checks.reviewed, id)
+	for _, id := range ids {
+		if reviewed {
+			checks.reviewed[id] = true
+		} else {
+			delete(checks.reviewed, id)
+		}
 	}
 	return nil
 }
@@ -316,4 +318,27 @@ func TestRepeatedChangesHaveIdentitiesOfTheirOwn(t *testing.T) {
 	again := New([]*diff.File{file})
 	again.UseChecks(checks)
 	assert.Equal(t, []bool{false, true, false}, again.Files[0].Checked)
+}
+
+// Many changes are recorded in one go, and only those that change.
+func TestSetCheckedMany(t *testing.T) {
+	checks := &memoryChecks{reviewed: map[string]bool{}}
+	reviewed := New([]*diff.File{fileOf("a.go", join(
+		[]string{"-one", "+uno"}, unchanged("gap", 10), []string{"-two", "+dos"}, unchanged("gap", 10), []string{"-three", "+tres"},
+	)...)})
+	reviewed.UseChecks(checks)
+	file := reviewed.Files[0]
+	require.Len(t, file.Changes, 3)
+
+	require.NoError(t, reviewed.SetChecked(file, 1, true))
+	require.NoError(t, reviewed.SetCheckedMany(file, []int{0, 1, 2}, true))
+	assert.Equal(t, []bool{true, true, true}, file.Checked)
+	assert.Equal(t, 2, checks.marks, "one record for the one, one for the rest")
+	assert.Len(t, checks.reviewed, 3)
+
+	require.NoError(t, reviewed.SetCheckedMany(file, []int{0, 2}, true))
+	assert.Equal(t, 2, checks.marks, "nothing to record")
+	require.NoError(t, reviewed.SetCheckedMany(file, []int{0, 2}, false))
+	assert.Equal(t, []bool{false, true, false}, file.Checked)
+	assert.Equal(t, map[string]bool{file.Changes[1].ID: true}, checks.reviewed)
 }

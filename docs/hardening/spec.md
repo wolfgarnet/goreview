@@ -109,6 +109,12 @@ findings, phase by phase.
     again, makes the one change there, and writes it only if it changed;
     the store then holds what is on disk. Without `flock` (not Unix) it
     still re-reads, with no lock.
+  - Checking a whole file, or a group's changes in a file, records them
+    in one write (`Store.MarkMany`, `Review.SetCheckedMany`): each write
+    locks, reads and syncs the file, about 2.5 ms, so 300 changes checked
+    one at a time froze the window for most of a second. A change whose
+    check can't be saved no longer stops the rest from being checked on
+    screen, as a single check never did.
   - A change that reads the same as an earlier one in its file, context
     and all, gets `again(id, count)`. The first keeps the plain identity,
     so checks saved before stay.
@@ -177,3 +183,4 @@ findings, phase by phase.
 - v5 (2026-12-08): phase 4 built; the hardening is done, but for the open
   questions.
 - v6 (2026-12-08): a held Enter no longer confirms a verdict.
+- v7 (2026-12-08): many checks recorded in one write.

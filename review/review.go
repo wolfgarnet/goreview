@@ -32,7 +32,8 @@ type Range struct {
 // Checks remembers which changes have been reviewed, by Change.ID.
 type Checks interface {
 	Reviewed(id string) bool
-	Mark(id string, reviewed bool) error
+	// MarkMany checks or unchecks changes, recorded together.
+	MarkMany(ids []string, reviewed bool) error
 }
 
 // Notes remembers the reviewer's notes, by Change.ID.
@@ -133,14 +134,24 @@ func (review *Review) UseChecks(checks Checks) {
 // even when recording fails, so the reviewer's view stays true to what they
 // did; the error says it will not be remembered.
 func (review *Review) SetChecked(file *File, index int, checked bool) error {
-	if file.Checked[index] == checked {
+	return review.SetCheckedMany(file, []int{index}, checked)
+}
+
+// SetCheckedMany is SetChecked for several changes of a file, recorded in
+// one go.
+func (review *Review) SetCheckedMany(file *File, indexes []int, checked bool) error {
+	var ids []string
+	for _, index := range indexes {
+		if file.Checked[index] == checked {
+			continue
+		}
+		file.Checked[index] = checked
+		ids = append(ids, file.Changes[index].ID)
+	}
+	if review.checks == nil || len(ids) == 0 {
 		return nil
 	}
-	file.Checked[index] = checked
-	if review.checks == nil {
-		return nil
-	}
-	return review.checks.Mark(file.Changes[index].ID, checked)
+	return review.checks.MarkMany(ids, checked)
 }
 
 // Compare relates a reload to the review it replaces. It marks every change
