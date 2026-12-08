@@ -37,7 +37,10 @@ type sendPanel struct {
 	// A verdict is public and can't be taken back, so it goes only once
 	// confirmed, and only with the message confirmed.
 	armed *string
-	plan  reviewPlan
+	// held says the Enter that armed it is still down: a held key repeats,
+	// and a repeat must not confirm what one press asked for.
+	held bool
+	plan reviewPlan
 	// head is the commit the plan's lines are on.
 	head string
 }
@@ -200,9 +203,12 @@ func (app *app) sendReview(message string) {
 		return
 	}
 	if kind != github.KindComment && (panel.armed == nil || *panel.armed != message) {
-		panel.armed = &message
+		panel.armed, panel.held = &message, true
 		app.showSendTitle()
 		return
+	}
+	if kind != github.KindComment && panel.held {
+		return // Enter held since it armed: a repeat, not a second press
 	}
 	panel.armed = nil
 	app.showSendTitle()
@@ -252,6 +258,9 @@ func (app *app) updateSend() {
 	if panel.focusPending {
 		panel.input.Focus(true)
 		panel.focusPending = false
+	}
+	if panel.held && !ebiten.IsKeyPressed(ebiten.KeyEnter) && !ebiten.IsKeyPressed(ebiten.KeyNumpadEnter) {
+		panel.held = false
 	}
 	if panel.armed != nil && *panel.armed != panel.input.Text().String() {
 		panel.armed = nil // edited: what was asked to send is not this

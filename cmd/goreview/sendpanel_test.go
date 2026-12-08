@@ -135,6 +135,7 @@ func TestSendAReview(t *testing.T) {
 	application.sendReview("Looks good")
 	assert.Nil(t, application.working, "a verdict waits for Enter again")
 	assert.Contains(t, application.sender.title.Label, "Enter again to approve #7")
+	application.updateSend() // Enter let go
 	application.sendReview("Looks good")
 	assert.Equal(t, "Sending the review to #7", application.blocked)
 	assert.True(t, application.blockedFixed, "a send can't be cancelled")
@@ -168,8 +169,9 @@ func TestSendConfirmsAVerdict(t *testing.T) {
 		sent    bool
 	}{
 		{name: "a comment goes at once", kind: 0, sent: true},
-		{name: "approve on Enter again", kind: 1, between: func(*app) {}, sent: true},
-		{name: "request changes on Enter again", kind: 2, between: func(*app) {}, sent: true},
+		{name: "approve on Enter again", kind: 1, between: letGo, sent: true},
+		{name: "request changes on Enter again", kind: 2, between: letGo, sent: true},
+		{name: "a held Enter repeating doesn't confirm", kind: 1, between: func(*app) {}},
 		{name: "an edit asks again", kind: 1, between: func(application *app) {
 			application.sender.input.SetText("Looks good!")
 			application.updateSend()
@@ -199,6 +201,11 @@ func TestSendConfirmsAVerdict(t *testing.T) {
 			}
 		})
 	}
+}
+
+// letGo is a tick with no key down, as between two presses of Enter.
+func letGo(application *app) {
+	application.updateSend()
 }
 
 func TestSendRefusesNothing(t *testing.T) {

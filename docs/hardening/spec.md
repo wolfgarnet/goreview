@@ -90,6 +90,9 @@ findings, phase by phase.
     holds the message a verdict was asked to send with. Enter again with
     that message sends it. An edit, a change of kind, or reopening disarms
     it, and the title says which.
+  - The second Enter counts only after Enter was let go: the message box
+    repeats a held key, and a repeat confirmed the verdict on its own.
+    `sendPanel.held` is set on arming and cleared by the panel's update.
   - `viewMarks` replaces the per-mark goroutines: `want` and `sent` by
     path, a queue, and one mark on its way. A failed mark is reported and
     taken as not made. Switching pull requests starts the marks afresh;
@@ -173,3 +176,4 @@ findings, phase by phase.
 - v4 (2026-12-08): phase 3 built.
 - v5 (2026-12-08): phase 4 built; the hardening is done, but for the open
   questions.
+- v6 (2026-12-08): a held Enter no longer confirms a verdict.
