@@ -86,3 +86,86 @@ func TestColourNames(t *testing.T) {
 		})
 	}
 }
+
+func TestParseColour(t *testing.T) {
+	tests := []struct {
+		text  string
+		want  color.NRGBA
+		fails bool
+	}{
+		{"#101418", color.NRGBA{0x10, 0x14, 0x18, 0xff}, false},
+		{"#FF8080", color.NRGBA{0xff, 0x80, 0x80, 0xff}, false},
+		{"#2f81f766", color.NRGBA{0x2f, 0x81, 0xf7, 0x66}, false},
+		{" #000000 ", color.NRGBA{0, 0, 0, 0xff}, false},
+		{"101418", color.NRGBA{}, true},
+		{"#1014", color.NRGBA{}, true},
+		{"#10141g", color.NRGBA{}, true},
+		{"red", color.NRGBA{}, true},
+	}
+	for _, test := range tests {
+		t.Run(test.text, func(t *testing.T) {
+			colour, err := ParseColour(test.text)
+			if test.fails {
+				assert.ErrorContains(t, err, "write it as")
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, test.want, colour)
+			assert.Equal(t, colour, mustParse(t, Format(colour)), "written back the same")
+		})
+	}
+	assert.Equal(t, "#101418", Format(color.NRGBA{0x10, 0x14, 0x18, 0xff}))
+	assert.Equal(t, "#2f81f766", Format(color.NRGBA{0x2f, 0x81, 0xf7, 0x66}))
+}
+
+func mustParse(t *testing.T, text string) color.NRGBA {
+	t.Helper()
+	colour, err := ParseColour(text)
+	require.NoError(t, err)
+	return colour
+}
+
+func TestMake(t *testing.T) {
+	made, err := Make(Dark, map[string]any{
+		"background": "#101418",
+		"accent":     "#e0a04080",
+		"syntax":     map[string]any{"keyword": "#ff8080"},
+		"groups":     []any{"#e0a040", "#80c0ff"},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, color.NRGBA{0x10, 0x14, 0x18, 0xff}, made.Background)
+	assert.Equal(t, color.NRGBA{0xe0, 0xa0, 0x40, 0x80}, made.Accent)
+	assert.Equal(t, color.NRGBA{0xff, 0x80, 0x80, 0xff}, made.Syntax[syntax.Keyword])
+	assert.Equal(t, Dark.Syntax[syntax.String], made.Syntax[syntax.String], "the base's where left out")
+	assert.Equal(t, Dark.Text, made.Text)
+	assert.Equal(t, []color.Color{color.NRGBA{0xe0, 0xa0, 0x40, 0xff}, color.NRGBA{0x80, 0xc0, 0xff, 0xff}}, made.Groups, "the list replaced whole")
+	assert.Equal(t, hex(0x0d1117), Dark.Background, "the base untouched")
+	assert.Equal(t, hex(0xff7b72), Dark.Syntax[syntax.Keyword], "its code colours too")
+	assert.Len(t, Dark.Groups, 6)
+
+	same, err := Make(Light, nil)
+	require.NoError(t, err)
+	assert.Equal(t, Light.Background, same.Background, "no colours: the base")
+
+	tests := []struct {
+		name    string
+		colours map[string]any
+		problem string
+	}{
+		{"misspelt", map[string]any{"backgound": "#000000"}, "backgound: no such colour"},
+		{"capital", map[string]any{"Background": "#000000"}, "Background: no such colour"},
+		{"not hex", map[string]any{"text": "white"}, `text: "white" is not a colour`},
+		{"unquoted number", map[string]any{"text": 101418}, "text: 101418 is not a colour"},
+		{"unknown kind", map[string]any{"syntax": map[string]any{"keywords": "#000000"}}, "syntax.keywords: no such colour"},
+		{"syntax not a map", map[string]any{"syntax": "#000000"}, "syntax maps kinds of code"},
+		{"groups not a list", map[string]any{"groups": "#000000"}, "groups is a list"},
+		{"groups empty", map[string]any{"groups": []any{}}, "groups is a list"},
+		{"a group colour wrong", map[string]any{"groups": []any{"#000000", "blue"}}, "groups, colour 2:"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			_, err := Make(Dark, test.colours)
+			assert.ErrorContains(t, err, test.problem)
+		})
+	}
+}

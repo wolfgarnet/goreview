@@ -100,7 +100,7 @@ func (app *app) openSettingModal(key string) {
 	}
 
 	var valueRow widget.PreferredSizeLocateableWidget
-	modal.choices = settingChoices[key]
+	modal.choices, _ = app.choices(key)
 	if kind == "bool" {
 		modal.choices = []string{"true", "false"}
 	}

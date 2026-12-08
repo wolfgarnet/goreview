@@ -10,7 +10,6 @@ import (
 	"github.com/wolfgarnet/goreview/codeview"
 	"github.com/wolfgarnet/goreview/config"
 	"github.com/wolfgarnet/goreview/palette"
-	"github.com/wolfgarnet/goreview/themes"
 )
 
 // maxValueShown is how much of a value shows beside its setting.
@@ -38,8 +37,17 @@ func onThePage(kind string) string {
 // settingChoices are the values a setting takes, for those with few.
 var settingChoices = map[string][]string{
 	"display.layout": {"unified", "split"},
-	"display.theme":  themes.Names,
 	"ai.agent":       agentChoices(),
+}
+
+// choices are the values a setting takes, for those with few: the fixed
+// ones, and the themes, the reviewer's own included.
+func (app *app) choices(key string) ([]string, bool) {
+	if key == "display.theme" {
+		return app.settings.ThemeNames(), true
+	}
+	choices, ok := settingChoices[key]
+	return choices, ok
 }
 
 func agentChoices() []string {
@@ -147,7 +155,7 @@ func (app *app) editSetting(key string) {
 	line := app.commands
 	line.editing = &settingEdit{key: key, query: line.input.GetText()}
 	value, _ := app.settings.Get(key)
-	if _, ok := settingChoices[key]; ok {
+	if _, ok := app.choices(key); ok {
 		value = ""
 	}
 	line.input.SetText(value)
@@ -188,7 +196,7 @@ func (app *app) editEntries() []*commandEntry {
 		}
 	}
 	typed := line.input.GetText()
-	if choices, ok := settingChoices[key]; ok {
+	if choices, ok := app.choices(key); ok {
 		for _, choice := range choices {
 			label := choice
 			if choice == "" && key == "ai.agent" {
@@ -270,8 +278,12 @@ func (app *app) useSettings(changed config.Config) {
 		switch {
 		case key == "display.layout":
 			app.view.SetSplit(changed.Display.Layout == "split")
-		case key == "display.theme":
-			app.switchTheme(themes.Builtin[changed.Display.Theme])
+		case key == "display.theme" || key == "themes":
+			// A theme's colours changed, perhaps the one in use: switch to
+			// it as it is now. The settings were checked, so it is there.
+			if theme, err := changed.Theme(); err == nil {
+				app.switchTheme(theme)
+			}
 		case key == "fold.minimum" || key == "context.lines":
 			app.view.SetFolds(codeview.FoldSettings{Context: changed.Context.Lines, Minimum: changed.Fold.Minimum})
 			reload = reload || key == "context.lines"

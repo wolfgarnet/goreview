@@ -9,6 +9,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gopkg.in/yaml.v3"
+
+	"github.com/wolfgarnet/goreview/themes"
 )
 
 const sample = "../goreview.sample"
@@ -50,5 +52,21 @@ func TestSampleHasEverySetting(t *testing.T) {
 				node = value
 			}
 		})
+	}
+}
+
+// The sample names every colour a theme can change, as an error about a
+// misspelt one sends the reviewer there.
+func TestSampleNamesEveryColour(t *testing.T) {
+	content, err := os.ReadFile(filepath.FromSlash(sample + ".yaml"))
+	require.NoError(t, err)
+	words := map[string]bool{}
+	for _, word := range strings.FieldsFunc(string(content), func(character rune) bool {
+		return strings.ContainsRune(" \n#:;,", character)
+	}) {
+		words[word] = true
+	}
+	for _, name := range themes.ColourNames() {
+		assert.True(t, words[strings.TrimPrefix(name, "syntax.")], "%s is missing from the sample's list of colours", name)
 	}
 }

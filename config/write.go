@@ -16,9 +16,10 @@ const newFileComment = "goreview settings. Every setting, with its default, is i
 // Set writes a setting into the file of layers[index], made if missing,
 // the value read as With reads it. The file's other settings, their order
 // and comments stay. Nothing is written unless every file together, the
-// changed one included, still makes a valid configuration.
+// changed one included, still makes a valid configuration: the value is
+// checked with them, so it may name what another file holds, as a theme.
 func Set(layers []Layer, index int, key string, text string) error {
-	changed, err := Default().With(key, text)
+	changed, err := Default().withValue(key, text)
 	if err != nil {
 		return err
 	}

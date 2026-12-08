@@ -26,7 +26,7 @@ func TestColoursComeFromTheTheme(t *testing.T) {
 	}{
 		{".", map[string]bool{}},
 		{"../../codeview", map[string]bool{}},
-		{"../../themes", map[string]bool{"themes.go": true}},
+		{"../../themes", map[string]bool{"themes.go": true, "names.go": true}}, // names.go reads colours from text
 		{"../../markdown", map[string]bool{}},
 	}
 	for _, test := range tests {
@@ -80,7 +80,10 @@ func TestThemeSetting(t *testing.T) {
 			}
 		})
 	}
-	assert.Equal(t, themes.Names, settingChoices["display.theme"], "picked from a list")
+	application := settingsApp(t)
+	choices, ok := application.choices("display.theme")
+	assert.True(t, ok, "picked from a list")
+	assert.Equal(t, themes.Names, choices)
 	assert.Empty(t, fixedSettings["display.theme"], "it switches while goreview runs")
 }
 
@@ -99,4 +102,34 @@ func TestSwitchThemeRecoloursMarkdown(t *testing.T) {
 	light := hexColour(themes.Light.Strong)
 	assert.Contains(t, application.asker.area.GetText(), "[color="+light+"]one", "the answer's Markdown in the new colours")
 	assert.NotContains(t, application.asker.area.GetText(), "[color="+dark+"]")
+}
+
+func TestOwnThemeSwitchesAtOnce(t *testing.T) {
+	application := settingsApp(t)
+	application.openSettingsPage()
+	background := application.theme.Background // as a widget holds it
+
+	modal := editInModal(t, application, "themes")
+	modal.box.SetText("dusk:\n  base: light\n  colours:\n    background: \"#101418\"")
+	application.saveSettingModal()
+	require.False(t, application.settingModalOpen(), modal.status.Label)
+	assert.Equal(t, rgba(themes.Dark.Background), rgba(background), "defined, not picked: no switch")
+
+	modal = editInModal(t, application, "display.theme")
+	assert.Equal(t, []string{"dark", "light", "retro", "dusk"}, modal.choices, "yours beside the built-in ones")
+	application.chooseModalValue("dusk")
+	application.saveSettingModal()
+	assert.Equal(t, [4]uint32{0x1010, 0x1414, 0x1818, 0xffff}, rgba(background), "picked")
+	assert.Equal(t, rgba(themes.Light.Text), rgba(application.theme.Text), "the base's where left out")
+
+	modal = editInModal(t, application, "themes")
+	modal.box.SetText("dusk:\n  base: light\n  colours:\n    background: \"#202428\"")
+	application.saveSettingModal()
+	assert.Equal(t, [4]uint32{0x2020, 0x2424, 0x2828, 0xffff}, rgba(background), "a colour of the theme in use changed: at once")
+
+	modal = editInModal(t, application, "themes")
+	modal.box.SetText("dusk:\n  colours:\n    backgound: \"#202428\"")
+	application.saveSettingModal()
+	assert.True(t, application.settingModalOpen(), "refused")
+	assert.Contains(t, modal.status.Label, "themes.dusk.colours.backgound: no such colour")
 }

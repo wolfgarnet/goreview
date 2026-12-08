@@ -11,7 +11,7 @@ themes:
   dusk:
     base: dark
     colours:
-      background: "#101418"
+      background: "#202a44"
       accent: "#e0a040"
       syntax:
         keyword: "#ff8080"
@@ -51,9 +51,8 @@ display:
    theme name that clashes with a built-in one is refused when the file
    loads, saying where. Saving a theme in use recolours the window at
    once.
-3. **Making one comfortably.** The settings page offers your themes
-   beside the built-in ones for `display.theme`. A command, "Copy the
-   theme to the settings", writes the theme in use to the private file
+3. **Making one comfortably.** A command, "Copy the theme to the
+   settings", writes the theme in use to the private file
    with every colour, under a new name, as a start to edit.
 
 ## Built
@@ -68,6 +67,34 @@ display:
     `GroupsName` names the list of group colours.
   - The test that keeps built-in themes whole moved to `themes`, and the
     colour guard test now allows colours only in `themes/themes.go`.
+
+- **Phase 2:**
+  - `config.Theme` is `base` and `colours`; `themes` maps names to them.
+    `Config.Theme()` gives the theme `display.theme` picks, built-in or
+    made, and `ThemeNames()` all it takes. `base` may be left out, for
+    dark.
+  - `themes.Make` lays named colours over a base, never changing the
+    base; `ParseColour` and `Format` read and write hex. Code colours are
+    named in a `syntax` map, as in the example; `groups` replaces the
+    list whole.
+  - Every theme is checked as the settings load, not only the one in
+    use. Refused: a misspelt colour or field, a colour that isn't quoted
+    hex, an unknown base, a built-in name, a name with a dot or a space,
+    and a `display.theme` naming no theme. Each error names the key, as
+    `themes.dusk.colours.backgound: no such colour`.
+  - The window picks its theme through `Config.Theme()`, and switches
+    when `display.theme` or `themes` changes, so editing the theme in use
+    recolours at once.
+  - The sample lists every colour's name; a test keeps it so.
+  - The settings page shows `themes` with the file's names (`base`,
+    `colours`), not the type's.
+  - Taken from phase 3, as it was needed to try one: the settings page
+    and the command line offer your themes beside the built-in ones for
+    `display.theme`.
+  - `config.Set` checked a value against the defaults alone before
+    checking every file together, so a theme defined in another file
+    couldn't be picked. It now reads the value for its type only, and
+    leaves the rest to the check with every file.
 
 ## Design notes
 - A colour's name is its field's name, starting lower case, so the type
@@ -91,3 +118,4 @@ display:
 - v1 (2026-12-08): goal, phases and design.
 - v2 (2026-12-08): phase 1 built; the package is `themes`, as drawing code
   calls its variables `theme`.
+- v3 (2026-12-08): phase 2 built.

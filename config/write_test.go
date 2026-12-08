@@ -113,3 +113,24 @@ func TestSetKeepsTheYmlFile(t *testing.T) {
 	assert.Equal(t, "context:\n  lines: 7\n", string(data))
 	assert.NoFileExists(t, layers[0].Base+".yaml")
 }
+
+func TestSetChecksWithEveryFile(t *testing.T) {
+	folder := t.TempDir()
+	layers := []Layer{{Name: "user", Base: filepath.Join(folder, "user")}, {Name: "private", Base: filepath.Join(folder, "private")}}
+	require.NoError(t, os.WriteFile(layers[0].Base+".yaml", []byte("themes:\n  dusk: {base: light}\n"), 0o644))
+
+	require.NoError(t, Set(layers, 1, "display.theme", "dusk"), "a theme another file defines")
+	assert.Contains(t, readFile(t, layers[1].Base+".yaml"), "theme: dusk")
+
+	assert.ErrorContains(t, Set(layers, 1, "display.theme", "dawn"), `display.theme is "dawn"; use dark, light, retro or dusk`)
+	assert.ErrorContains(t, Set(layers, 1, "display.tabWidth", "0"), "display.tabWidth is 0", "out of range, as before")
+	assert.ErrorContains(t, Set(layers, 1, "display.tabWidth", "wide"), "a whole number", "the wrong type, as before")
+	assert.NotContains(t, readFile(t, layers[1].Base+".yaml"), "dawn", "nothing written when refused")
+}
+
+func readFile(t *testing.T, path string) string {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	require.NoError(t, err)
+	return string(data)
+}

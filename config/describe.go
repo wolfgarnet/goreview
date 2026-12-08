@@ -106,6 +106,19 @@ func (config Config) Get(key string) (string, error) {
 // checked as a settings file is: a value of the wrong type, or one out of
 // range, is an error and changes nothing.
 func (config Config) With(key string, text string) (Config, error) {
+	changed, err := config.withValue(key, text)
+	if err != nil {
+		return config, err
+	}
+	if err := changed.validate(); err != nil {
+		return config, err
+	}
+	return changed, nil
+}
+
+// withValue is the config with one setting changed to a value written as
+// text, read for its type only: whether it fits the rest is not checked.
+func (config Config) withValue(key string, text string) (Config, error) {
 	changed := config
 	value, err := field(&changed, key)
 	if err != nil {
@@ -140,9 +153,6 @@ func (config Config) With(key string, text string) (Config, error) {
 			return config, fmt.Errorf("%s: %w", key, err)
 		}
 		value.Set(target.Elem())
-	}
-	if err := changed.validate(); err != nil {
-		return config, err
 	}
 	return changed, nil
 }

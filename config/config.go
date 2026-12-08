@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path"
 	"slices"
@@ -55,9 +56,12 @@ type Config struct {
 		FontSize float64 `yaml:"fontSize"`
 		// Layout is how a file starts out: unified, or split side by side.
 		Layout string `yaml:"layout"`
-		// Theme colours the window: dark, light or retro.
+		// Theme colours the window: dark, light, retro, or one of Themes.
 		Theme string `yaml:"theme"`
 	} `yaml:"display"`
+
+	// Themes are the reviewer's own themes by name.
+	Themes map[string]Theme `yaml:"themes"`
 
 	AI struct {
 		// Agent names the built-in agent to ask: claude, codex or gemini.
@@ -133,6 +137,83 @@ type Quick struct {
 	Question string `yaml:"question"`
 }
 
+// Theme is one of the reviewer's own themes: a built-in one, Base, with
+// some colours changed, by their names in themes.ColourNames.
+type Theme struct {
+	// Base is the built-in theme it starts from; dark when left out.
+	Base    string         `yaml:"base,omitempty" json:"base,omitempty"`
+	Colours map[string]any `yaml:"colours,omitempty" json:"colours,omitempty"`
+}
+
+// ThemeNames are the themes display.theme takes: the built-in ones, then
+// the reviewer's own, by name.
+func (config Config) ThemeNames() []string {
+	names := slices.Clone(themes.Names)
+	for _, name := range slices.Sorted(maps.Keys(config.Themes)) {
+		if !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+	return names
+}
+
+// Theme is the theme display.theme picks, made from its base when it is
+// one of the reviewer's own.
+func (config Config) Theme() (themes.Theme, error) {
+	name := config.Display.Theme
+	if theme, ok := themes.Builtin[name]; ok {
+		return theme, nil
+	}
+	own, ok := config.Themes[name]
+	if !ok {
+		return themes.Theme{}, fmt.Errorf("display.theme is %q; use %s", name, orList(config.ThemeNames()))
+	}
+	return own.make(name)
+}
+
+// make is the theme made from its base and colours.
+func (own Theme) make(name string) (themes.Theme, error) {
+	base := own.Base
+	if base == "" {
+		base = themes.Names[0]
+	}
+	builtin, ok := themes.Builtin[base]
+	if !ok {
+		return themes.Theme{}, fmt.Errorf("themes.%s.base is %q; use %s", name, base, orList(themes.Names))
+	}
+	made, err := themes.Make(builtin, own.Colours)
+	if err != nil {
+		return themes.Theme{}, fmt.Errorf("themes.%s.colours.%w", name, err)
+	}
+	return made, nil
+}
+
+// validateThemes checks every theme of the reviewer's own, not only the
+// one in use, so a mistake shows when it is made, and the theme picked.
+func (config Config) validateThemes() error {
+	for _, name := range slices.Sorted(maps.Keys(config.Themes)) {
+		if _, ok := themes.Builtin[name]; ok {
+			return fmt.Errorf("themes.%s: a built-in theme has that name; pick another", name)
+		}
+		if strings.TrimSpace(name) == "" || strings.ContainsAny(name, ". ") {
+			return fmt.Errorf("themes: %q can't name a theme; use a word", name)
+		}
+		if _, err := config.Themes[name].make(name); err != nil {
+			return err
+		}
+	}
+	_, err := config.Theme()
+	return err
+}
+
+// orList is names as "a, b or c".
+func orList(names []string) string {
+	if len(names) == 1 {
+		return names[0]
+	}
+	return strings.Join(names[:len(names)-1], ", ") + " or " + names[len(names)-1]
+}
+
 // Default is the configuration with no files.
 func Default() Config {
 	var config Config
@@ -146,6 +227,7 @@ func Default() Config {
 	config.Display.FontSize = 14
 	config.Display.Layout = "unified"
 	config.Display.Theme = "dark"
+	config.Themes = map[string]Theme{}
 	config.AI.Explain.Change = "Explain what this change does and why it might have been made. Point out anything that looks wrong."
 	config.AI.Explain.Unit = "Explain what this code does: its purpose, how it works, and what uses it. Point out anything surprising."
 	config.AI.Explain.Identifier = "Explain what this is and does, and what it does where it is used here."
@@ -310,8 +392,8 @@ func (config Config) validate() error {
 	if !slices.Contains([]string{"unified", "split"}, config.Display.Layout) {
 		return fmt.Errorf("display.layout is %q; use unified or split", config.Display.Layout)
 	}
-	if names := themes.Names; !slices.Contains(names, config.Display.Theme) {
-		return fmt.Errorf("display.theme is %q; use %s", config.Display.Theme, strings.Join(names[:len(names)-1], ", ")+" or "+names[len(names)-1])
+	if err := config.validateThemes(); err != nil {
+		return err
 	}
 	for _, pattern := range config.Generated {
 		if _, err := path.Match(pattern, ""); err != nil || pattern == "" {

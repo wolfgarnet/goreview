@@ -477,6 +477,22 @@ change.
 `retro`, neon on an eighties night. It switches at once, keeping
 everything else as it is.
 
+You can make your own under `themes` in a settings file: a built-in base
+and the colours you change, then pick it with `display.theme`. The sample
+file lists every colour's name. This one is navy with gold keywords; in
+`~/.config/goreview/config.yaml` it is yours in every repository:
+
+```yaml
+themes:
+  dusk:
+    base: dark
+    colours:
+      background: "#202a44"
+      syntax: {keyword: "#ffd700"}
+display:
+  theme: dusk
+```
+
 To try a setting, tap `Shift` twice and type part of its key (`tabw` finds
 `display.tabWidth`; "settings" offers them all). Each shows its value, and
 what it does under the list. `Enter` flips a switch, offers a choice's

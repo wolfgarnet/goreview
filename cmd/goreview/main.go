@@ -140,12 +140,17 @@ func main() {
 	codeFace := &text.GoTextFace{Source: source, Size: settings.Display.FontSize * scale}
 	listFace := text.Face(&text.GoTextFace{Source: source, Size: (settings.Display.FontSize - 1) * scale})
 
+	// The one place a theme is picked; the settings were checked as they
+	// loaded, so it is there.
+	theme, err := settings.Theme()
+	if err != nil {
+		log.Fatal(err)
+	}
 	viewSettings := codeview.Settings{
 		Folds:    codeview.FoldSettings{Context: settings.Context.Lines, Minimum: settings.Fold.Minimum},
 		TabWidth: settings.Display.TabWidth,
 		Split:    settings.Display.Layout == "split",
-		// The one place a theme is picked.
-		Theme: themes.Builtin[settings.Display.Theme],
+		Theme:    theme,
 	}
 	app := newApp(reviewed, codeFace, &listFace, scale, viewSettings)
 	app.title, app.rangeTitle = title, title
