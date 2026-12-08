@@ -1,7 +1,6 @@
 package groups
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -71,15 +70,11 @@ func Batches(reviewed *review.Review, request Request) []Batch {
 // by path. Paths the batch didn't ask about are left out; an answer with
 // no file described fails.
 func ParseDescriptions(answer string, batch Batch) (map[string]string, error) {
-	start, end := strings.Index(answer, "{"), strings.LastIndex(answer, "}")
-	if start < 0 || end < start {
-		return nil, errors.New("the answer holds no JSON")
-	}
 	var document struct {
 		Files map[string]string `json:"files"`
 	}
-	if err := json.Unmarshal([]byte(answer[start:end+1]), &document); err != nil {
-		return nil, fmt.Errorf("reading the answer: %w", err)
+	if err := decodeAnswer(answer, "files", &document); err != nil {
+		return nil, err
 	}
 	descriptions := map[string]string{}
 	for _, path := range batch.Paths {

@@ -98,7 +98,7 @@ func Load(ctx context.Context, moduleDirectory string, root string, overlay map[
 	}
 	loaded, err := packages.Load(config, "./...")
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("loading the module's packages: %w", err)
 	}
 	index := &Index{root: root, fileSet: config.Fset, packages: loaded, files: map[string]indexedFile{}}
 	for _, pkg := range loaded {

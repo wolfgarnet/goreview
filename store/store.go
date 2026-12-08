@@ -55,8 +55,8 @@ type document struct {
 func Locate(directory string) (string, error) {
 	output, err := exec.Command("git", "-C", directory, "rev-parse", "--path-format=absolute", "--git-common-dir").Output()
 	if err != nil {
-		if exitError, ok := err.(*exec.ExitError); ok {
-			return "", fmt.Errorf("finding the git directory: %s", strings.TrimSpace(string(exitError.Stderr)))
+		if exitError := (*exec.ExitError)(nil); errors.As(err, &exitError) {
+			return "", fmt.Errorf("finding the git directory: %s: %w", strings.TrimSpace(string(exitError.Stderr)), err)
 		}
 		return "", fmt.Errorf("finding the git directory: %w", err)
 	}

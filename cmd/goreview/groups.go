@@ -16,6 +16,7 @@ import (
 	"github.com/wolfgarnet/goreview/diff"
 	"github.com/wolfgarnet/goreview/export"
 	"github.com/wolfgarnet/goreview/groups"
+	"github.com/wolfgarnet/goreview/markdown"
 	"github.com/wolfgarnet/goreview/review"
 	"github.com/wolfgarnet/goreview/scope"
 	"github.com/wolfgarnet/goreview/session"
@@ -360,7 +361,7 @@ func groupLabel(row *groupRow, mark func(text string) string) string {
 	}
 	progress := fmt.Sprintf("%d/%d", checked, total)
 	padding := strings.Repeat(" ", max(0, groupProgress-len(progress)))
-	label := mark(box+progress) + padding + strings.Repeat("  ", node.Depth-1) + arrow + node.Group.Title
+	label := mark(box+progress) + padding + strings.Repeat("  ", node.Depth-1) + arrow + markdown.Text(node.Group.Title, "")
 	if row.flagged > 0 {
 		label += fmt.Sprintf(" · %d not mechanical!", row.flagged)
 	}

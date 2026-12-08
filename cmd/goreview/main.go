@@ -37,6 +37,7 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/ebitenui/ebitenui"
 	"github.com/ebitenui/ebitenui/image"
@@ -52,6 +53,7 @@ import (
 	"github.com/wolfgarnet/goreview/config"
 	"github.com/wolfgarnet/goreview/export"
 	"github.com/wolfgarnet/goreview/github"
+	"github.com/wolfgarnet/goreview/markdown"
 	"github.com/wolfgarnet/goreview/review"
 	"github.com/wolfgarnet/goreview/session"
 	"github.com/wolfgarnet/goreview/store"
@@ -90,7 +92,7 @@ func main() {
 	}
 	checks, err := store.Open(checksPath)
 	if err != nil {
-		log.Fatalf("%v\n(move the file aside to start with no checks)", err)
+		log.Fatal(err.Error() + "\n(move the file aside to start with no checks)")
 	}
 	loader := &session.Loader{
 		Directory: *directory,
@@ -628,28 +630,31 @@ func (app *app) newList(face *text.Face, minimumWidth int, label func(entry any)
 	return widget.NewList(append(options, extra...)...)
 }
 
-// fileLabel is a file's line in the list: a done mark or its progress, a
-// star when it has new changes still open, its status, and its path,
-// shortened from the left to fit.
 // fileBox is how many columns of a file's label are its box, "[x] ".
 const fileBox = 4
 
 // entryPadding is the space left of a list entry's text, before scaling.
 const entryPadding = 10
 
+// fileLabel is a file's line in the list: a done mark or its progress, a
+// star when it has new changes still open, its status, and its path,
+// shortened from the left to fit.
 func fileLabel(file *review.File, mark func(text string) string) string {
 	progress := fmt.Sprintf("%d/%d", file.Reviewed(), len(file.Changes))
 	name := file.Diff.Path()
 	const room = 30
-	if len(name) > room {
+	// Counted and cut in characters: a byte count would cut one in half.
+	if utf8.RuneCountInString(name) > room {
 		base := path.Base(name)
-		directory := path.Dir(name)
-		keep := max(0, room-len(base)-4)
+		directory := []rune(path.Dir(name))
+		keep := max(0, room-utf8.RuneCountInString(base)-4)
 		if len(directory) > keep {
-			directory = "..." + directory[len(directory)-keep:]
+			directory = append([]rune("..."), directory[len(directory)-keep:]...)
 		}
-		name = directory + "/" + base
+		name = string(directory) + "/" + base
 	}
+	// A path is anyone's text: what reads as a colour tag stays text.
+	name = markdown.Text(name, "")
 	marker := " "
 	if file.FreshOpen() > 0 {
 		marker = "*"

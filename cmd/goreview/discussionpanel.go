@@ -186,14 +186,15 @@ func discussionTitle(discussion github.Discussion, count int) string {
 	var more []string
 	for _, kind := range []struct {
 		name  string
+		which string
 		read  int
 		total int
 	}{
-		{"threads", len(discussion.Threads), discussion.Totals.Threads},
-		{"comments", len(discussion.Comments), discussion.Totals.Comments},
+		{"threads", "first", len(discussion.Threads), discussion.Totals.Threads},
+		{"comments", "latest", len(discussion.Comments), discussion.Totals.Comments},
 	} {
 		if kind.total > kind.read {
-			more = append(more, fmt.Sprintf("the first %d of %d %s", kind.read, kind.total, kind.name))
+			more = append(more, fmt.Sprintf("the %s %d of %d %s", kind.which, kind.read, kind.total, kind.name))
 		}
 	}
 	if len(more) > 0 {

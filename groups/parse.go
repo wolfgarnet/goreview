@@ -24,15 +24,11 @@ type answerGroup struct {
 // given, c1 first. What is wrong is repaired where it can be and counted;
 // an answer with no JSON, or that places no change it was given, fails.
 func Parse(answer string, refs []Ref) (Set, error) {
-	start, end := strings.Index(answer, "{"), strings.LastIndex(answer, "}")
-	if start < 0 || end < start {
-		return Set{}, errors.New("the answer holds no JSON")
-	}
 	var document struct {
 		Groups []answerGroup `json:"groups"`
 	}
-	if err := json.Unmarshal([]byte(answer[start:end+1]), &document); err != nil {
-		return Set{}, fmt.Errorf("reading the answer: %w", err)
+	if err := decodeAnswer(answer, "groups", &document); err != nil {
+		return Set{}, err
 	}
 	reader := &answerReader{refs: refs, placed: make([]bool, len(refs))}
 	var set Set
@@ -56,6 +52,42 @@ func Parse(answer string, refs []Ref) (Set, error) {
 	}
 	set.Repairs = reader.repairs
 	return set, nil
+}
+
+// decodeAnswer finds the JSON object with key in an agent's answer, and
+// decodes it into document. The answer may say more around it, braces and
+// all, so each object in it is tried in turn, rather than all from the
+// first brace to the last.
+func decodeAnswer(answer string, key string, document any) error {
+	var first error
+	decoded := false
+	for start := strings.Index(answer, "{"); start >= 0; {
+		var object map[string]json.RawMessage
+		err := json.NewDecoder(strings.NewReader(answer[start:])).Decode(&object)
+		if err == nil {
+			decoded = true
+			if _, ok := object[key]; ok {
+				if err := json.NewDecoder(strings.NewReader(answer[start:])).Decode(document); err != nil {
+					return fmt.Errorf("reading the answer: %w", err)
+				}
+				return nil
+			}
+		} else if first == nil {
+			first = err
+		}
+		next := strings.Index(answer[start+1:], "{")
+		if next < 0 {
+			break
+		}
+		start += 1 + next
+	}
+	switch {
+	case decoded:
+		return fmt.Errorf("the answer's JSON has no %q", key)
+	case first != nil:
+		return fmt.Errorf("reading the answer: %w", first)
+	}
+	return errors.New("the answer holds no JSON")
 }
 
 type answerReader struct {

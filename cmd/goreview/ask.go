@@ -520,7 +520,6 @@ func (app *app) askHasKeys() bool {
 	return panel.open && (panel.focusPending || panel.input.IsFocused())
 }
 
-// newButton makes a small button in the tool's style.
 // newButton makes a button in the tool's style, with a tooltip saying what
 // it does.
 func (app *app) newButton(face *text.Face, label string, tooltip string, clicked func()) *widget.Button {

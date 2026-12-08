@@ -9,6 +9,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 
+	"github.com/wolfgarnet/goreview/markdown"
 	"github.com/wolfgarnet/goreview/session"
 )
 
@@ -35,11 +36,14 @@ type commitPicker struct {
 }
 
 // text is the entry's line, its hash marked by mark.
+// text is the entry as the picker shows it; a commit's subject is the
+// author's text, and what reads as a colour tag in it stays text.
 func (entry *pickerEntry) text(mark func(text string) string) string {
+	label := markdown.Text(entry.label, "")
 	if entry.hash == "" {
-		return entry.label
+		return label
 	}
-	return mark(entry.hash) + " " + entry.label
+	return mark(entry.hash) + " " + label
 }
 
 // pickerEntry is one line of the picker.

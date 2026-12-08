@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -222,4 +223,26 @@ func TestToggleFile(t *testing.T) {
 	application.view.ToggleFile(file)
 	assert.Zero(t, file.Reviewed(), "all checked: unchecks all")
 	assert.Equal(t, 2, progressed, "one progress event each")
+}
+
+// A long path is cut from the left by character, and a name that reads as
+// a colour tag stays text.
+func TestFileLabelPath(t *testing.T) {
+	tests := []struct {
+		name string
+		path string
+		want string
+	}{
+		{name: "short", path: "a/b.go", want: "a/b.go"},
+		{name: "cut by character", path: "æøå/ääää/öööö/üüüü/ßßßß/ææææ/name.go", want: "...öööö/üüüü/ßßßß/ææææ/name.go"},
+		{name: "a colour tag", path: "docs/[color=#ff0000]red.md", want: "docs/[ color=#ff0000]red.md"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			file := review.New([]*diff.File{{NewPath: test.path, OldPath: test.path}}).Files[0]
+			label := fileLabel(file, plain)
+			assert.True(t, utf8.ValidString(label))
+			assert.Equal(t, "    0/0    M "+test.want, label)
+		})
+	}
 }

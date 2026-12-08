@@ -56,7 +56,7 @@ func TestDiscussionCountsAndTitle(t *testing.T) {
 	discussion := sampleDiscussion()
 	assert.Equal(t, "2 threads, 1 unresolved · 140 comments", discussionCounts(discussion))
 	assert.Empty(t, discussionCounts(github.Discussion{}))
-	assert.Equal(t, "Discussion · 4 entries · showing the first 1 of 140 comments; the rest are on GitHub — click one to read it, Escape closes",
+	assert.Equal(t, "Discussion · 4 entries · showing the latest 1 of 140 comments; the rest are on GitHub — click one to read it, Escape closes",
 		discussionTitle(discussion, 4))
 }
 

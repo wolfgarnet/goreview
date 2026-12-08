@@ -122,8 +122,9 @@ type Discussion struct {
 
 // discussionQuery reads threads, and the head's checks with their
 // annotations, in one call. It reads the first 100 threads, 50 comments a
-// thread, 100 checks and 50 annotations a check; a pull request with more
-// shows the first of them.
+// thread, the latest 100 comments and reviews, 100 checks and 50
+// annotations a check. Threads sit on the code, where an old one matters as
+// much as a new one; the conversation is read from its end, where it is.
 const discussionQuery = `query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
     pullRequest(number: $number) {
@@ -134,11 +135,11 @@ const discussionQuery = `query($owner: String!, $name: String!, $number: Int!) {
           comments(first: 50) { nodes { author { login __typename } body createdAt diffHunk url } }
         }
       }
-      comments(first: 100) {
+      comments(last: 100) {
         totalCount
         nodes { author { login __typename } body createdAt url }
       }
-      reviews(first: 100) {
+      reviews(last: 100) {
         totalCount
         nodes { author { login __typename } state body submittedAt url }
       }

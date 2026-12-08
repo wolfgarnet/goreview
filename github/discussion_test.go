@@ -151,3 +151,11 @@ func TestThreadStart(t *testing.T) {
 	assert.Equal(t, "c", thread.StartText, "two lines back on the new side")
 	assert.Equal(t, "e", thread.Text)
 }
+
+// The conversation is read from its end, where it is; threads from the
+// start, as they sit on the code.
+func TestDiscussionQueryReadsTheLatestConversation(t *testing.T) {
+	for _, part := range []string{"reviewThreads(first: 100)", "comments(last: 100)", "reviews(last: 100)"} {
+		assert.Contains(t, discussionQuery, part)
+	}
+}

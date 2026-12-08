@@ -120,6 +120,21 @@ findings, phase by phase.
     unknown key in the shared file is a warning, shown in the footer and
     on standard error; the refused agent settings are still checked
     behind it.
+- **Phase 4:**
+  - The `github` package doc lists what it writes.
+  - Errors are no longer formatted with `%v`; `diff.Load` and
+    `store.Locate` use `errors.As` and keep the error wrapped; the diff's
+    read error and `navigate.Load`'s are wrapped with context.
+  - `newButton`'s doubled doc comment is one; `fileLabel`'s sits on it
+    again, not on `fileBox`.
+  - `fileLabel` counts and cuts paths in characters. File paths, group
+    titles and commit subjects are escaped in the lists that read colour
+    tags.
+  - The discussion reads the latest 100 comments and reviews; threads are
+    still read from the first, as they sit on the code. The panel's title
+    says which.
+  - `groups.decodeAnswer` tries each JSON object in the answer in turn
+    and reads the one with its key, for groups and for file descriptions.
 
 ## Design notes
 - The shared file is checked by what it sets once decoded, not by the keys
@@ -156,3 +171,5 @@ findings, phase by phase.
 - v2 (2026-12-08): phase 1 built.
 - v3 (2026-12-08): phase 2 built.
 - v4 (2026-12-08): phase 3 built.
+- v5 (2026-12-08): phase 4 built; the hardening is done, but for the open
+  questions.

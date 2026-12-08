@@ -47,7 +47,7 @@ func (app *app) pollDetect() {
 		app.detecting = nil
 		if result.err != nil {
 			if !errors.Is(result.err, github.ErrNoPull) {
-				log.Printf("looking up the branch's pull request: %v", result.err)
+				log.Print("looking up the branch's pull request: " + result.err.Error())
 			}
 			return
 		}
@@ -63,7 +63,7 @@ func (app *app) refreshDetected() {
 	pull := app.pull
 	found, err := pull.client.View("")
 	if err != nil {
-		log.Printf("looking up the branch's pull request: %v", err)
+		log.Print("looking up the branch's pull request: " + err.Error())
 		return
 	}
 	pull.opened = github.Opened{Pull: found, Head: found.HeadRefOid}

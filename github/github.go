@@ -1,6 +1,8 @@
 // Package github reads a pull request through the gh command and fetches
 // its commits into refs of goreview's own, so it can be reviewed like any
-// local range. It never writes to GitHub.
+// local range. It writes to GitHub only when the reviewer asks: a review
+// with its comments, a reply, a thread resolved or unresolved, and a file
+// marked viewed (write.go).
 package github
 
 import (

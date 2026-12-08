@@ -8,6 +8,7 @@ package diff
 import (
 	"bufio"
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"os/exec"
@@ -92,10 +93,10 @@ func Load(directory string, arguments []string) ([]*File, error) {
 	command = append(command, arguments...)
 	output, err := exec.Command("git", command...).Output()
 	if err != nil {
-		if exitError, ok := err.(*exec.ExitError); ok {
-			return nil, fmt.Errorf("git diff: %s", strings.TrimSpace(string(exitError.Stderr)))
+		if exitError := (*exec.ExitError)(nil); errors.As(err, &exitError) {
+			return nil, fmt.Errorf("git diff: %s: %w", strings.TrimSpace(string(exitError.Stderr)), err)
 		}
-		return nil, err
+		return nil, fmt.Errorf("git diff: %w", err)
 	}
 	return Parse(bytes.NewReader(output))
 }
@@ -179,7 +180,7 @@ func Parse(reader io.Reader) ([]*File, error) {
 		}
 	}
 	if err := scanner.Err(); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("reading the diff: %w", err)
 	}
 
 	for _, file := range files {
