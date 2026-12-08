@@ -173,6 +173,7 @@ note on the change" without a change in focus.
 | `m` | export every note as Markdown: copied, and written to `.git/goreview/notes.md` |
 | `g` | list the changes by group or by file |
 | `Shift`+`G` | group the changes by what they do, with the AI agent |
+| `-` `+` | broader or finer groups |
 | `a` | ask an AI agent about the change in focus (see below) |
 | right-click, `Shift+F10` | the menu: explain or ask about the selection, the Go name, the change, or the function or block around the line; go to definition, references; mark, note, copy |
 | `i` | show or hide the pull request's description |
@@ -363,6 +364,8 @@ how many of its changes are checked:
 - While a group is selected, `n`, `N`, `u`, `Space` and `x` keep to it, in
   its order across files. Once it is all checked, `Space`, `x` and `u` go
   on to the next group with changes left.
+- `-` and `+` zoom out to fewer, broader groups or in to finer ones;
+  deeper groups fold into theirs.
 - The selected group's changes have a coloured bar beside them; other
   changes fade. **Approve group** above the code checks all of them, and
   **Explain** and **Ask about it…** ask the agent about the group as a

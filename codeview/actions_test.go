@@ -28,6 +28,7 @@ func hookedView(t *testing.T) *CodeView {
 	view.OnStepThread = func(int) {}
 	view.OnSendReview = func() {}
 	view.OnGroups = func(bool) {}
+	view.OnGroupZoom = func(int) {}
 	view.goTo(0, 0)
 	return view
 }

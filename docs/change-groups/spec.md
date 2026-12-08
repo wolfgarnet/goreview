@@ -98,7 +98,7 @@ The reviewer then:
     renames (the same tokens apart from one identifier) or moved code.
     Any other change in it is flagged on the group ("2 changes here are
     not mechanical") and on the change itself.
-- [ ] **Phase 3 — Zoom**:
+- [x] **Phase 3 — Zoom**:
   - `+` and `-` show one level more or less of the tree: from a handful of
     themes down to single behaviours.
   - The selection stays on the group holding the change in focus.
@@ -200,6 +200,21 @@ The reviewer then:
   - Dimming fades the code only, not the line backgrounds.
   - A flagged change is marked by its bar's colour rather than a message
     on the change.
+
+## Built (phase 3)
+- `-` and `+` show one level less or more, typed as characters so any
+  keyboard layout works. Deeper groups fold into their group at the level
+  shown: its row has no arrow, and its count, header, highlight and
+  stepping cover everything in it.
+- **The selection:** zooming out selects the group the selected one folds
+  into. Zooming in selects the group under it that holds the change in
+  focus. Following the focus and moving on to the next group use the
+  groups at the level shown.
+- "Level 2 of 3 · - +" shows beside By file and By group when the groups
+  nest. New groups, by the agent or for another range, show every level;
+  a reload keeps the level.
+- Zooming in By file switches to By group. Both are in the command line.
+- **Differs from the plan:** nothing.
 
 ## Design notes
 
@@ -337,3 +352,4 @@ can't hide code. What it can do is steer attention:
 - v4 (2026-12-07): the selected group follows the change in focus.
 - v5 (2026-12-07): phase 2 started: stepping in a group.
 - v6 (2026-12-08): phase 2 built.
+- v7 (2026-12-08): phase 3 built.

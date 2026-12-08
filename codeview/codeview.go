@@ -188,6 +188,8 @@ type CodeView struct {
 	// OnGroupMark, when set, says how a change shows for the group in
 	// focus: a bar beside it, or its code dimmed as outside the group.
 	OnGroupMark func(file *review.File, change int) GroupMark
+	// OnGroupZoom is - and +: broader groups (-1) or finer (1).
+	OnGroupZoom func(direction int)
 	// scope names the commit reviewed in the header, or "" for the range.
 	scope string
 	// canBack and canForward say whether there is somewhere to go back
@@ -825,6 +827,12 @@ func (view *CodeView) handleKeys() {
 
 	// With Control (or Command) held, letters are shortcuts, not the
 	// review keys: Ctrl+X must not mark a change reviewed.
+	// + and - are matched by character: they sit on different keys per
+	// layout.
+	if view.OnGroupZoom != nil && (typed('-') || typed('+')) {
+		view.OnGroupZoom(map[bool]int{true: -1, false: 1}[typed('-')])
+		return
+	}
 	if typed('/') && view.OnFind != nil {
 		view.OnFind()
 		return
@@ -1766,7 +1774,7 @@ var help = []HelpKey{
 	{"n N", "change"}, {"u", "unreviewed"}, {"x", "review+next"}, {"space", "toggle+next"}, {"shift shift", "anything"}, {"shift+space", "file"},
 	{"right-click", "menu"}, {"a", "ask AI"}, {"c", "note"},
 	{"/", "find"}, {"< >", "commit"}, {"ctrl+click", "definition"}, {"alt+←", "back"},
-	{"g G", "groups"}, {"m", "export"}, {"e", "folds"}, {"s", "split"}, {"[ ]", "file"}, {"esc", "quit"},
+	{"g G", "groups"}, {"- +", "zoom"}, {"m", "export"}, {"e", "folds"}, {"s", "split"}, {"[ ]", "file"}, {"esc", "quit"},
 }
 
 // helpExtraAt is where ExtraHelp goes in the help line: after the review

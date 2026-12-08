@@ -34,8 +34,10 @@ type grouper struct {
 	nodes []*groups.Node
 	// byGroup lists groups instead of files.
 	byGroup bool
-	closed  map[*groups.Group]bool
-	rows    []any
+	// level is the depth of groups shown: deeper ones fold into theirs.
+	level  int
+	closed map[*groups.Group]bool
+	rows   []any
 	// selected is the group whose summary shows, nil for none.
 	selected *groups.Node
 	// owner is the group holding each change directly.
@@ -66,6 +68,7 @@ type grouper struct {
 	byFile *widget.Button
 	byRows *widget.Button
 	line   *widget.Text
+	zoom   *widget.Text
 
 	header  *widget.Container
 	title   *widget.Text
@@ -86,6 +89,8 @@ type groupRow struct {
 	node *groups.Node
 	// closed hides the groups in it.
 	closed bool
+	// zoomed says its groups are folded into it by the level shown.
+	zoomed bool
 	// flagged counts its changes that are not mechanical, though a group
 	// says they are.
 	flagged int
@@ -99,13 +104,18 @@ func (app *app) newGrouper(face *text.Face, checksPath string) {
 	app.view.OnGroups = app.groupsKeyPressed
 	app.view.Stepper = app.stepInGroup
 	app.view.OnGroupMark = app.groupMark
+	app.view.OnGroupZoom = app.zoomGroups
 
 	grouper.byFile = app.newButton(face, "By file", func() { app.showByGroup(false) })
 	grouper.byRows = app.newButton(face, "By group", func() { app.showByGroup(true) })
 	buttons := widget.NewContainer(widget.ContainerOpts.Layout(widget.NewRowLayout(
 		widget.RowLayoutOpts.Spacing(int(4 * scale)),
 	)))
-	buttons.AddChild(grouper.byFile, grouper.byRows)
+	grouper.zoom = widget.NewText(
+		widget.TextOpts.Text("", face, theme.Dim),
+		widget.TextOpts.Padding(&widget.Insets{Left: int(6 * scale), Top: int(3 * scale)}),
+	)
+	buttons.AddChild(grouper.byFile, grouper.byRows, grouper.zoom)
 	grouper.line = widget.NewText(
 		widget.TextOpts.Text("", face, theme.Dim),
 		widget.TextOpts.Padding(&widget.Insets{Left: int(2 * scale), Top: int(3 * scale)}),
@@ -177,6 +187,9 @@ func (app *app) placeGroups(reviewed *review.Review) {
 		if grouper.running && key != grouper.key {
 			app.stopGrouping()
 		}
+		if key != grouper.key {
+			grouper.level = 0 // other groups: all their levels
+		}
 		grouper.key = key
 		grouper.set, grouper.status = groups.ByFolder(reviewed), ""
 		if path := app.groupsPath(); path != "" {
@@ -216,6 +229,9 @@ func (app *app) useNodes(nodes []*groups.Node, reviewed *review.Review) {
 		}
 	}
 	grouper.closed = map[*groups.Group]bool{}
+	if deepest := deepestGroup(nodes); grouper.level == 0 || grouper.level > deepest {
+		grouper.level = deepest
+	}
 	grouper.selected, grouper.focus = nil, groups.Change{}
 	app.hideGroupHeader()
 	if grouper.byGroup {
@@ -236,7 +252,7 @@ func (app *app) followFocus() {
 		return
 	}
 	grouper.focus = focus
-	owner := grouper.owner[focus]
+	owner := app.shownOwner(focus)
 	if owner == nil {
 		return
 	}
@@ -289,8 +305,9 @@ func (app *app) setGroupRows() {
 	var add func(nodes []*groups.Node)
 	add = func(nodes []*groups.Node) {
 		for _, node := range nodes {
-			grouper.rows = append(grouper.rows, &groupRow{node: node, closed: grouper.closed[node.Group], flagged: app.flaggedIn(node)})
-			if !grouper.closed[node.Group] {
+			zoomed := node.Depth >= grouper.level
+			grouper.rows = append(grouper.rows, &groupRow{node: node, closed: grouper.closed[node.Group], zoomed: zoomed, flagged: app.flaggedIn(node)})
+			if !grouper.closed[node.Group] && !zoomed {
 				add(node.Children)
 			}
 		}
@@ -320,9 +337,10 @@ func groupLabel(row *groupRow) string {
 	}
 	arrow := "  "
 	switch {
-	case len(node.Children) > 0 && row.closed:
+	case len(node.Children) == 0 || row.zoomed:
+	case row.closed:
 		arrow = "► "
-	case len(node.Children) > 0:
+	default:
 		arrow = "▼ "
 	}
 	label := fmt.Sprintf("%s%-*s%s%s%s", box, groupProgress, fmt.Sprintf("%d/%d", checked, total), strings.Repeat("  ", node.Depth-1), arrow, node.Group.Title)
@@ -341,7 +359,7 @@ func groupArrowColumn(node *groups.Node) int {
 // closes the group, elsewhere it selects it.
 func (app *app) pickGroupRow(row *groupRow) {
 	grouper := app.grouper
-	if len(row.node.Children) > 0 && app.onListColumns(groupArrowColumn(row.node), 2) {
+	if len(row.node.Children) > 0 && !row.zoomed && app.onListColumns(groupArrowColumn(row.node), 2) {
 		grouper.closed[row.node.Group] = !grouper.closed[row.node.Group]
 		app.setGroupRows()
 		return
@@ -467,6 +485,11 @@ func (app *app) refreshToggle() {
 		grouper.byFile.SetImage(active)
 		grouper.byRows.SetImage(idle)
 	}
+	zoom := ""
+	if deepest := deepestGroup(grouper.nodes); grouper.byGroup && deepest > 1 {
+		zoom = fmt.Sprintf("Level %d of %d · - +", grouper.level, deepest)
+	}
+	grouper.zoom.Label = zoom
 	line := app.groupStatus()
 	if grouper.line.Label != line {
 		grouper.line.Label = line
@@ -621,7 +644,7 @@ func (app *app) finishGrouping() {
 		return
 	}
 	set.Agent, set.Made = agent, time.Now()
-	grouper.set = set
+	grouper.set, grouper.level = set, 0
 	grouper.status = "Grouped by " + agent
 	if repairs := set.Repairs.String(); repairs != "" {
 		grouper.status += " · " + repairs
@@ -684,7 +707,7 @@ func (app *app) stepInGroup(direction int, unchecked bool) bool {
 		app.view.Notify(group.Group.Title + " done · every change is checked")
 		return true
 	}
-	owner := grouper.owner[next]
+	owner := app.shownOwner(next)
 	for owner.Depth > group.Depth {
 		owner = owner.Parent
 	}
@@ -889,4 +912,67 @@ func (app *app) askAboutGroup() {
 	if target, ok := app.groupTarget(); ok {
 		app.startAskAbout(target)
 	}
+}
+
+// deepestGroup is how deep the groups nest: 1 for none nested.
+func deepestGroup(nodes []*groups.Node) int {
+	deepest := 1
+	for _, node := range nodes {
+		deepest = max(deepest, node.Depth, deepestGroup(node.Children))
+	}
+	return deepest
+}
+
+// shownOwner is the group on show holding a change: the group holding it,
+// or the one it folds into at the level shown.
+func (app *app) shownOwner(change groups.Change) *groups.Node {
+	owner := app.grouper.owner[change]
+	for owner != nil && owner.Depth > app.grouper.level {
+		owner = owner.Parent
+	}
+	return owner
+}
+
+// zoomGroups is - and +: one level of groups less or more. The selection
+// moves to the group at the new level holding the change in focus, or
+// around the group selected.
+func (app *app) zoomGroups(direction int) {
+	grouper := app.grouper
+	if !grouper.byGroup {
+		app.showByGroup(true)
+	}
+	deepest := deepestGroup(grouper.nodes)
+	level := min(max(grouper.level+direction, 1), deepest)
+	if level == grouper.level {
+		app.view.Notify(map[bool]string{true: "The broadest groups already", false: "The finest groups already"}[direction < 0])
+		return
+	}
+	grouper.level = level
+	if selected := grouper.selected; selected != nil {
+		for selected.Depth > level {
+			selected = selected.Parent
+		}
+		focus := groups.Change{File: app.view.File(), Index: app.view.Current()}
+		if owner := app.shownOwner(focus); owner != nil && within(owner, selected) {
+			selected = owner // finer: the group in it holding the focus
+		}
+		grouper.selected = selected
+		grouper.focus = focus
+	}
+	app.setGroupRows()
+	if grouper.selected != nil {
+		app.showGroupHeader()
+	}
+	app.refreshToggle()
+	app.view.Notify(fmt.Sprintf("Groups at level %d of %d", level, deepest))
+}
+
+// within says node is group or a group in it.
+func within(node *groups.Node, group *groups.Node) bool {
+	for at := node; at != nil; at = at.Parent {
+		if at == group {
+			return true
+		}
+	}
+	return false
 }

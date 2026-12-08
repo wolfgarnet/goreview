@@ -51,6 +51,8 @@ func (view *CodeView) Actions() []Action {
 	add(view.OnExport != nil, "Export notes as Markdown", "m", view.OnExport)
 	add(view.OnGroups != nil, "Show changes by group or by file", "g", func() { view.OnGroups(false) })
 	add(view.OnGroups != nil, "Group changes by what they do (AI)", "G", func() { view.OnGroups(true) })
+	add(view.OnGroupZoom != nil, "Broader groups (zoom out)", "-", func() { view.OnGroupZoom(-1) })
+	add(view.OnGroupZoom != nil, "Finer groups (zoom in)", "+", func() { view.OnGroupZoom(1) })
 	add(view.OnStepCommit != nil, "Previous commit", "<", func() { view.OnStepCommit(-1) })
 	add(view.OnStepCommit != nil, "Next commit", ">", func() { view.OnStepCommit(1) })
 	add(view.OnReload != nil, "Reload the review", "r", view.OnReload)

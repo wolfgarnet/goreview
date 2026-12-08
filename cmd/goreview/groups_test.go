@@ -420,3 +420,76 @@ func actionNames(application *app) []string {
 	}
 	return names
 }
+
+// deepAnswer nests three levels: All › Values › x and y, and All › B.
+const deepAnswer = `{"groups": [{"title": "All", "groups": [
+  {"title": "Values", "groups": [
+    {"title": "x", "changes": ["c1"]},
+    {"title": "y", "changes": ["c2"]}]},
+  {"title": "B", "changes": ["c3"]}]}]}`
+
+// rowTitles are the group rows' titles, indented, with any arrow.
+func rowTitles(application *app) []string {
+	var titles []string
+	for _, label := range rowLabels(application) {
+		titles = append(titles, strings.TrimRight(label[12:], " "))
+	}
+	return titles
+}
+
+func TestZoomingGroups(t *testing.T) {
+	folder := t.TempDir()
+	application := groupsApp(t, folder, fakeAgent(t, folder, deepAnswer))
+	application.startGrouping()
+	waitForGroups(t, application)
+	grouper := application.grouper
+	view := application.view
+
+	assert.Equal(t, []string{"▼ All", "  ▼ Values", "      x", "      y", "    B"}, rowTitles(application), "every level at first")
+	assert.Equal(t, "Level 3 of 3 · - +", grouper.zoom.Label)
+
+	application.pickGroupRow(grouper.rows[2].(*groupRow)) // x
+	application.zoomGroups(-1)
+	assert.Equal(t, []string{"▼ All", "    Values", "    B"}, rowTitles(application), "x and y folded into Values")
+	assert.Equal(t, "Level 2 of 3 · - +", grouper.zoom.Label)
+	assert.Equal(t, "All › Values · 0/2 checked", grouper.title.Label, "the selection: the group x folds into")
+	assert.Equal(t, grouper.rows[1], application.list.SelectedEntry())
+
+	view.ToggleCurrent()
+	assert.Equal(t, "a.go#1", fmt.Sprintf("%s#%d", view.File().Diff.Path(), view.Current()), "stepping keeps to Values: on to y")
+	view.ToggleCurrent()
+	assert.Equal(t, "B", grouper.selected.Group.Title, "Values done: on to B, at the level shown")
+
+	application.zoomGroups(-1)
+	assert.Equal(t, []string{"  All"}, rowTitles(application))
+	assert.Equal(t, "All", grouper.selected.Group.Title)
+	application.zoomGroups(-1)
+	assert.Equal(t, "The broadest groups already", view.Notice())
+
+	application.zoomGroups(1)
+	assert.Equal(t, "B", grouper.selected.Group.Title, "finer: the group holding the change in focus")
+	application.zoomGroups(1)
+	application.zoomGroups(1)
+	assert.Equal(t, "The finest groups already", view.Notice())
+}
+
+func TestZoomingFollowsTheFocus(t *testing.T) {
+	folder := t.TempDir()
+	application := groupsApp(t, folder, fakeAgent(t, folder, deepAnswer))
+	application.startGrouping()
+	waitForGroups(t, application)
+	grouper := application.grouper
+
+	application.pickGroupRow(grouper.rows[2].(*groupRow)) // x
+	application.zoomGroups(-1)
+	application.zoomGroups(-1)
+	application.zoomGroups(1)
+	application.view.FocusChange(1, 0) // B's change, as a click
+	application.followFocus()
+	assert.Equal(t, "B", grouper.selected.Group.Title)
+
+	application.groupsKeyPressed(false) // to the files
+	application.zoomGroups(-1)
+	assert.True(t, grouper.byGroup, "zooming lists the groups")
+	assert.Equal(t, 1, grouper.level)
+}
