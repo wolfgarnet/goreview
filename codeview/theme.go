@@ -128,10 +128,10 @@ func (colour *liveColour) RGBA() (uint32, uint32, uint32, uint32) {
 
 // ThemeNames are the themes there are, the default first: the values of
 // display.theme.
-var ThemeNames = []string{"dark", "light"}
+var ThemeNames = []string{"dark", "light", "retro"}
 
 // Themes are the themes by name.
-var Themes = map[string]Theme{"dark": DarkTheme, "light": LightTheme}
+var Themes = map[string]Theme{"dark": DarkTheme, "light": LightTheme, "retro": RetroTheme}
 
 // DarkTheme is the default theme.
 var DarkTheme = Theme{
@@ -273,4 +273,75 @@ var LightTheme = Theme{
 		hex(0xbf3989),
 	},
 	Flagged: hex(0xcf222e),
+}
+
+// RetroTheme is neon on an eighties night: deep purple, hot pink, cyan and
+// yellow, with chrome-white text. Added lines glow cyan, removed ones pink.
+var RetroTheme = Theme{
+	Background:           hex(0x1a0f2e),
+	HeaderBackground:     hex(0x241640),
+	FoldBackground:       hex(0x1f1338),
+	Text:                 hex(0xf5e9ff),
+	Dim:                  hex(0x9a86c4),
+	LineNumber:           hex(0x6e5a99),
+	Accent:               hex(0xff2a9d),
+	AddedBackground:      hex(0x0f3a3a),
+	AddedChecked:         hex(0x172138),
+	AddedMarker:          hex(0x2de2e6),
+	AddedWord:            hex(0x136b6e),
+	RemovedBackground:    hex(0x45103a),
+	RemovedChecked:       hex(0x2a1233),
+	RemovedMarker:        hex(0xff3864),
+	RemovedWord:          hex(0x8a1f5c),
+	ModifiedMarker:       hex(0xf9c80e),
+	TickChecked:          hex(0x3d2a63),
+	Fresh:                hex(0xf9c80e),
+	Note:                 hex(0x5ad1ff),
+	NoteBackground:       hex(0x15284a),
+	AnnotationBackground: hex(0x2a1745),
+	Selection:            color.NRGBA{0xff, 0x2a, 0x9d, 0x55},
+	Match:                color.NRGBA{0xf9, 0xc8, 0x0e, 0x55},
+	MatchCurrent:         color.NRGBA{0xff, 0x8b, 0x00, 0xaa},
+	Jump:                 color.NRGBA{0x2d, 0xe2, 0xe6, 0x66},
+	Hover:                color.NRGBA{0xff, 0x2a, 0x9d, 0x2a},
+	ScrollTrack:          hex(0x1d1235),
+	ScrollThumb:          color.NRGBA{0xb4, 0x8c, 0xff, 0x55},
+	Syntax: map[syntax.Kind]color.Color{
+		syntax.Plain:    hex(0xf5e9ff),
+		syntax.Keyword:  hex(0xff2a9d),
+		syntax.String:   hex(0x2de2e6),
+		syntax.Number:   hex(0xf9c80e),
+		syntax.Comment:  hex(0x8a78b8),
+		syntax.Builtin:  hex(0xff8b00),
+		syntax.Function: hex(0xb967ff),
+	},
+	Button:              hex(0x3d2a63),
+	ButtonHover:         hex(0x4d3678),
+	ButtonPressed:       hex(0x5c418e),
+	ButtonOn:            hex(0x5a2a75),
+	ButtonOnHover:       hex(0x6b3389),
+	ButtonOnPressed:     hex(0x7c3c9e),
+	Picked:              hex(0x8f1d63),
+	PickedHover:         hex(0xa3246f),
+	PickedPressed:       hex(0xb82c7d),
+	Overlay:             color.NRGBA{0x0a, 0x05, 0x14, 0xaa},
+	Creature:            hex(0x2de2e6),
+	Shade:               color.NRGBA{0x0a, 0x05, 0x14, 0x77},
+	Raised:              hex(0x2b1a4a),
+	ListSelected:        hex(0x4a1d5e),
+	ListFocused:         hex(0x2e1c4d),
+	ScrollHandle:        hex(0x5c418e),
+	ScrollHandleHover:   hex(0x7553b0),
+	ScrollHandlePressed: hex(0x8f66d1),
+	CheckMark:           hex(0xffffff),
+	Strong:              hex(0xffffff),
+	Groups: []color.Color{
+		hex(0xff2a9d),
+		hex(0x2de2e6),
+		hex(0xf9c80e),
+		hex(0xb967ff),
+		hex(0xff8b00),
+		hex(0x39ff14),
+	},
+	Flagged: hex(0xff3864),
 }

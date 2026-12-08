@@ -54,7 +54,7 @@ type Config struct {
 		FontSize float64 `yaml:"fontSize"`
 		// Layout is how a file starts out: unified, or split side by side.
 		Layout string `yaml:"layout"`
-		// Theme colours the window: dark or light.
+		// Theme colours the window: dark, light or retro.
 		Theme string `yaml:"theme"`
 	} `yaml:"display"`
 
@@ -134,7 +134,7 @@ type Quick struct {
 
 // Themes are the values display.theme takes. The view holds the colours;
 // a test keeps the two lists the same.
-var Themes = []string{"dark", "light"}
+var Themes = []string{"dark", "light", "retro"}
 
 // Default is the configuration with no files.
 func Default() Config {
@@ -314,7 +314,7 @@ func (config Config) validate() error {
 		return fmt.Errorf("display.layout is %q; use unified or split", config.Display.Layout)
 	}
 	if !slices.Contains(Themes, config.Display.Theme) {
-		return fmt.Errorf("display.theme is %q; use %s", config.Display.Theme, strings.Join(Themes, " or "))
+		return fmt.Errorf("display.theme is %q; use %s", config.Display.Theme, strings.Join(Themes[:len(Themes)-1], ", ")+" or "+Themes[len(Themes)-1])
 	}
 	for _, pattern := range config.Generated {
 		if _, err := path.Match(pattern, ""); err != nil || pattern == "" {

@@ -87,13 +87,14 @@ func TestThemeSetting(t *testing.T) {
 	}{
 		{"dark", false},
 		{"light", false},
+		{"retro", false},
 		{"solarized", true},
 	}
 	for _, test := range tests {
 		t.Run(test.value, func(t *testing.T) {
 			_, err := config.Default().With("display.theme", test.value)
 			if test.fails {
-				assert.ErrorContains(t, err, "use dark or light")
+				assert.ErrorContains(t, err, "use dark, light or retro")
 			} else {
 				assert.NoError(t, err)
 			}
