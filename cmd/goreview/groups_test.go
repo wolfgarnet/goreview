@@ -235,6 +235,12 @@ func TestReloadKeepsGroups(t *testing.T) {
 		"[ ] 0/1         y",
 		"[ ] 0/2       Ungrouped",
 	}, rowLabels(application), "the agent's groups kept; the new change ungrouped")
+	assert.Equal(t, "1 change new since grouping, under Ungrouped · Shift+G groups again", application.groupStatus(),
+		"only c.go is new: lib/b.go was left ungrouped by the agent")
+
+	application.startGrouping()
+	waitForGroups(t, application)
+	assert.NotContains(t, application.groupStatus(), "new since grouping", "grouped again: nothing new")
 }
 
 func TestReloadRegroupsByFolder(t *testing.T) {
@@ -492,4 +498,52 @@ func TestZoomingFollowsTheFocus(t *testing.T) {
 	application.zoomGroups(-1)
 	assert.True(t, grouper.byGroup, "zooming lists the groups")
 	assert.Equal(t, 1, grouper.level)
+}
+
+// sequenceAgent answers its nth prompt with answers[n-1], keeping the
+// prompt in folder/prompt<n>.txt.
+func sequenceAgent(t *testing.T, folder string, answers ...string) ask.Agent {
+	t.Helper()
+	for index, answer := range answers {
+		require.NoError(t, os.WriteFile(filepath.Join(folder, fmt.Sprintf("answer%d.txt", index+1)), []byte(answer), 0o644))
+	}
+	script := `cd '` + folder + `' && n=$(( $(cat count 2>/dev/null || echo 0) + 1 )) && echo $n > count && cat > prompt$n.txt && cat answer$n.txt`
+	return ask.Agent{Name: "fake", Arguments: func(string) []string { return []string{"sh", "-c", script} }}
+}
+
+func TestGroupingInBatches(t *testing.T) {
+	folder := t.TempDir()
+	application := groupsApp(t, folder, sequenceAgent(t, folder,
+		`{"files": {"a.go": "Raises x and y."}}`,
+		`{"files": {"lib/b.go": "Adds B."}}`,
+		`{"groups": [{"title": "Values", "changes": ["c1", "c2"]}, {"title": "B", "changes": ["c3"]}]}`,
+	))
+	application.settings.AI.Groups.MaxPrompt = 1 // a file a batch
+	application.startGrouping()
+	assert.Contains(t, application.groupStatus(), "describing files, 1 of 2")
+	waitForGroups(t, application)
+
+	assert.Equal(t, "Grouped by fake", application.groupStatus())
+	assert.Equal(t, []string{"[ ] 0/2       Values", "[ ] 0/1       B"}, rowLabels(application))
+	read := func(name string) string {
+		data, err := os.ReadFile(filepath.Join(folder, name))
+		require.NoError(t, err)
+		return string(data)
+	}
+	assert.Contains(t, read("prompt1.txt"), "## a.go (changed)")
+	assert.NotContains(t, read("prompt1.txt"), "lib/b.go")
+	assert.Contains(t, read("prompt2.txt"), "## lib/b.go (changed)")
+	last := read("prompt3.txt")
+	assert.Contains(t, last, "- a.go (changed)\n  Raises x and y.\n- lib/b.go (changed)\n  Adds B.\n")
+	assert.NotContains(t, last, "+var x = 2", "grouped from the descriptions, without diffs")
+}
+
+func TestGroupingInBatchesFails(t *testing.T) {
+	folder := t.TempDir()
+	application := groupsApp(t, folder, sequenceAgent(t, folder, `{"files": {"a.go": "Raises x and y."}}`, "Sorry, I can't."))
+	application.settings.AI.Groups.MaxPrompt = 1
+	application.startGrouping()
+	waitForGroups(t, application)
+	assert.Equal(t, "Grouping failed describing files, 2 of 2: the answer holds no JSON", application.groupStatus())
+	assert.Equal(t, "", application.grouper.set.Agent, "the groups on show are kept")
 }

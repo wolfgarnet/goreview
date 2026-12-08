@@ -19,6 +19,7 @@ import (
 	"github.com/wolfgarnet/goreview/groups"
 	"github.com/wolfgarnet/goreview/review"
 	"github.com/wolfgarnet/goreview/scope"
+	"github.com/wolfgarnet/goreview/session"
 )
 
 // groupProgress is how many columns of a group's row its count takes,
@@ -60,8 +61,16 @@ type grouper struct {
 	started  time.Time
 	activity string
 	failed   string
+	// batches describe the files first when the review is too large for
+	// one prompt; batch is the one running, len(batches) once grouping.
+	batches      []groups.Batch
+	batch        int
+	descriptions map[string]string
 	// status says how the groups were made, or what went wrong.
 	status string
+	// fresh counts changes the agent's groups don't name: new since they
+	// were made, as after a push.
+	fresh int
 
 	face   *text.Face
 	toggle *widget.Container
@@ -201,6 +210,10 @@ func (app *app) placeGroups(reviewed *review.Review) {
 				grouper.set = saved
 			}
 		}
+	}
+	grouper.fresh = 0
+	if grouper.set.Agent != "" {
+		grouper.fresh = groups.Unplaced(grouper.set, reviewed)
 	}
 	app.useNodes(groups.Place(grouper.set, reviewed), reviewed)
 	app.refreshToggle()
@@ -507,7 +520,13 @@ func (app *app) groupStatus() string {
 	switch {
 	case grouper.running:
 		seconds := int(time.Since(grouper.started) / time.Second)
-		return fmt.Sprintf("Grouping… %d:%02d · %s · Esc stops", seconds/60, seconds%60, grouper.activity)
+		stage := ""
+		if grouper.batch < len(grouper.batches) {
+			stage = fmt.Sprintf("describing files, %d of %d · ", grouper.batch+1, len(grouper.batches))
+		}
+		return fmt.Sprintf("Grouping… %d:%02d · %s%s · Esc stops", seconds/60, seconds%60, stage, grouper.activity)
+	case grouper.fresh > 0:
+		return plural(grouper.fresh, "change") + " new since grouping, under Ungrouped · Shift+G groups again"
 	case grouper.status != "":
 		return grouper.status
 	case !grouper.byGroup:
@@ -531,26 +550,90 @@ func (app *app) startGrouping() {
 		return
 	}
 	reviewed := app.view.Review()
-	prompt, refs := groups.Prompt(reviewed, groups.Request{
-		Instructions: app.settings.AI.Groups.Prompt,
-		Reviewing:    app.title,
-		Pull:         app.pullBackground(),
-		Commits:      app.commitMessages(),
-		MaxDiffLines: app.settings.AI.Groups.MaxDiffLines,
-		Unit:         app.unitName,
-	})
+	request := app.groupsRequest()
+	prompt, refs := groups.Prompt(reviewed, request)
 	if len(refs) == 0 {
 		app.view.Notify("No changes to group")
 		return
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	grouper.running, grouper.cancel, grouper.refs = true, cancel, refs
-	grouper.answer.Reset()
-	grouper.final, grouper.failed, grouper.status, grouper.activity = "", "", "", "thinking"
+	grouper.batches, grouper.batch, grouper.descriptions = nil, 0, map[string]string{}
+	if len(prompt) > request.MaxPrompt {
+		grouper.batches = groups.Batches(reviewed, request)
+		prompt, refs = grouper.batches[0].Prompt, nil
+	}
+	grouper.running, grouper.refs = true, refs
+	grouper.status, grouper.fresh = "", 0
 	grouper.started = time.Now()
-	grouper.events = ask.Run(ctx, panel.agent, app.agentDirectory(), "", prompt)
+	app.runGroupsAgent(prompt)
 	app.showByGroup(true)
 	app.refreshToggle()
+}
+
+// groupsRequest is what the agent is told besides the changes.
+func (app *app) groupsRequest() groups.Request {
+	settings := app.settings.AI.Groups
+	request := groups.Request{
+		Instructions: settings.Prompt,
+		Reviewing:    app.title,
+		Pull:         app.pullBackground(),
+		Commits:      app.commitMessages(),
+		MaxDiffLines: settings.MaxDiffLines,
+		MaxPrompt:    settings.MaxPrompt,
+		Unit:         app.unitName,
+	}
+	if settings.ByCommit {
+		request.Commit = app.changeCommit()
+	}
+	return request
+}
+
+// runGroupsAgent sends one prompt of the grouping to the agent.
+func (app *app) runGroupsAgent(prompt string) {
+	grouper := app.grouper
+	ctx, cancel := context.WithCancel(context.Background())
+	grouper.cancel = cancel
+	grouper.answer.Reset()
+	grouper.final, grouper.failed, grouper.activity = "", "", "thinking"
+	grouper.events = ask.Run(ctx, app.asker.agent, app.agentDirectory(), "", prompt)
+}
+
+// changeCommit names the commit each change's added lines mostly came
+// from, by its subject, reading each file's blame once. It names none
+// when one commit is shown, or the range has none.
+func (app *app) changeCommit() func(file *review.File, change int) string {
+	if app.picker == nil || app.loader == nil || len(app.loader.Selected) > 0 || len(app.picker.commitRange.Commits) < 2 {
+		return nil
+	}
+	commitRange := app.picker.commitRange
+	subjects := map[string]string{session.NotCommitted: "uncommitted changes"}
+	for _, commit := range commitRange.Commits {
+		subjects[commit.Hash] = commit.Subject
+	}
+	revision := commitRange.Commits[len(commitRange.Commits)-1].Hash
+	if commitRange.Uncommitted {
+		revision = "" // the working tree
+	}
+	blames := map[*review.File]map[int]string{}
+	return func(file *review.File, change int) string {
+		blame, read := blames[file]
+		if !read && file.Diff.Status != diff.DeletedFile && !file.Diff.Binary {
+			blame, _ = session.Blame(app.loader.Directory, revision, file.Diff.Path()) // no hint without it
+			blames[file] = blame
+		}
+		counts := map[string]int{}
+		best := ""
+		for _, line := range file.Diff.Lines[file.Changes[change].First : file.Changes[change].Last+1] {
+			subject, known := subjects[blame[line.New]]
+			if line.Kind != diff.Added || !known {
+				continue
+			}
+			counts[subject]++
+			if counts[subject] > counts[best] {
+				best = subject
+			}
+		}
+		return best
+	}
 }
 
 // unitName names the code unit around a change, for the agent: "func
@@ -629,15 +712,41 @@ func (app *app) pollGroups() {
 func (app *app) finishGrouping() {
 	grouper := app.grouper
 	agent := app.asker.agent.Name
-	grouper.running, grouper.cancel, grouper.events = false, nil, nil
+	grouper.cancel, grouper.events = nil, nil
 	answer := grouper.answer.String()
 	if strings.TrimSpace(answer) == "" {
 		answer = grouper.final
 	}
+	stage := ""
+	if grouper.batch < len(grouper.batches) {
+		stage = fmt.Sprintf(" describing files, %d of %d", grouper.batch+1, len(grouper.batches))
+	}
 	if grouper.failed != "" {
-		grouper.status = "Grouping failed: " + agent + ": " + grouper.failed
+		grouper.running = false
+		grouper.status = "Grouping failed" + stage + ": " + agent + ": " + grouper.failed
 		return
 	}
+	if stage != "" {
+		described, err := groups.ParseDescriptions(answer, grouper.batches[grouper.batch])
+		if err != nil {
+			grouper.running = false
+			grouper.status = "Grouping failed" + stage + ": " + err.Error()
+			return
+		}
+		for path, description := range described {
+			grouper.descriptions[path] = description
+		}
+		grouper.batch++
+		if grouper.batch < len(grouper.batches) {
+			app.runGroupsAgent(grouper.batches[grouper.batch].Prompt)
+			return
+		}
+		prompt, refs := groups.DescribedPrompt(app.view.Review(), app.groupsRequest(), grouper.descriptions)
+		grouper.refs = refs
+		app.runGroupsAgent(prompt)
+		return
+	}
+	grouper.running = false
 	set, err := groups.Parse(answer, grouper.refs)
 	if err != nil {
 		grouper.status = "Grouping failed: " + err.Error()

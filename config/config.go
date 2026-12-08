@@ -77,6 +77,11 @@ type Config struct {
 			Prompt string `yaml:"prompt"`
 			// MaxDiffLines is how much of each change's diff is sent.
 			MaxDiffLines int `yaml:"maxDiffLines"`
+			// MaxPrompt is the longest prompt sent, in bytes; a larger
+			// review is described file by file in batches first.
+			MaxPrompt int `yaml:"maxPrompt"`
+			// ByCommit tells the agent which commit each change came from.
+			ByCommit bool `yaml:"byCommit"`
 		} `yaml:"groups"`
 	} `yaml:"ai"`
 
@@ -144,6 +149,7 @@ func Default() Config {
 	config.AI.Explain.Thread = "Explain this review thread: what the reviewers ask or point out, whether the code addresses it, and what a good reply or fix would be."
 	config.AI.Groups.Prompt = groups.DefaultInstructions
 	config.AI.Groups.MaxDiffLines = groups.DefaultMaxDiffLines
+	config.AI.Groups.MaxPrompt = groups.DefaultMaxPrompt
 	config.FileTypes = map[string]string{}
 	return config
 }
@@ -250,6 +256,7 @@ func (config Config) validate() error {
 		{"context.indentation.maxLines", config.Context.Indentation.MaxLines},
 		{"display.tabWidth", config.Display.TabWidth},
 		{"ai.groups.maxDiffLines", config.AI.Groups.MaxDiffLines},
+		{"ai.groups.maxPrompt", config.AI.Groups.MaxPrompt},
 	}
 	for _, setting := range positive {
 		if setting.value < 1 {

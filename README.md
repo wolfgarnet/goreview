@@ -356,7 +356,14 @@ how many of its changes are checked:
   `ai.groups.maxDiffLines` lines), the pull request's description and the
   commit messages. The groups nest up to three levels, in the order they
   are best read.
+- A review whose prompt would pass `ai.groups.maxPrompt` bytes is
+  described file by file in batches first, then grouped from those
+  descriptions.
+- With `ai.groups.byCommit`, each change is sent with the commit it came
+  from: a strong hint in a tidy history, a misleading one in a messy one.
 - Until then, and without an agent, changes are grouped by folder and file.
+- After a new push or a reload, the groups stay; new changes go under
+  Ungrouped, counted under the toggle until `Shift`+`G` groups again.
 - `g` switches between files and groups.
 - A click on a group shows its title and the AI's summary above the code,
   and goes to its first unchecked change. A click on ▼ or ► closes or opens

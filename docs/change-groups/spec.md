@@ -103,7 +103,7 @@ The reviewer then:
     themes down to single behaviours.
   - The selection stays on the group holding the change in focus.
   - The file list, the header and stepping all follow the level shown.
-- [ ] **Phase 4 — Large pull requests and new pushes**:
+- [x] **Phase 4 — Large pull requests and new pushes**:
   - **Too large for one request:** the AI first describes each file in a
     line or two, in batches, then groups from those descriptions and the
     changes' places.
@@ -215,6 +215,29 @@ The reviewer then:
   a reload keeps the level.
 - Zooming in By file switches to By group. Both are in the command line.
 - **Differs from the plan:** nothing.
+
+## Built (phase 4)
+- **Too large for one prompt** (over `ai.groups.maxPrompt` bytes, 300,000
+  by default, about 75,000 tokens): the files are described in batches,
+  files whole where they fit and a file too large alone cut, one batch
+  after another. Then the changes are grouped from the descriptions and
+  their places and units, without diffs. The line under the toggle says
+  "describing files, 2 of 5". A batch that fails stops the grouping and
+  keeps the groups on show.
+- **A new push**, or any reload, keeps the groups: changes gone drop out,
+  and new ones go under Ungrouped. The line under the toggle counts them,
+  "3 changes new since grouping, under Ungrouped · Shift+G groups again",
+  until the next grouping.
+- **By commit** (`ai.groups.byCommit`, off): each change is sent with the
+  subject of the commit most of its added lines came from, read with
+  `git blame` once per file. Only with all of a range of two or more
+  commits on show.
+- **Differs from the plan:**
+  - Batches run one after another, not side by side: simpler to follow
+    and stop, slower on a very large review.
+  - "Regroup" is offered on the line under the toggle, not as a button.
+  - Blame runs as grouping starts, before the agent; a range of many
+    files may pause the window briefly.
 
 ## Design notes
 
@@ -353,3 +376,4 @@ can't hide code. What it can do is steer attention:
 - v5 (2026-12-07): phase 2 started: stepping in a group.
 - v6 (2026-12-08): phase 2 built.
 - v7 (2026-12-08): phase 3 built.
+- v8 (2026-12-08): phase 4 built.
