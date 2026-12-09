@@ -180,7 +180,11 @@ func AddTheme(layers []Layer, index int, name string, base string, theme themes.
 	for _, colourName := range themes.ColourNames() {
 		colour, _ := theme.Colour(colourName)
 		if kind, ok := strings.CutPrefix(colourName, "syntax."); ok {
-			codeColours.Content = append(codeColours.Content, scalar(kind), colourNode(colour))
+			// Only the kinds it colours: a later kind it leaves out shows
+			// as each span's fallback, which one colour can't copy.
+			if code, _ := themes.CodeKind(colourName); theme.Syntax[code] != nil {
+				codeColours.Content = append(codeColours.Content, scalar(kind), colourNode(colour))
+			}
 			continue
 		}
 		colours.Content = append(colours.Content, scalar(colourName), colourNode(colour))

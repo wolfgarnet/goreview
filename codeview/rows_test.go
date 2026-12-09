@@ -269,3 +269,15 @@ func TestSplitAtWords(t *testing.T) {
 		})
 	}
 }
+
+func TestLayoutLineSplitsOnBase(t *testing.T) {
+	spans := []syntax.Span{
+		{Start: 0, End: 3, Kind: syntax.Type, Base: syntax.Builtin},
+		{Start: 3, End: 6, Kind: syntax.Type, Base: syntax.Plain},
+	}
+	segments, _ := LayoutLine("intFoo", spans, 4)
+	assert.Equal(t, []Segment{
+		{Column: 0, Text: "int", Kind: syntax.Type, Base: syntax.Builtin},
+		{Column: 3, Text: "Foo", Kind: syntax.Type, Base: syntax.Plain},
+	}, segments, "one kind, two looks in a theme that doesn't colour it")
+}

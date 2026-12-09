@@ -31,8 +31,10 @@ import (
 type CodeView struct {
 	widget *widget.Widget
 	face   *text.GoTextFace
-	theme  themes.Theme
-	scale  float64
+	// styledFaces are face in bold and italic, made as code needs them.
+	styledFaces map[themes.Style]*text.GoTextFace
+	theme       themes.Theme
+	scale       float64
 
 	characterWidth float64
 	lineHeight     float64
@@ -1568,7 +1570,8 @@ func (view *CodeView) drawCode(screen *ebiten.Image, geometry layout, right bool
 		if segment.Column+len(segment.Text) < view.scrollColumn {
 			continue
 		}
-		colour := theme.Syntax[segment.Kind]
+		colour := theme.Code(segment.Kind, segment.Base)
+		style := theme.CodeStyle(segment.Kind, segment.Base)
 		if checked {
 			colour = theme.Dimmed(colour)
 		}
@@ -1578,7 +1581,7 @@ func (view *CodeView) drawCode(screen *ebiten.Image, geometry layout, right bool
 			if piece.inWord {
 				pieceColour = theme.WordText
 			}
-			view.drawText(code, piece.Text, x, top, pieceColour, text.AlignStart)
+			view.drawStyled(code, piece.Text, x, top, pieceColour, style)
 		}
 	}
 }
@@ -1612,7 +1615,7 @@ func splitAtWords(segment Segment, words [][2]int) []piece {
 			continue
 		}
 		pieces = append(pieces, piece{
-			Segment: Segment{Column: segment.Column + start, Text: string(runes[start:index]), Kind: segment.Kind},
+			Segment: Segment{Column: segment.Column + start, Text: string(runes[start:index]), Kind: segment.Kind, Base: segment.Base},
 			inWord:  inWord(segment.Column + start),
 		})
 		start = index
@@ -1841,6 +1844,18 @@ func (view *CodeView) drawText(destination *ebiten.Image, value string, x float6
 	options.ColorScale.ScaleWithColor(colour)
 	options.PrimaryAlign = align
 	text.Draw(destination, value, view.face, options)
+}
+
+// drawStyled draws code in its style's face. Go Mono's faces share their
+// widths, so a style changes no column.
+func (view *CodeView) drawStyled(destination *ebiten.Image, value string, x float64, top float64, colour color.Color, style themes.Style) {
+	options := &view.drawOptions
+	options.GeoM.Reset()
+	options.GeoM.Translate(math.Round(x), math.Round(top+view.textOffset))
+	options.ColorScale.Reset()
+	options.ColorScale.ScaleWithColor(colour)
+	options.PrimaryAlign = text.AlignStart
+	text.Draw(destination, value, view.styledFace(style), options)
 }
 
 func fill(destination *ebiten.Image, rect image.Rectangle, colour color.Color) {

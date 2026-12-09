@@ -38,6 +38,7 @@ func cloneTheme(own config.Theme) config.Theme {
 	copied := own
 	copied.Palette = maps.Clone(own.Palette)
 	copied.Colours = maps.Clone(own.Colours)
+	copied.Styles = maps.Clone(own.Styles)
 	if kinds, ok := own.Colours["syntax"].(map[string]any); ok {
 		copied.Colours["syntax"] = maps.Clone(kinds)
 	}
@@ -60,6 +61,9 @@ func normalTheme(own config.Theme) config.Theme {
 	}
 	if len(own.Palette) == 0 {
 		own.Palette = nil
+	}
+	if len(own.Styles) == 0 {
+		own.Styles = nil
 	}
 	if len(own.Colours) == 0 {
 		own.Colours = nil
@@ -96,6 +100,8 @@ const (
 	rowAddPalette
 	rowGroup
 	rowAddGroup
+	// rowStyle is a kind of code's style, named by its colour's name.
+	rowStyle
 )
 
 // themeRow is a row of the editor.
@@ -123,6 +129,14 @@ func (edit *themeEdit) rows(made themes.Theme) []*themeRow {
 		for _, colour := range group.Colours {
 			rows = append(rows, &themeRow{kind: rowColour, name: colour.Name})
 		}
+		if group.Name == "Code" {
+			rows = append(rows, &themeRow{kind: rowHeading, name: "Code styles"})
+			for _, colour := range group.Colours {
+				if strings.HasPrefix(colour.Name, "syntax.") {
+					rows = append(rows, &themeRow{kind: rowStyle, name: colour.Name})
+				}
+			}
+		}
 		if group.Name == "Groups" {
 			for index := range made.Groups {
 				rows = append(rows, &themeRow{kind: rowGroup, index: index})
@@ -143,6 +157,12 @@ func (edit *themeEdit) text(row *themeRow) (string, bool) {
 		return edit.source.Fade, edit.source.Fade != ""
 	case rowPalette:
 		return row.name + ": " + fmt.Sprint(edit.source.Palette[row.name]), true
+	case rowStyle:
+		value, ok := edit.source.Styles[row.name]
+		if !ok {
+			return "", false
+		}
+		return fmt.Sprint(value), true
 	case rowColour:
 		value, ok := edit.colourValue(row.name)
 		if !ok {
@@ -186,6 +206,11 @@ func (edit *themeEdit) set(row *themeRow, typed string, made themes.Theme) error
 		source.Fade = typed
 	case rowColour:
 		setColour(&source, row.name, typed)
+	case rowStyle:
+		if source.Styles == nil {
+			source.Styles = map[string]any{}
+		}
+		source.Styles[row.name] = typed
 	case rowPalette, rowAddPalette:
 		name, value, ok := strings.Cut(typed, ":")
 		name, value = strings.TrimSpace(name), strings.TrimSpace(value)
@@ -265,6 +290,8 @@ func (edit *themeEdit) clear(row *themeRow, made themes.Theme) error {
 		source.Base = ""
 	case rowFade:
 		source.Fade = ""
+	case rowStyle:
+		delete(source.Styles, row.name)
 	case rowColour:
 		if kind, ok := strings.CutPrefix(row.name, "syntax."); ok {
 			kinds, _ := source.Colours["syntax"].(map[string]any)

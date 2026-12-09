@@ -255,11 +255,13 @@ func expandTabs(line string, tabWidth int) string {
 	return builder.String()
 }
 
-// Segment is a run of text of one colour at a display column.
+// Segment is a run of text of one colour at a display column. Base is
+// the kind it shows as where a theme doesn't colour Kind.
 type Segment struct {
 	Column int
 	Text   string
 	Kind   syntax.Kind
+	Base   syntax.Kind
 }
 
 // LayoutLine expands tabs and cuts a line into coloured segments. It returns
@@ -271,12 +273,12 @@ func LayoutLine(text string, spans []syntax.Span, tabWidth int) ([]Segment, int)
 	column := 0
 	spanIndex := 0
 	var current []byte
-	currentKind := syntax.Plain
+	currentKind, currentBase := syntax.Plain, syntax.Plain
 	currentColumn := 0
 
 	flush := func() {
 		if len(current) > 0 {
-			segments = append(segments, Segment{Column: currentColumn, Text: string(current), Kind: currentKind})
+			segments = append(segments, Segment{Column: currentColumn, Text: string(current), Kind: currentKind, Base: currentBase})
 			current = current[:0]
 		}
 	}
@@ -287,24 +289,25 @@ func LayoutLine(text string, spans []syntax.Span, tabWidth int) ([]Segment, int)
 		for spanIndex < len(spans) && spans[spanIndex].End <= offset {
 			spanIndex++
 		}
-		kind := syntax.Plain
+		kind, base := syntax.Plain, syntax.Plain
 		if spanIndex < len(spans) && spans[spanIndex].Start <= offset {
-			kind = spans[spanIndex].Kind
+			kind, base = spans[spanIndex].Kind, spans[spanIndex].Base
 		}
+		changed := kind != currentKind || base != currentBase
 
 		switch {
 		case character == '\t':
 			flush()
 			column += tabWidth - column%tabWidth
-		case character == ' ' && (len(current) == 0 || kind != currentKind):
+		case character == ' ' && (len(current) == 0 || changed):
 			flush()
 			column++
 		default:
-			if len(current) > 0 && kind != currentKind {
+			if len(current) > 0 && changed {
 				flush()
 			}
 			if len(current) == 0 {
-				currentKind = kind
+				currentKind, currentBase = kind, base
 				currentColumn = column
 			}
 			current = append(current, text[offset:offset+size]...)

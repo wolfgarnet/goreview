@@ -22,13 +22,36 @@ const (
 	Comment
 	Builtin
 	Function
+	// The kinds below came later. A theme that doesn't colour one colours
+	// its spans as their Base, so older themes look as they did.
+	Type
+	Constant
+	Operator
+	Punctuation
+	Tag
+	Attribute
+	Decorator
 )
+
+// LastKind is the last kind there is.
+const LastKind = Decorator
+
+// Fallback is the kind a later kind shows as where a span names none:
+// what that kind's spans were coloured as before it came.
+var Fallback = map[Kind]Kind{
+	Type: Builtin, Constant: Builtin, Operator: Plain, Punctuation: Plain,
+	Tag: Function, Attribute: Function, Decorator: Function,
+}
 
 // Span is a byte range [Start, End) within one line.
 type Span struct {
 	Start int
 	End   int
 	Kind  Kind
+	// Base is the kind it shows as in a theme that doesn't colour Kind:
+	// what it was coloured as before Kind came. Kind itself for the first
+	// kinds.
+	Base Kind
 }
 
 // DefaultMaxBytes is the size over which a file stays uncoloured, unless the
@@ -111,9 +134,15 @@ func newLiner(source string) *liner {
 	return &liner{source: source, lineStarts: lineStarts, spans: make([][]Span, len(lineStarts))}
 }
 
-// add records the byte range [start, end) of the source. Ranges must come in
-// order of start.
+// add records the byte range [start, end) of the source as a kind, shown
+// as itself. Ranges must come in order of start.
 func (lines *liner) add(start int, end int, kind Kind) {
+	lines.addAs(start, end, kind, kind)
+}
+
+// addAs records a range as a kind, shown as base where a theme doesn't
+// colour the kind.
+func (lines *liner) addAs(start int, end int, kind Kind, base Kind) {
 	for lines.line+1 < len(lines.lineStarts) && lines.lineStarts[lines.line+1] <= start {
 		lines.line++
 	}
@@ -129,6 +158,7 @@ func (lines *liner) add(start int, end int, kind Kind) {
 				Start: start - lines.lineStarts[current],
 				End:   stop - lines.lineStarts[current],
 				Kind:  kind,
+				Base:  base,
 			})
 		}
 		if current+1 >= len(lines.lineStarts) {
@@ -147,11 +177,15 @@ func highlightGo(source string, lines *liner) {
 	tokenizer.Init(file, []byte(source), func(token.Position, string) {}, scanner.ScanComments)
 
 	type pending struct {
-		start int
-		end   int
-		valid bool
+		start     int
+		end       int
+		valid     bool
+		afterType bool
 	}
 	var lastIdentifier pending
+	// afterType is set after the keyword type: the name that follows is a
+	// type's.
+	afterType := false
 
 	for {
 		position, kind, literal := tokenizer.Scan()
@@ -164,16 +198,9 @@ func highlightGo(source string, lines *liner) {
 		start := file.Offset(position)
 
 		if lastIdentifier.valid {
-			identifierKind := Plain
-			name := source[lastIdentifier.start:lastIdentifier.end]
-			if kind == token.LPAREN {
-				identifierKind = Function
-			}
-			if builtins[name] {
-				identifierKind = Builtin
-			}
+			identifierKind, base := identifierKindOf(source[lastIdentifier.start:lastIdentifier.end], kind == token.LPAREN, lastIdentifier.afterType)
 			if identifierKind != Plain {
-				add(lastIdentifier.start, lastIdentifier.end, identifierKind)
+				lines.addAs(lastIdentifier.start, lastIdentifier.end, identifierKind, base)
 			}
 			lastIdentifier.valid = false
 		}
@@ -189,9 +216,13 @@ func highlightGo(source string, lines *liner) {
 
 		switch {
 		case kind == token.IDENT:
-			lastIdentifier = pending{start: start, end: end, valid: true}
+			lastIdentifier = pending{start: start, end: end, valid: true, afterType: afterType}
 		case kind.IsKeyword():
 			add(start, end, Keyword)
+		case goPunctuation[kind]:
+			lines.addAs(start, end, Punctuation, Plain)
+		case kind.IsOperator():
+			lines.addAs(start, end, Operator, Plain)
 		case kind == token.STRING || kind == token.CHAR:
 			add(start, end, String)
 		case kind == token.INT || kind == token.FLOAT || kind == token.IMAG:
@@ -199,13 +230,51 @@ func highlightGo(source string, lines *liner) {
 		case kind == token.COMMENT:
 			add(start, end, Comment)
 		}
-	}
-	if lastIdentifier.valid {
-		name := source[lastIdentifier.start:lastIdentifier.end]
-		if builtins[name] {
-			add(lastIdentifier.start, lastIdentifier.end, Builtin)
+		if kind != token.COMMENT {
+			afterType = kind == token.TYPE
 		}
 	}
+	if lastIdentifier.valid {
+		identifierKind, base := identifierKindOf(source[lastIdentifier.start:lastIdentifier.end], false, lastIdentifier.afterType)
+		if identifierKind != Plain {
+			lines.addAs(lastIdentifier.start, lastIdentifier.end, identifierKind, base)
+		}
+	}
+}
+
+// identifierKindOf is a Go name's kind, and what it shows as without its
+// own colour: a predeclared type, constant or function, a function called,
+// or a type declared.
+func identifierKindOf(name string, called bool, declaredType bool) (Kind, Kind) {
+	switch {
+	case predeclaredConstants[name]:
+		return Constant, Builtin
+	case predeclaredTypes[name]:
+		return Type, Builtin
+	case builtins[name]:
+		return Builtin, Builtin
+	case called:
+		return Function, Function
+	case declaredType:
+		return Type, Plain
+	}
+	return Plain, Plain
+}
+
+// goPunctuation are Go's tokens that group and separate, not operate.
+var goPunctuation = map[token.Token]bool{
+	token.LPAREN: true, token.RPAREN: true, token.LBRACK: true, token.RBRACK: true,
+	token.LBRACE: true, token.RBRACE: true, token.COMMA: true, token.PERIOD: true,
+	token.SEMICOLON: true, token.COLON: true,
+}
+
+var predeclaredConstants = map[string]bool{"true": true, "false": true, "nil": true, "iota": true}
+
+var predeclaredTypes = map[string]bool{
+	"bool": true, "byte": true, "rune": true, "string": true, "error": true, "any": true,
+	"int": true, "int8": true, "int16": true, "int32": true, "int64": true,
+	"uint": true, "uint8": true, "uint16": true, "uint32": true, "uint64": true, "uintptr": true,
+	"float32": true, "float64": true, "complex64": true, "complex128": true, "comparable": true,
 }
 
 // tokenEnd measures comments and strings in the source itself: the scanner's
@@ -241,12 +310,8 @@ func tokenEnd(source string, start int, kind token.Token) int {
 	return len(source)
 }
 
+// builtins are Go's predeclared functions.
 var builtins = map[string]bool{
-	"true": true, "false": true, "nil": true, "iota": true,
-	"bool": true, "byte": true, "rune": true, "string": true, "error": true, "any": true,
-	"int": true, "int8": true, "int16": true, "int32": true, "int64": true,
-	"uint": true, "uint8": true, "uint16": true, "uint32": true, "uint64": true, "uintptr": true,
-	"float32": true, "float64": true, "complex64": true, "complex128": true, "comparable": true,
 	"append": true, "cap": true, "clear": true, "close": true, "complex": true, "copy": true,
 	"delete": true, "imag": true, "len": true, "make": true, "max": true, "min": true,
 	"new": true, "panic": true, "print": true, "println": true, "real": true, "recover": true,

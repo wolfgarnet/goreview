@@ -99,34 +99,50 @@ func highlightChroma(source string, language Language, lines *liner) {
 		if start >= len(source) {
 			break // a final newline chroma added
 		}
-		if kind := kindOf(token.Type); kind != Plain {
-			lines.add(start, min(offset, len(source)), kind)
+		if kind, base := kindOf(token.Type); kind != Plain {
+			lines.addAs(start, min(offset, len(source)), kind, base)
 		}
 	}
 }
 
-// kindOf maps a chroma token type onto the kinds themes colour.
-func kindOf(tokenType chroma.TokenType) Kind {
+// kindOf maps a chroma token type onto the kinds themes colour, and the
+// kind it shows as in a theme that doesn't colour that one.
+func kindOf(tokenType chroma.TokenType) (Kind, Kind) {
 	switch {
-	case tokenType == chroma.KeywordType || tokenType == chroma.KeywordConstant:
-		return Builtin
+	case tokenType == chroma.KeywordType:
+		return Type, Builtin
+	case tokenType == chroma.KeywordConstant:
+		return Constant, Builtin
 	case tokenType.InCategory(chroma.Keyword):
-		return Keyword
+		return Keyword, Keyword
 	case tokenType == chroma.NameBuiltin || tokenType == chroma.NameBuiltinPseudo:
-		return Builtin
-	case tokenType == chroma.NameFunction || tokenType == chroma.NameFunctionMagic ||
-		tokenType == chroma.NameTag || tokenType == chroma.NameAttribute || tokenType == chroma.NameDecorator:
-		return Function
+		return Builtin, Builtin
+	case tokenType == chroma.NameFunction || tokenType == chroma.NameFunctionMagic:
+		return Function, Function
+	case tokenType == chroma.NameTag:
+		return Tag, Function
+	case tokenType == chroma.NameAttribute:
+		return Attribute, Function
+	case tokenType == chroma.NameDecorator:
+		return Decorator, Function
+	case tokenType == chroma.NameClass:
+		return Type, Plain
+	case tokenType == chroma.NameConstant:
+		return Constant, Plain
 	case tokenType.InSubCategory(chroma.LiteralString):
-		return String
+		return String, String
 	case tokenType.InSubCategory(chroma.LiteralNumber) || tokenType == chroma.LiteralDate:
-		return Number
+		return Number, Number
 	case tokenType == chroma.CommentPreproc || tokenType == chroma.CommentPreprocFile:
-		return Keyword
+		return Keyword, Keyword
 	case tokenType.InCategory(chroma.Comment):
-		return Comment
+		return Comment, Comment
 	case tokenType == chroma.GenericHeading || tokenType == chroma.GenericSubheading:
-		return Keyword
+		return Keyword, Keyword
+	case tokenType.InCategory(chroma.Operator):
+		return Operator, Plain
+	case tokenType.InCategory(chroma.Punctuation):
+		return Punctuation, Plain
 	}
-	return Plain
+	return Plain, Plain
 }

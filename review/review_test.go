@@ -369,8 +369,10 @@ func TestHighlightColoursEachSide(t *testing.T) {
 	reviewed := New([]*diff.File{fileOf("a.data", " {", `-"old": 1,`, `+"new": true,`, " }")}).Files[0]
 	reviewed.Highlight(syntax.JSON)
 	require.Len(t, reviewed.Spans, 4)
-	assert.Equal(t, []syntax.Span{{Start: 0, End: 5, Kind: syntax.Function}, {Start: 7, End: 8, Kind: syntax.Number}}, reviewed.Spans[1])
-	assert.Equal(t, []syntax.Span{{Start: 0, End: 5, Kind: syntax.Function}, {Start: 7, End: 11, Kind: syntax.Builtin}}, reviewed.Spans[2])
+	key := syntax.Span{Start: 0, End: 5, Kind: syntax.Function, Base: syntax.Function}
+	colon := syntax.Span{Start: 5, End: 6, Kind: syntax.Punctuation, Base: syntax.Plain}
+	assert.Equal(t, []syntax.Span{key, colon, {Start: 7, End: 8, Kind: syntax.Number, Base: syntax.Number}, {Start: 8, End: 9, Kind: syntax.Punctuation, Base: syntax.Plain}}, reviewed.Spans[1])
+	assert.Equal(t, []syntax.Span{key, colon, {Start: 7, End: 11, Kind: syntax.Constant, Base: syntax.Builtin}, {Start: 11, End: 12, Kind: syntax.Punctuation, Base: syntax.Plain}}, reviewed.Spans[2])
 
 	reviewed.Highlight(syntax.None)
 	assert.Nil(t, reviewed.Spans)

@@ -197,3 +197,42 @@ func TestPickExpression(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, lighter.Colour(), made.Palette["probe"], "the expression gives the colour picked")
 }
+
+func TestLaterKindsFallBack(t *testing.T) {
+	assert.Equal(t, Dark.Syntax[syntax.Builtin], Dark.Code(syntax.Type, syntax.Builtin), "a type keyword as before")
+	assert.Equal(t, Dark.Syntax[syntax.Plain], Dark.Code(syntax.Type, syntax.Plain), "a class name as before")
+	colour, ok := Dark.Colour("syntax.tag")
+	assert.True(t, ok)
+	assert.Equal(t, Dark.Syntax[syntax.Function], colour, "a later kind's name gives its fallback's colour")
+
+	made, err := Make(Dark, Source{
+		Colours: map[string]any{"syntax": map[string]any{"type": "#123456"}},
+		Styles:  map[string]any{"syntax.keyword": "bold", "syntax.builtin": "bold italic", "syntax.type": "plain"},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, color.NRGBA{0x12, 0x34, 0x56, 0xff}, made.Code(syntax.Type, syntax.Plain), "once coloured, every type span takes it")
+	assert.Equal(t, Bold, made.CodeStyle(syntax.Keyword, syntax.Keyword))
+	assert.Equal(t, Bold|Italic, made.CodeStyle(syntax.Constant, syntax.Builtin), "a style falls back as a colour does")
+	assert.Equal(t, Style(0), made.CodeStyle(syntax.Type, syntax.Builtin), "plain drops the fallback's")
+	assert.Nil(t, Dark.Styles, "the base untouched")
+
+	child, err := Make(made, Source{})
+	require.NoError(t, err)
+	assert.Equal(t, Bold, child.CodeStyle(syntax.Keyword, syntax.Keyword), "styles carry to a theme made from it")
+
+	for _, test := range []struct {
+		styles  map[string]any
+		problem string
+	}{
+		{map[string]any{"keyword": "bold"}, "styles.keyword: no such kind of code"},
+		{map[string]any{"syntax.keyword": "heavy"}, `styles.syntax.keyword: heavy is not a style`},
+	} {
+		_, err := Make(Dark, Source{Styles: test.styles})
+		assert.ErrorContains(t, err, test.problem)
+	}
+	for _, style := range []Style{0, Bold, Italic, Bold | Italic} {
+		parsed, err := ParseStyle(FormatStyle(style))
+		require.NoError(t, err)
+		assert.Equal(t, style, parsed)
+	}
+}

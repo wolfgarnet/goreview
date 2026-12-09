@@ -148,13 +148,14 @@ themes:
 4. **More code kinds, and styles.**
    - New kinds: `type`, `constant`, `operator`, `punctuation`, `tag`,
      `attribute`, `decorator`.
-   - A kind a theme leaves out takes the colour of the kind it falls back
-     to (type to builtin, constant to number, operator and punctuation to
-     plain, tag, attribute and decorator to function), so every theme
-     looks the same until it sets them.
+   - A kind a theme leaves out takes the colour each span had before its
+     kind came (type and constant mostly to builtin, operator and
+     punctuation to plain, tag, attribute and decorator to function), so
+     every theme looks the same until it sets them.
    - Chroma's token types map onto the new kinds, and the Go and JSON
      highlighters emit them where they can tell.
-   - `styles` gives a code kind `bold`, `italic` or `bold italic`.
+   - `styles` gives a code kind `bold`, `italic`, `bold italic`, or
+     `plain` to drop a base's style.
 5. **Effects.**
    - `effect.name` is one of `scanlines`, `glow`, `grain` or `vignette`,
      with `strength` from 0 to 100%. Some effects take a colour, such as
@@ -250,6 +251,28 @@ themes:
     palette entry's own swatch is left out of its strip, as starting from
     itself would be a loop.
   - The help lists Ctrl+P.
+- **Phase 4:**
+  - `syntax.Kind` gains `Type`, `Constant`, `Operator`, `Punctuation`,
+    `Tag`, `Attribute` and `Decorator`. Each span carries a `Base` as
+    well: the kind it was coloured as before. A Go `int` is a type shown
+    as builtin; a type's name after `type` is a type shown as plain.
+    `syntax.Fallback` is the usual base per kind, for the editor and the
+    settings.
+  - Go: predeclared types and constants, declared type names, operators
+    and punctuation. JSON: true, false, null as constants, and its
+    punctuation. Chroma: keyword types and constants, class and constant
+    names, tags, attributes, decorators, operators and punctuation.
+  - `Theme.Code(kind, base)` and `Theme.CodeStyle(kind, base)` look a
+    span up. A live theme reads them from the theme it follows, so
+    switching keeps each span's base and the styles.
+  - `styles` sits beside `palette`, `colours` and `fade`; a theme made
+    from another keeps the base's styles. The code view draws a span in
+    Go Mono's bold, italic or bold italic face, made once per view at its
+    size. Their advance widths match the regular face's.
+  - The editor has a "Code styles" heading with a row per kind, edited in
+    the line as `bold`, `italic`, `bold italic` or `plain`.
+  - Copying a built-in theme writes only the code colours it sets, since
+    a later kind shows as each span's base, which one colour can't copy.
 
 ## Design notes
 - **What each colour is for is written once,** in `themes`, beside its
@@ -323,3 +346,6 @@ themes:
   effects move to 4 and 5.
 - v8 (2026-12-09): phase 3 built; a Pick button joins Ctrl+P and the
   swatch.
+- v9 (2026-12-09): phase 4 built; fallbacks are per span, not per kind,
+  so constant falls back to builtin as true and nil were; `plain` is a
+  style.

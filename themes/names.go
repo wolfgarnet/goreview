@@ -26,6 +26,28 @@ var kindNames = map[syntax.Kind]string{
 	syntax.Comment:  "comment",
 	syntax.Builtin:  "builtin",
 	syntax.Function: "function",
+
+	syntax.Type:        "type",
+	syntax.Constant:    "constant",
+	syntax.Operator:    "operator",
+	syntax.Punctuation: "punctuation",
+	syntax.Tag:         "tag",
+	syntax.Attribute:   "attribute",
+	syntax.Decorator:   "decorator",
+}
+
+// CodeKind is the kind a code colour's name, as syntax.keyword, names.
+func CodeKind(name string) (syntax.Kind, bool) {
+	kind, ok := strings.CutPrefix(name, syntaxPrefix)
+	if !ok {
+		return 0, false
+	}
+	for code, known := range kindNames {
+		if known == kind {
+			return code, true
+		}
+	}
+	return 0, false
 }
 
 // ColourNames are the names a theme's single colours go by in the settings
@@ -39,23 +61,22 @@ func ColourNames() []string {
 			names = append(names, fieldName(field.Name))
 		}
 	}
-	for code := syntax.Plain; code <= syntax.Function; code++ {
+	for code := syntax.Plain; code <= syntax.LastKind; code++ {
 		names = append(names, syntaxPrefix+kindNames[code])
 	}
 	return names
 }
 
 // Colour is the colour a name gives in theme; false for a name that isn't
-// one, the group colours' included.
+// one, the group colours' included. A later code kind the theme doesn't
+// colour gives its fallback's colour.
 func (theme Theme) Colour(name string) (color.Color, bool) {
-	if kind, ok := strings.CutPrefix(name, syntaxPrefix); ok {
-		for code, known := range kindNames {
-			if known == kind {
-				colour, found := theme.Syntax[code]
-				return colour, found
-			}
+	if strings.HasPrefix(name, syntaxPrefix) {
+		code, ok := CodeKind(name)
+		if !ok {
+			return nil, false
 		}
-		return nil, false
+		return theme.Code(code, syntax.Fallback[code]), true
 	}
 	value := reflect.ValueOf(theme)
 	for index := range value.NumField() {

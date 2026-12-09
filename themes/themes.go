@@ -88,6 +88,47 @@ type Theme struct {
 	// Palette are a theme's own colours by name, for its expressions and
 	// those of a theme made from it. Built-in themes have none.
 	Palette map[string]color.Color
+	// Styles are the code's kinds drawn bold or italic. Built-in themes
+	// have none.
+	Styles map[syntax.Kind]Style
+	// follows is the theme a live theme reads code's colours and styles
+	// from, which depend on each span's fallback.
+	follows *Theme
+}
+
+// Style is how a kind of code is drawn: bold, italic, both or neither.
+type Style uint8
+
+const (
+	Bold Style = 1 << iota
+	Italic
+)
+
+// Code is the colour of a span of code: its kind's, or where the theme
+// doesn't colour that, its base's, as syntax.Span gives them.
+func (theme Theme) Code(kind syntax.Kind, base syntax.Kind) color.Color {
+	if theme.follows != nil {
+		return theme.follows.Code(kind, base)
+	}
+	if colour, ok := theme.Syntax[kind]; ok {
+		return colour
+	}
+	if colour, ok := theme.Syntax[base]; ok {
+		return colour
+	}
+	return theme.Syntax[syntax.Plain]
+}
+
+// CodeStyle is the style of a span of code, found as Code finds its
+// colour.
+func (theme Theme) CodeStyle(kind syntax.Kind, base syntax.Kind) Style {
+	if theme.follows != nil {
+		return theme.follows.CodeStyle(kind, base)
+	}
+	if style, ok := theme.Styles[kind]; ok {
+		return style
+	}
+	return theme.Styles[base]
 }
 
 // Dimmed fades a text colour by Fade, for code in a change already checked
@@ -108,8 +149,9 @@ func hex(value uint32) color.NRGBA {
 // Live is a theme whose colours read theme's each time they are used, so
 // what is made with it follows when theme changes in place, as when the
 // reviewer picks another: text drawn, and with the window library,
-// backgrounds made from colours. It holds colours only: Fade and Palette
-// are left out, so dim with the theme itself.
+// backgrounds made from colours. It holds colours only: Fade, Palette and
+// Styles are left out, so dim with the theme itself. Code and CodeStyle
+// read the theme itself.
 func (theme *Theme) Live() Theme {
 	var live Theme
 	source := reflect.ValueOf(theme).Elem()
@@ -121,9 +163,14 @@ func (theme *Theme) Live() Theme {
 		slot := source.Field(index).Addr().Interface().(*color.Color)
 		target.Field(index).Set(reflect.ValueOf(&liveColour{read: func() color.Color { return *slot }}))
 	}
+	live.follows = theme
 	live.Syntax = map[syntax.Kind]color.Color{}
-	for kind := range theme.Syntax {
-		live.Syntax[kind] = &liveColour{read: func() color.Color { return theme.Syntax[kind] }}
+	for kind := syntax.Plain; kind <= syntax.LastKind; kind++ {
+		base, later := syntax.Fallback[kind]
+		if !later {
+			base = kind
+		}
+		live.Syntax[kind] = &liveColour{read: func() color.Color { return theme.Code(kind, base) }}
 	}
 	for index := range theme.Groups {
 		live.Groups = append(live.Groups, &liveColour{read: func() color.Color {

@@ -56,6 +56,11 @@ func highlightJSON(source string, lines *liner) {
 			index = end
 		case character == ':':
 			flush(true)
+			lines.addAs(index, index+1, Punctuation, Plain)
+			index++
+		case character == '{' || character == '}' || character == '[' || character == ']' || character == ',':
+			flush(false)
+			lines.addAs(index, index+1, Punctuation, Plain)
 			index++
 		case character == '-' || (character >= '0' && character <= '9'):
 			flush(false)
@@ -73,7 +78,7 @@ func highlightJSON(source string, lines *liner) {
 			}
 			switch source[index:end] {
 			case "true", "false", "null":
-				lines.add(index, end, Builtin)
+				lines.addAs(index, end, Constant, Builtin)
 			}
 			index = end
 		default:

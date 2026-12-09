@@ -8,6 +8,8 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+
+	"github.com/wolfgarnet/goreview/syntax"
 )
 
 // Source is a theme as a settings file writes it over its base: palette
@@ -21,6 +23,9 @@ type Source struct {
 	// Fade is how far checked code fades towards the background, as
 	// "45%"; "" keeps the base's.
 	Fade string
+	// Styles give code colours' kinds, as syntax.keyword, a style: bold,
+	// italic, bold italic, or plain to drop the base's.
+	Styles map[string]any
 }
 
 // Make is base with source laid over it. Expressions are worked out in
@@ -32,6 +37,7 @@ func Make(base Theme, source Source) (Theme, error) {
 	made.Syntax = maps.Clone(base.Syntax)
 	made.Groups = slices.Clone(base.Groups)
 	made.Palette = maps.Clone(base.Palette)
+	made.Styles = maps.Clone(base.Styles)
 	if made.Palette == nil {
 		made.Palette = map[string]color.Color{}
 	}
@@ -91,6 +97,20 @@ func Make(base Theme, source Source) (Theme, error) {
 			made.Groups = append(made.Groups, colour)
 		}
 	}
+	for _, name := range slices.Sorted(maps.Keys(source.Styles)) {
+		kind, ok := CodeKind(name)
+		if !ok {
+			return Theme{}, fmt.Errorf("styles.%s: no such kind of code; use syntax.keyword and the like", name)
+		}
+		style, err := ParseStyle(source.Styles[name])
+		if err != nil {
+			return Theme{}, fmt.Errorf("styles.%s: %w", name, err)
+		}
+		if made.Styles == nil {
+			made.Styles = map[syntax.Kind]Style{}
+		}
+		made.Styles[kind] = style
+	}
 	if source.Fade != "" {
 		fade, err := Percent(source.Fade)
 		if err != nil {
@@ -122,14 +142,39 @@ func isLetter(character byte) bool {
 	return (character >= 'a' && character <= 'z') || (character >= 'A' && character <= 'Z')
 }
 
+// ParseStyle reads a style as a settings file writes it.
+func ParseStyle(value any) (Style, error) {
+	text, _ := value.(string)
+	switch strings.Join(strings.Fields(text), " ") {
+	case "plain":
+		return 0, nil
+	case "bold":
+		return Bold, nil
+	case "italic":
+		return Italic, nil
+	case "bold italic", "italic bold":
+		return Bold | Italic, nil
+	}
+	return 0, fmt.Errorf("%v is not a style; use bold, italic, bold italic or plain", value)
+}
+
+// FormatStyle writes a style as ParseStyle reads it.
+func FormatStyle(style Style) string {
+	switch style {
+	case Bold:
+		return "bold"
+	case Italic:
+		return "italic"
+	case Bold | Italic:
+		return "bold italic"
+	}
+	return "plain"
+}
+
 // set sets the colour a name from ColourNames gives.
 func (theme *Theme) set(name string, colour color.Color) {
-	if kind, ok := strings.CutPrefix(name, syntaxPrefix); ok {
-		for code, kindName := range kindNames {
-			if kindName == kind {
-				theme.Syntax[code] = colour
-			}
-		}
+	if code, ok := CodeKind(name); ok {
+		theme.Syntax[code] = colour
 		return
 	}
 	target := reflect.ValueOf(theme).Elem()

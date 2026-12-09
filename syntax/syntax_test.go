@@ -7,17 +7,56 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// kindsOf reads each span back as the text it covers.
+// kindsOf reads each span back as the text it covers, by what it shows as
+// in a theme with only the first kinds: how code looked before the later
+// kinds came. Spans that show as plain are left out.
 func kindsOf(source string, spans [][]Span) []map[string]Kind {
+	return readSpans(source, spans, func(span Span) (Kind, bool) { return span.Base, span.Base != Plain })
+}
+
+// newKindsOf reads each span back by its kind, for the later kinds only.
+func newKindsOf(source string, spans [][]Span) []map[string]Kind {
+	return readSpans(source, spans, func(span Span) (Kind, bool) { return span.Kind, span.Kind > Function })
+}
+
+func readSpans(source string, spans [][]Span, read func(span Span) (Kind, bool)) []map[string]Kind {
 	lines := splitLines(source)
 	result := make([]map[string]Kind, len(spans))
 	for index, lineSpans := range spans {
 		result[index] = map[string]Kind{}
 		for _, span := range lineSpans {
-			result[index][lines[index][span.Start:span.End]] = span.Kind
+			if kind, ok := read(span); ok {
+				result[index][lines[index][span.Start:span.End]] = kind
+			}
 		}
 	}
 	return result
+}
+
+func TestLaterKinds(t *testing.T) {
+	testCases := []struct {
+		name     string
+		source   string
+		language Language
+		want     []map[string]Kind
+	}{
+		{"go", "type Point struct{ x int }\nvar p = nil", Go, []map[string]Kind{
+			{"Point": Type, "{": Punctuation, "}": Punctuation, "int": Type},
+			{"=": Operator, "nil": Constant},
+		}},
+		{"json", `{"a": [true, null]}`, JSON, []map[string]Kind{
+			{"{": Punctuation, ":": Punctuation, "[": Punctuation, ",": Punctuation, "]": Punctuation, "}": Punctuation, "true": Constant, "null": Constant},
+		}},
+	}
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			assert.Equal(t, testCase.want, newKindsOf(testCase.source, Highlight(testCase.source, testCase.language)))
+		})
+	}
+	assert.Equal(t, Builtin, Fallback[Type], "every later kind has a fallback")
+	for kind := Type; kind <= LastKind; kind++ {
+		assert.Contains(t, Fallback, kind)
+	}
 }
 
 func splitLines(source string) []string {

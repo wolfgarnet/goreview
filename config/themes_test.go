@@ -192,7 +192,7 @@ func TestAddTheme(t *testing.T) {
 		}
 	}
 	assert.Len(t, colours, single+2, "every colour written, then syntax and groups")
-	assert.Len(t, colours["syntax"], len(themes.ColourNames())-single, "every code colour")
+	assert.Len(t, colours["syntax"], len(themes.Retro.Syntax), "every code colour it sets")
 
 	written, err := os.ReadFile(layers[1].Base + ".yaml")
 	require.NoError(t, err)

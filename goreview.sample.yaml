@@ -43,7 +43,8 @@ themes: {}            # your own themes, each a base, built-in or yours, and
                       # lighten(a, 10%) or darken(a, 10%). mix, lighten and
                       # darken work in OKLab, so steps look even. A colour
                       # naming itself means the base's. fade is how far
-                      # checked code fades. For example:
+                      # checked code fades; styles draw kinds of code bold,
+                      # italic, bold italic or plain. For example:
                       #   dusk:
                       #     base: dark
                       #     palette: {ink: "#101418", flame: "#e0a040"}
@@ -56,6 +57,7 @@ themes: {}            # your own themes, each a base, built-in or yours, and
                       #       syntax: {keyword: "#ff8080"}
                       #       groups: ["#e0a040", "#80c0ff"]
                       #     fade: 45%
+                      #     styles: {syntax.keyword: bold, syntax.comment: italic}
                       # The colours: background headerBackground
                       # foldBackground text dim lineNumber accent
                       # addedBackground addedChecked addedMarker addedWord
@@ -69,7 +71,9 @@ themes: {}            # your own themes, each a base, built-in or yours, and
                       # listSelected listFocused listMark scrollHandle
                       # scrollHandleHover scrollHandlePressed checkMark
                       # strong flagged; under syntax: plain keyword string
-                      # number comment builtin function; and groups, a list
+                      # number comment builtin function, and type constant
+                      # operator punctuation tag attribute decorator, which
+                      # look as before where left out; and groups, a list
 
 ai:
   agent: ""           # claude, codex or gemini; empty: the first found on PATH

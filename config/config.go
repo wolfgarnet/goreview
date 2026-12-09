@@ -159,6 +159,8 @@ type Theme struct {
 	Colours map[string]any `yaml:"colours,omitempty" json:"colours,omitempty"`
 	// Fade is how far checked code fades, as "45%"; the base's when "".
 	Fade string `yaml:"fade,omitempty" json:"fade,omitempty"`
+	// Styles draw kinds of code bold or italic, by their colours' names.
+	Styles map[string]any `yaml:"styles,omitempty" json:"styles,omitempty"`
 }
 
 // ThemeNames are the themes display.theme takes: the built-in ones, then
@@ -223,7 +225,7 @@ func (config Config) makeTheme(name string, made []string) (themes.Theme, error)
 		others := slices.DeleteFunc(config.ThemeNames(), func(other string) bool { return other == name })
 		return themes.Theme{}, fmt.Errorf("themes.%s.base is %q; use %s", name, base, orList(others))
 	}
-	theme, err := themes.Make(start, themes.Source{Palette: own.Palette, Colours: own.Colours, Fade: own.Fade})
+	theme, err := themes.Make(start, themes.Source{Palette: own.Palette, Colours: own.Colours, Fade: own.Fade, Styles: own.Styles})
 	if err != nil {
 		return themes.Theme{}, fmt.Errorf("themes.%s.%w", name, err)
 	}

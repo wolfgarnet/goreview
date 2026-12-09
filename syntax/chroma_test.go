@@ -104,31 +104,39 @@ func TestKindOf(t *testing.T) {
 	testCases := []struct {
 		token chroma.TokenType
 		want  Kind
+		// base is how it was coloured before its kind came.
+		base Kind
 	}{
-		{chroma.Keyword, Keyword},
-		{chroma.KeywordReserved, Keyword},
-		{chroma.KeywordType, Builtin},
-		{chroma.KeywordConstant, Builtin},
-		{chroma.NameBuiltin, Builtin},
-		{chroma.NameFunction, Function},
-		{chroma.NameTag, Function},
-		{chroma.NameAttribute, Function},
-		{chroma.NameOther, Plain},
-		{chroma.LiteralString, String},
-		{chroma.LiteralStringBacktick, String},
-		{chroma.LiteralStringInterpol, String},
-		{chroma.LiteralNumberFloat, Number},
-		{chroma.CommentSingle, Comment},
-		{chroma.CommentMultiline, Comment},
-		{chroma.CommentPreproc, Keyword},
-		{chroma.GenericHeading, Keyword},
-		{chroma.Punctuation, Plain},
-		{chroma.Operator, Plain},
-		{chroma.Text, Plain},
+		{chroma.Keyword, Keyword, Keyword},
+		{chroma.KeywordReserved, Keyword, Keyword},
+		{chroma.KeywordType, Type, Builtin},
+		{chroma.KeywordConstant, Constant, Builtin},
+		{chroma.NameBuiltin, Builtin, Builtin},
+		{chroma.NameFunction, Function, Function},
+		{chroma.NameTag, Tag, Function},
+		{chroma.NameAttribute, Attribute, Function},
+		{chroma.NameDecorator, Decorator, Function},
+		{chroma.NameClass, Type, Plain},
+		{chroma.NameConstant, Constant, Plain},
+		{chroma.NameOther, Plain, Plain},
+		{chroma.LiteralString, String, String},
+		{chroma.LiteralStringBacktick, String, String},
+		{chroma.LiteralStringInterpol, String, String},
+		{chroma.LiteralNumberFloat, Number, Number},
+		{chroma.CommentSingle, Comment, Comment},
+		{chroma.CommentMultiline, Comment, Comment},
+		{chroma.CommentPreproc, Keyword, Keyword},
+		{chroma.GenericHeading, Keyword, Keyword},
+		{chroma.Punctuation, Punctuation, Plain},
+		{chroma.Operator, Operator, Plain},
+		{chroma.OperatorWord, Operator, Plain},
+		{chroma.Text, Plain, Plain},
 	}
 	for _, testCase := range testCases {
 		t.Run(testCase.token.String(), func(t *testing.T) {
-			assert.Equal(t, testCase.want, kindOf(testCase.token))
+			kind, base := kindOf(testCase.token)
+			assert.Equal(t, testCase.want, kind)
+			assert.Equal(t, testCase.base, base)
 		})
 	}
 }

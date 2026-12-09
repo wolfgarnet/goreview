@@ -27,6 +27,10 @@ func TestLiveThemeFollows(t *testing.T) {
 	assert.True(t, same(Light.Syntax[syntax.Keyword], live.Syntax[syntax.Keyword]), "code colours")
 	assert.True(t, same(Light.Groups[1], live.Groups[1]), "group colours")
 
+	assert.True(t, same(Light.Syntax[syntax.Plain], live.Code(syntax.Type, syntax.Plain)), "a span's own fallback")
+	inUse.Styles = map[syntax.Kind]Style{syntax.Keyword: Bold}
+	assert.Equal(t, Bold, live.CodeStyle(syntax.Keyword, syntax.Keyword), "styles")
+
 	inUse.Groups = Light.Groups[:2]
 	assert.True(t, same(Light.Groups[0], live.Groups[2]), "a theme with fewer groups wraps round")
 }
@@ -43,12 +47,14 @@ func TestBuiltinThemesAreWhole(t *testing.T) {
 			value := reflect.ValueOf(theme)
 			for index := range value.NumField() {
 				field := value.Type().Field(index).Name
-				if field == "Palette" {
-					continue // a theme's own names, for expressions
+				if field == "Palette" || field == "Styles" || field == "follows" {
+					continue // own names, bold or italic code, a live theme's link: none built in
 				}
 				assert.False(t, value.Field(index).IsZero(), "%s has no %s", name, field)
 			}
-			assert.Len(t, theme.Syntax, len(kindNames), "every kind of code")
+			for kind := syntax.Plain; kind <= syntax.Function; kind++ {
+				assert.Contains(t, theme.Syntax, kind, "every first kind of code; later ones fall back")
+			}
 			assert.NotEmpty(t, theme.Groups)
 		})
 	}
@@ -62,6 +68,7 @@ func TestColourNames(t *testing.T) {
 	assert.Contains(t, names, "syntax.keyword")
 	assert.NotContains(t, names, GroupsName, "a list, not one colour")
 	assert.Len(t, names, 51+len(kindNames), "every colour, and every kind of code")
+	assert.Contains(t, names, "syntax.punctuation", "the later kinds too")
 	assert.Len(t, slices.Compact(slices.Sorted(slices.Values(names))), len(names), "no name twice")
 
 	for _, name := range names {

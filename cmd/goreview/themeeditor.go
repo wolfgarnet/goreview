@@ -17,6 +17,7 @@ import (
 
 	"github.com/wolfgarnet/goreview/config"
 	"github.com/wolfgarnet/goreview/palette"
+	"github.com/wolfgarnet/goreview/syntax"
 	"github.com/wolfgarnet/goreview/textedit/editor"
 	"github.com/wolfgarnet/goreview/themes"
 )
@@ -417,6 +418,8 @@ func themeRowName(row *themeRow) string {
 		return "add a palette entry"
 	case rowGroup:
 		return fmt.Sprintf("group %d", row.index+1)
+	case rowStyle:
+		return strings.TrimPrefix(row.name, "syntax.")
 	case rowAddGroup:
 		return "add a group colour"
 	}
@@ -438,6 +441,8 @@ func themeRowDoes(row *themeRow) string {
 		return "tells change groups apart, by their place in the list"
 	case rowAddGroup:
 		return "type a colour to add to the end of the list"
+	case rowStyle:
+		return "bold, italic, bold italic or plain, for " + themes.ColourDoes(row.name)
 	}
 	return themes.ColourDoes(row.name)
 }
@@ -473,6 +478,14 @@ func (app *app) themeRowLabel(row *themeRow) string {
 		}
 		if row.kind == rowFade {
 			shown = "from the base · " + themes.FormatPercent(theme.Fade)
+		}
+		if row.kind == rowStyle {
+			kind, _ := themes.CodeKind(row.name)
+			base, later := syntax.Fallback[kind]
+			if !later {
+				base = kind
+			}
+			shown = "from the base · " + themes.FormatStyle(theme.CodeStyle(kind, base))
 		}
 		return swatch + " " + escapeBBCode(name) + dim + escapeBBCode(shown) + "[/color]"
 	}

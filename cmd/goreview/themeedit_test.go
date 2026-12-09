@@ -305,3 +305,20 @@ func TestColourPicker(t *testing.T) {
 	assert.False(t, editorPage.picking, "fade is no colour")
 	assert.Contains(t, editorPage.status.Label, "Only colours are picked")
 }
+
+func TestThemeEditStyles(t *testing.T) {
+	edit, made := editEmber(t)
+	rows := edit.rows(made)
+	keyword := rowOf(t, rows, rowStyle, "syntax.keyword")
+	_, own := edit.text(keyword)
+	assert.False(t, own)
+	rowOf(t, rows, rowStyle, "syntax.punctuation") // the later kinds too
+
+	require.NoError(t, edit.set(keyword, "bold italic", made))
+	made, err := edit.make()
+	require.NoError(t, err)
+	assert.Equal(t, themes.Bold|themes.Italic, made.CodeStyle(syntax.Keyword, syntax.Keyword))
+	assert.ErrorContains(t, edit.set(keyword, "heavy", made), "not a style")
+	require.NoError(t, edit.clear(keyword, made))
+	assert.False(t, edit.dirty(), "cleared: as it was")
+}
