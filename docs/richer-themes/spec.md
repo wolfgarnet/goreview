@@ -1,7 +1,7 @@
 # Richer themes — Living Spec
 
 ## Goal
-Let a theme do more than fill about sixty colour slots. Four things,
+Let a theme do more than fill about sixty colour slots. Five things,
 in order of payoff:
 
 1. **Write a theme from a palette.** A colour can be worked out from
@@ -9,9 +9,11 @@ in order of payoff:
    build on one of yours.
 2. **Edit a theme on a page of its own.** Each colour gets a row with a
    swatch, instead of one YAML box.
-3. **Code with more character.** More code kinds than seven, and bold
+3. **Pick a colour by eye.** A picker in the editor, in OKLCH, that
+   keeps a colour's link to the palette where it can.
+4. **Code with more character.** More code kinds than seven, and bold
    or italic per kind.
-4. **A finish over the window.** A theme can name one effect from a
+5. **A finish over the window.** A theme can name one effect from a
    fixed list, such as scanlines, glow, grain or vignette, drawn by a
    shader over the whole window.
 
@@ -49,12 +51,11 @@ themes:
   backgrounds with flat colour, so each surface would need reworking. Left
   for later (see Later).
 - Rounded corners, borders and other shapes. Left for later.
-- Fonts per theme. Go Mono stays the one family; phase 3 adds its bold
+- Fonts per theme. Go Mono stays the one family; phase 4 adds its bold
   and italic faces.
 - Effects you write yourself. The list is fixed, so a settings file never
   carries shader code.
-- A colour picker. Colours stay typed, as hex or expressions; the editor's
-  swatches show what they give.
+- Picking a colour from the screen, as an eyedropper.
 
 ## Assumptions & constraints
 - A theme reaches the window as a `themes.Theme` of resolved
@@ -122,7 +123,29 @@ themes:
      them. Until saved, the edits show only in this window.
    - **The sample:** `goreview.sample.yaml` keeps its example. The editor
      changes no setting, so it adds no settings.
-3. **More code kinds, and styles.**
+3. **A colour picker.** In the theme editor, for a colour, palette entry
+   or group colour row.
+   - **Opening it:** Ctrl+P on a row, or a click on its swatch. It takes
+     the line's place under the list, starting at the row's colour.
+   - **Sliders:** lightness, chroma and hue, as OKLCH, the polar form of
+     OKLab; and alpha. Each slider is a strip showing the colours along
+     it, with a mark at the value. Dragging or clicking moves it; with
+     the picker focused, ← → move the slider picked and ↑ ↓ pick another
+     (Shift for bigger steps).
+   - **A swatch:** the colour picked beside the colour it started from,
+     both over the panel's background, with the hex.
+   - **The palette:** a strip of the theme's palette entries as swatches,
+     named; a click starts from that entry.
+   - **What it writes:** a new colour as hex. Started from a palette
+     entry, it writes an expression that keeps the link where it can:
+     only lightness moved, `lighten(ink, 8%)` or `darken`; only alpha,
+     `alpha(ink, 40%)`; both, nested; the entry itself, untouched, its
+     name. Anything else, hex.
+   - **Live:** the window follows the picker as it follows typing.
+     Enter keeps the colour, Escape drops it, as the line does.
+   - Colours a screen can't show are clipped as `lighten` clips them; the
+     strips show where chroma runs out for the hue and lightness picked.
+4. **More code kinds, and styles.**
    - New kinds: `type`, `constant`, `operator`, `punctuation`, `tag`,
      `attribute`, `decorator`.
    - A kind a theme leaves out takes the colour of the kind it falls back
@@ -132,7 +155,7 @@ themes:
    - Chroma's token types map onto the new kinds, and the Go and JSON
      highlighters emit them where they can tell.
    - `styles` gives a code kind `bold`, `italic` or `bold italic`.
-4. **Effects.**
+5. **Effects.**
    - `effect.name` is one of `scanlines`, `glow`, `grain` or `vignette`,
      with `strength` from 0 to 100%. Some effects take a colour, such as
      the glow's tint, which can be any colour value from phase 1.
@@ -258,8 +281,8 @@ themes:
 - Copying a theme of yours keeps its expressions and palette (phase 1).
 - `mix`, `lighten` and `darken` work in OKLab (phase 1).
 - `glow` blurs in two passes, sideways then up and down, on a half-size
-  image; the other effects are one pass each (phase 4).
-- Built-in Retro gets a light `scanlines` effect (phase 4). It is the one
+  image; the other effects are one pass each (phase 5).
+- Built-in Retro gets a light `scanlines` effect (phase 5). It is the one
   built-in theme that changes look; `display.effects: false` turns it
   off.
 
@@ -275,3 +298,5 @@ themes:
 - v6 (2026-12-09): phase 2 built. Clearing is a button and Ctrl+Delete,
   not a row menu; closing with edits not saved is a second press, not a
   question.
+- v7 (2026-12-09): a colour picker is the new phase 3; code kinds and
+  effects move to 4 and 5.
