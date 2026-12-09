@@ -13,6 +13,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/wolfgarnet/goreview/scope"
+	"github.com/wolfgarnet/goreview/syntax"
 	"github.com/wolfgarnet/goreview/textedit/editor"
 )
 
@@ -125,21 +126,47 @@ func (types *fileTypes) remove(pattern string) {
 	delete(types.own, pattern)
 }
 
-// add puts a pattern into the target file, a bare extension written out,
-// so the file reads as it matches.
-func (types *fileTypes) add(pattern string, kind string) (string, error) {
-	pattern = scope.Pattern(pattern)
-	if pattern == "" {
-		return "", fmt.Errorf("type a pattern, like .pxlvl, *.pxlvl or levels/*")
+// fileTypeChoices are the kinds and languages a row offers as buttons; any
+// other language is typed after the pattern.
+var fileTypeChoices = []string{"go", "json", "typescript", "yaml", "indentation", "lines"}
+
+// add puts a pattern typed into the target file, as kind, or as the
+// language typed after it: "*.tmpl html". A bare extension is written out,
+// and a language by its full name, so the file reads as it matches.
+func (types *fileTypes) add(typed string, kind string) (string, string, error) {
+	fields := strings.Fields(typed)
+	if len(fields) == 0 {
+		return "", "", fmt.Errorf("type a pattern, like .pxlvl, *.pxlvl or levels/*")
 	}
+	if len(fields) > 2 {
+		return "", "", fmt.Errorf("type a pattern, and a language after it if you like: *.tmpl html")
+	}
+	pattern := scope.Pattern(fields[0])
 	if _, err := path.Match(pattern, ""); err != nil {
-		return "", fmt.Errorf("%q is not a valid pattern", pattern)
+		return "", "", fmt.Errorf("%q is not a valid pattern", pattern)
 	}
-	if !slices.Contains(scope.Kinds, scope.Kind(kind)) {
-		return "", fmt.Errorf("pick a kind for %s", pattern)
+	if len(fields) == 2 {
+		kind = fields[1]
+	}
+	kind, err := fileTypeName(kind)
+	if err != nil {
+		return "", "", err
 	}
 	types.own[pattern] = kind
-	return pattern, nil
+	return pattern, kind, nil
+}
+
+// fileTypeName is a kind as itself and a language by its full name, as
+// typescript for ts; anything else is refused.
+func fileTypeName(kind string) (string, error) {
+	if slices.Contains(scope.Kinds, scope.Kind(kind)) {
+		return kind, nil
+	}
+	language, ok := syntax.Lookup(kind)
+	if !ok {
+		return "", fmt.Errorf("%q is not a kind or a language; try go, json, typescript, yaml, bash, indentation or lines", kind)
+	}
+	return string(language), nil
 }
 
 // text is the target file's patterns as YAML, for saving.
@@ -178,7 +205,7 @@ func (app *app) newFileTypesEditor(face *text.Face) (*fileTypesEditor, error) {
 		widget.RowLayoutOpts.Direction(widget.DirectionVertical),
 		widget.RowLayoutOpts.Spacing(int(4*scale)),
 	)))
-	options := app.editorOptions(face, "Pattern: .pxlvl, *.pxlvl or levels/*", func(string) { app.addFileType() })
+	options := app.editorOptions(face, "Pattern, then a language if it has no button: .pxlvl, levels/*, *.tmpl html", func(string) { app.addFileType() })
 	options.MaxLines = 1
 	typesEditor.pattern = editor.New(options)
 	return typesEditor, nil
@@ -227,9 +254,13 @@ func (app *app) buildFileTypes() {
 	for _, each := range rows {
 		line := row()
 		line.AddChild(label(each.pattern, patternWidth))
-		for _, kind := range scope.Kinds {
-			pattern, picked := each.pattern, string(kind)
-			button := app.newButton(face, picked, "Find "+pattern+"'s code units as "+picked+" in "+app.targetName()+".", func() {
+		choices := fileTypeChoices
+		if !slices.Contains(choices, each.kind) {
+			choices = append(slices.Clone(choices), each.kind) // a language typed in
+		}
+		for _, choice := range choices {
+			pattern, picked := each.pattern, choice
+			button := app.newButton(face, picked, fileTypeTooltip(pattern, picked)+" in "+app.targetName()+".", func() {
 				typesEditor.types.setKind(pattern, picked)
 				app.buildFileTypes()
 			})
@@ -258,9 +289,9 @@ func (app *app) buildFileTypes() {
 	adding := row()
 	typesEditor.pattern.GetWidget().MinWidth = patternWidth
 	adding.AddChild(typesEditor.pattern)
-	for _, kind := range scope.Kinds {
-		picked := string(kind)
-		button := app.newButton(face, picked, "Add the pattern as "+picked+".", func() {
+	for _, choice := range fileTypeChoices {
+		picked := choice
+		button := app.newButton(face, picked, "Add the pattern as "+picked+". A language without a button is typed after the pattern.", func() {
 			typesEditor.adding = picked
 			app.buildFileTypes()
 		})
@@ -286,13 +317,13 @@ func (app *app) addFileType() {
 		app.saveSettingModal()
 		return
 	}
-	pattern, err := typesEditor.types.add(typed, typesEditor.adding)
+	pattern, kind, err := typesEditor.types.add(typed, typesEditor.adding)
 	if err != nil {
 		app.setModalStatus(err.Error())
 		return
 	}
 	typesEditor.pattern.SetText("")
-	app.setModalStatus("Added " + pattern + " as " + typesEditor.adding + " · Save writes it to " + app.targetName())
+	app.setModalStatus("Added " + pattern + " as " + kind + " · Save writes it to " + app.targetName())
 	app.buildFileTypes()
 }
 
@@ -304,4 +335,18 @@ func (app *app) removeFileTypes() (string, bool) {
 		return "No file types to save in " + app.targetName(), false
 	}
 	return app.removeSetting(fileTypesKey)
+}
+
+// fileTypeTooltip says what giving a pattern a kind or a language does.
+func fileTypeTooltip(pattern string, kind string) string {
+	switch kind {
+	case string(scope.Indentation):
+		return "Find " + pattern + "'s code units by indentation, keeping its colours"
+	case string(scope.Lines):
+		return "Show fixed lines around " + pattern + "'s changes, keeping its colours"
+	}
+	if kind == string(scope.Go) || kind == string(scope.JSON) {
+		return "Colour " + pattern + " as " + kind + " and find its code units as " + kind
+	}
+	return "Colour " + pattern + " as " + kind + "; its code units are found by indentation"
 }

@@ -290,7 +290,7 @@ func (app *app) useSettings(changed config.Config) {
 			app.view.SetTabWidth(changed.Display.TabWidth)
 			app.tabWidth = changed.Display.TabWidth
 			reload = true
-		case strings.HasPrefix(key, "context.") || key == "fileTypes":
+		case strings.HasPrefix(key, "context.") || key == "fileTypes" || key == "display.colourMaxKB":
 			reload = true
 		case key == "generated":
 			if app.loader != nil {

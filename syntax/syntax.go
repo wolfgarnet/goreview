@@ -1,5 +1,6 @@
 // Package syntax colours source code: it splits each line into spans of token
-// kinds. Go and JSON are understood; other files come back without spans.
+// kinds. Go and JSON have highlighters of their own; every other language
+// chroma knows is coloured by chroma.
 package syntax
 
 import (
@@ -30,21 +31,34 @@ type Span struct {
 	Kind  Kind
 }
 
-// Language is how a source is coloured.
-type Language int
+// DefaultMaxBytes is the size over which a file stays uncoloured, unless the
+// settings say otherwise: colouring a huge generated file would hold up
+// loading.
+const DefaultMaxBytes = 256 << 10
+
+// Language is how a source is coloured: go, json, or the lower-case name of
+// a chroma lexer, as "typescript".
+type Language string
 
 const (
 	// None leaves a source uncoloured.
-	None Language = iota
-	Go
-	JSON
+	None Language = ""
+	Go   Language = "go"
+	JSON Language = "json"
 )
 
 // Guess picks the language from the file name and content: Go for .go
-// files, JSON for content that parses as JSON, else None.
+// files, JSON for .json and .jsonc, the language chroma gives the name,
+// JSON for content that parses as JSON, else None.
 func Guess(name string, source string) Language {
-	if path.Ext(name) == ".go" {
+	switch strings.ToLower(path.Ext(name)) {
+	case ".go":
 		return Go
+	case ".json", ".jsonc":
+		return JSON
+	}
+	if language := byFileName(name); language != None {
+		return language
 	}
 	if IsJSON(source) {
 		return JSON
@@ -72,6 +86,9 @@ func Highlight(source string, language Language) [][]Span {
 		highlightGo(source, lines)
 	case JSON:
 		highlightJSON(source, lines)
+	case None:
+	default:
+		highlightChroma(source, language, lines)
 	}
 	return lines.spans
 }

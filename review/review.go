@@ -5,8 +5,10 @@ package review
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/wolfgarnet/goreview/diff"
 	"github.com/wolfgarnet/goreview/syntax"
@@ -113,10 +115,30 @@ func New(files []*diff.File) *Review {
 		reviewed.Checked = make([]bool, len(reviewed.Changes))
 		reviewed.Fresh = make([]bool, len(reviewed.Changes))
 		reviewed.Notes = make([]string, len(reviewed.Changes))
-		reviewed.Highlight(guess(file))
 		result.Files = append(result.Files, reviewed)
 	}
+	colourAll(result.Files)
 	return result
+}
+
+// colourAll colours files as their names and content suggest, several at
+// once: colouring is most of the time a large review takes to build, and
+// files colour independently.
+func colourAll(files []*File) {
+	work := make(chan *File)
+	var group sync.WaitGroup
+	for range min(runtime.NumCPU(), len(files)) {
+		group.Go(func() {
+			for file := range work {
+				file.Colour(guess(file.Diff), syntax.DefaultMaxBytes)
+			}
+		})
+	}
+	for _, file := range files {
+		work <- file
+	}
+	close(work)
+	group.Wait()
 }
 
 // UseChecks takes the checks of every change from checks, and records later
@@ -383,6 +405,18 @@ func guess(file *diff.File) syntax.Language {
 	return syntax.Guess(file.Path(), source)
 }
 
+// Colour colours the file as language, or leaves it plain when a side is
+// over maxBytes. Colours that wouldn't change aren't made again.
+func (reviewed *File) Colour(language syntax.Language, maxBytes int) {
+	oldSide, newSide := reviewed.Diff.Sides()
+	if max(len(oldSide.Source), len(newSide.Source)) > maxBytes {
+		language = syntax.None
+	}
+	if language != reviewed.Language {
+		reviewed.Highlight(language)
+	}
+}
+
 // Highlight colours the file as language: the old and the new file
 // separately, each as a whole source, then every diff line takes the spans of
 // the side it comes from. Context lines are identical on both sides and take
@@ -421,6 +455,6 @@ func Source(path string, content string) *File {
 	}
 	file := &diff.File{OldPath: path, NewPath: path, Lines: lines}
 	source := &File{Diff: file, Expanded: map[int]bool{}, Keep: []Range{{First: 0, Last: len(lines) - 1}}}
-	source.Highlight(syntax.Guess(path, content))
+	source.Colour(syntax.Guess(path, content), syntax.DefaultMaxBytes)
 	return source
 }

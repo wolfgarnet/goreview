@@ -9,6 +9,7 @@ package scope
 
 import (
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/wolfgarnet/goreview/diff"
@@ -30,12 +31,33 @@ const (
 	Lines Kind = "lines"
 )
 
-// languages colours the kinds that are languages. Indentation and lines say
-// nothing about colours, so a file mapped to them keeps the guessed ones.
-var languages = map[Kind]syntax.Language{Go: syntax.Go, JSON: syntax.JSON}
-
-// Kinds lists the kinds a configuration may name.
+// Kinds lists the ways of finding units a configuration may name. It may
+// name a language too, as typescript: see Valid.
 var Kinds = []Kind{Go, JSON, Indentation, Lines}
+
+// Valid says whether a file type is a kind or a language.
+func Valid(kind Kind) bool {
+	if slices.Contains(Kinds, kind) {
+		return true
+	}
+	_, ok := syntax.Lookup(string(kind))
+	return ok
+}
+
+// folding is how a file type finds units: a kind as itself, a language by
+// its own finder, Go's and JSON's, else by indentation.
+func folding(kind Kind) Kind {
+	if slices.Contains(Kinds, kind) {
+		return kind
+	}
+	switch language, _ := syntax.Lookup(string(kind)); language {
+	case syntax.Go:
+		return Go
+	case syntax.JSON:
+		return JSON
+	}
+	return Indentation
+}
 
 // Settings tune the context.
 type Settings struct {
@@ -56,9 +78,12 @@ type Settings struct {
 	IndentationMaxLines int
 	// TabWidth is the width of a tab when measuring indentation.
 	TabWidth int
-	// FileTypes maps file-name patterns to a kind, overriding Auto. A pattern
-	// with a slash matches the whole path, otherwise just the base name.
+	// FileTypes maps file-name patterns to a kind or a language, overriding
+	// Auto. A pattern with a slash matches the whole path, otherwise just
+	// the base name.
 	FileTypes map[string]Kind
+	// ColourMaxBytes is the size over which a file stays uncoloured.
+	ColourMaxBytes int
 }
 
 // DefaultSettings are the built-in defaults.
@@ -69,6 +94,7 @@ var DefaultSettings = Settings{
 	JSONMaxLines:        40,
 	IndentationMaxLines: 40,
 	TabWidth:            4,
+	ColourMaxBytes:      syntax.DefaultMaxBytes,
 }
 
 // span is an inclusive line range in one side of a file.
@@ -87,8 +113,8 @@ type finder interface {
 }
 
 // Apply sets file.Keep from the units around each of its changes, and
-// colours the file as its fileTypes pattern says when that names go or json,
-// else as its name and content suggest.
+// colours the file as its fileTypes pattern says when that names a
+// language, else as its name and content suggest.
 func Apply(file *review.File, settings Settings) {
 	file.Keep = []review.Range{}
 	if file.Diff.Binary {
@@ -96,13 +122,7 @@ func Apply(file *review.File, settings Settings) {
 	}
 	oldSide, newSide := file.Diff.Sides()
 	kind := Detect(file.Diff, newSide, oldSide, settings.FileTypes)
-	language, ok := languages[kind]
-	if !ok {
-		language = languages[Detect(file.Diff, newSide, oldSide, nil)]
-	}
-	if language != file.Language {
-		file.Highlight(language)
-	}
+	file.Colour(Language(file.Diff, newSide, oldSide, settings.FileTypes), settings.ColourMaxBytes)
 	if len(file.Changes) == 0 {
 		return
 	}
@@ -159,23 +179,43 @@ func linesOnSide(side diff.Side, change review.Change) (int, int, bool) {
 }
 
 // Detect picks the kind for a file: a matching FileTypes pattern first, then
-// Go by extension, then JSON by content, then indentation.
+// Go by extension, JSON by extension or content, then indentation.
 func Detect(file *diff.File, newSide diff.Side, oldSide diff.Side, fileTypes map[string]Kind) Kind {
 	name := file.Path()
 	if kind, ok := matchFileType(name, fileTypes); ok {
-		return kind
+		return folding(kind)
 	}
-	if path.Ext(name) == ".go" {
+	switch strings.ToLower(path.Ext(name)) {
+	case ".go":
 		return Go
+	case ".json", ".jsonc":
+		return JSON
 	}
-	source := newSide.Source
-	if file.Status == diff.DeletedFile {
-		source = oldSide.Source
-	}
-	if syntax.IsJSON(source) {
+	if syntax.IsJSON(sourceOf(file, newSide, oldSide)) {
 		return JSON
 	}
 	return Indentation
+}
+
+// Language picks the colours for a file: the language a matching FileTypes
+// pattern names, else the one its name and content suggest. A pattern
+// naming indentation or lines says nothing about colours.
+func Language(file *diff.File, newSide diff.Side, oldSide diff.Side, fileTypes map[string]Kind) syntax.Language {
+	if kind, ok := matchFileType(file.Path(), fileTypes); ok && kind != Indentation && kind != Lines {
+		if language, found := syntax.Lookup(string(kind)); found {
+			return language
+		}
+	}
+	return syntax.Guess(file.Path(), sourceOf(file, newSide, oldSide))
+}
+
+// sourceOf is the side a file is known by: the new one, or the old one of a
+// deleted file.
+func sourceOf(file *diff.File, newSide diff.Side, oldSide diff.Side) string {
+	if file.Status == diff.DeletedFile {
+		return oldSide.Source
+	}
+	return newSide.Source
 }
 
 // matchFileType finds the pattern matching name. When several match, the

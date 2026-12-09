@@ -62,26 +62,32 @@ func TestFileTypesRows(t *testing.T) {
 
 func TestFileTypesAdd(t *testing.T) {
 	testCases := []struct {
-		name    string
-		pattern string
-		kind    string
-		want    string
-		problem string
+		name     string
+		pattern  string
+		kind     string
+		want     string
+		wantKind string
+		problem  string
 	}{
 		{name: "an extension", pattern: " .pxlvl ", kind: "json", want: "*.pxlvl"},
 		{name: "a pattern", pattern: "*.pxmap", kind: "json", want: "*.pxmap"},
 		{name: "a path", pattern: "levels/*.dat", kind: "indentation", want: "levels/*.dat"},
 		{name: "a dotfile pattern stays", pattern: ".config/*", kind: "lines", want: ".config/*"},
+		{name: "a language picked", pattern: "*.mts", kind: "typescript", want: "*.mts"},
+		{name: "a language typed", pattern: "*.tmpl html", kind: "json", want: "*.tmpl", wantKind: "html"},
+		{name: "an alias typed, saved by its name", pattern: ".mts ts", kind: "json", want: "*.mts", wantKind: "typescript"},
+		{name: "an extension as the language", pattern: ".conf yml", kind: "json", want: "*.conf", wantKind: "yaml"},
 		{name: "empty", pattern: "  ", kind: "json", problem: "type a pattern"},
 		{name: "a lone dot", pattern: ".", kind: "json", want: "."},
 		{name: "bad pattern", pattern: "[", kind: "json", problem: "not a valid pattern"},
-		{name: "unknown kind", pattern: "*.x", kind: "python", problem: "pick a kind"},
+		{name: "unknown language", pattern: "*.x klingon", kind: "json", problem: "not a kind or a language"},
+		{name: "too many words", pattern: "*.x html more", kind: "json", problem: "and a language after it"},
 	}
 	for _, testCase := range testCases {
 		t.Run(testCase.name, func(t *testing.T) {
 			types, err := newFileTypes([]string{""}, []string{"private"}, 0)
 			require.NoError(t, err)
-			pattern, err := types.add(testCase.pattern, testCase.kind)
+			pattern, kind, err := types.add(testCase.pattern, testCase.kind)
 			if testCase.problem != "" {
 				require.Error(t, err)
 				assert.Contains(t, err.Error(), testCase.problem)
@@ -89,8 +95,13 @@ func TestFileTypesAdd(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
+			wantKind := testCase.wantKind
+			if wantKind == "" {
+				wantKind = testCase.kind
+			}
 			assert.Equal(t, testCase.want, pattern)
-			assert.Equal(t, map[string]string{testCase.want: testCase.kind}, types.own)
+			assert.Equal(t, wantKind, kind)
+			assert.Equal(t, map[string]string{testCase.want: wantKind}, types.own)
 		})
 	}
 }

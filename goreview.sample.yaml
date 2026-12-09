@@ -30,6 +30,8 @@ display:
   layout: unified     # unified, or split: old and new side by side (s switches)
   theme: dark         # dark, light, retro, salary, or one of yours under themes:
                       # switches at once
+  colourMaxKB: 256    # files larger than this, in kilobytes, show without
+                      # colours; 0 colours none
 
 themes: {}            # your own themes, each a built-in base and the colours
                       # it changes, written "#rrggbb" or "#rrggbbaa". Example:
@@ -92,10 +94,13 @@ generated: []         # file-name patterns of files a tool makes, marked "gen".
                       # Example: ["api/*.yaml", "*.pb.go"]
 
 fileTypes: {}         # how code units are found per file: go, json, indentation
-                      # or lines. go and json also set the colours. A pattern
-                      # without a slash matches the file name, with a slash
-                      # the path from the repository root; a bare extension,
-                      # .pxlvl, means *.pxlvl. Example:
+                      # or lines; or a language, which sets the colours too:
+                      # go, json, typescript, yaml, bash, python, any name
+                      # the highlighter knows. A pattern without a slash
+                      # matches the file name, with a slash the path from
+                      # the repository root; a bare extension, .pxlvl, means
+                      # *.pxlvl. Example:
                       #   "*.pxlvl": json
                       #   .pxmap: json
+                      #   "*.tmpl": html
                       #   "vendor/*": lines

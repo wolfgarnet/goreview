@@ -1,6 +1,7 @@
 package review
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -373,6 +374,39 @@ func TestHighlightColoursEachSide(t *testing.T) {
 
 	reviewed.Highlight(syntax.None)
 	assert.Nil(t, reviewed.Spans)
+}
+
+func TestColourKeepsBigFilesPlain(t *testing.T) {
+	file := fileOf("a.ts", "+const a = 1;", "+const b = 2;")
+	reviewed := New([]*diff.File{file}).Files[0]
+	require.Equal(t, syntax.Language("typescript"), reviewed.Language)
+
+	reviewed.Colour("typescript", 10)
+	assert.Equal(t, syntax.None, reviewed.Language, "a side over the cap")
+	assert.Nil(t, reviewed.Spans)
+
+	reviewed.Colour("typescript", 1<<10)
+	assert.Equal(t, syntax.Language("typescript"), reviewed.Language, "coloured again under a larger cap")
+	assert.NotNil(t, reviewed.Spans)
+
+	reviewed.Colour("typescript", 0)
+	assert.Equal(t, syntax.None, reviewed.Language, "0 colours none")
+}
+
+// Files colour several at once; each gets what it would alone.
+func TestNewColoursFilesAtOnce(t *testing.T) {
+	var files []*diff.File
+	for index := range 24 {
+		name := []string{"a%d.ts", "b%d.yaml", "c%d.go", "d%d.json"}[index%4]
+		files = append(files, fileOf(fmt.Sprintf(name, index), fmt.Sprintf("+x%d: \"%d\" // %d", index, index, index)))
+	}
+	reviewed := New(files)
+	for index, file := range reviewed.Files {
+		alone := &File{Diff: files[index]}
+		alone.Colour(guess(files[index]), syntax.DefaultMaxBytes)
+		assert.Equal(t, alone.Language, file.Language, file.Diff.Path())
+		assert.Equal(t, alone.Spans, file.Spans, file.Diff.Path())
+	}
 }
 
 func deleted(file *diff.File) *diff.File {

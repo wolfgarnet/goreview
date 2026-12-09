@@ -88,7 +88,8 @@ func TestLoadRefuses(t *testing.T) {
 		{name: "negative lines", files: map[string]string{"repo.yaml": "context:\n  lines: -1\n"}},
 		{name: "tiny font", files: map[string]string{"repo.yaml": "display:\n  fontSize: 2\n"}},
 		{name: "unknown layout", files: map[string]string{"repo.yaml": "display:\n  layout: sideways\n"}},
-		{name: "unknown file type", files: map[string]string{"repo.yaml": "fileTypes:\n  \"*.x\": python\n"}},
+		{name: "unknown file type", files: map[string]string{"repo.yaml": "fileTypes:\n  \"*.x\": pythn\n"}},
+		{name: "negative colour cap", files: map[string]string{"repo.yaml": "display:\n  colourMaxKB: -1\n"}},
 		{name: "bad pattern", files: map[string]string{"repo.yaml": "fileTypes:\n  \"[\": json\n"}},
 		{name: "bad generated pattern", files: map[string]string{"repo.yaml": "generated: [\"[\"]\n"}},
 		{name: "empty generated pattern", files: map[string]string{"repo.yaml": "generated: [\"\"]\n"}},
@@ -120,12 +121,16 @@ func TestScope(t *testing.T) {
 	config := Default()
 	config.Context.Go.MaxLines = 99
 	config.FileTypes["*.data"] = "json"
+	config.FileTypes["*.mts"] = "typescript"
+	config.Display.ColourMaxKB = 2
+	require.NoError(t, config.validate(), "a language is a file type")
 
 	settings := config.Scope()
 
 	assert.Equal(t, 99, settings.GoMaxLines)
 	assert.Equal(t, scope.DefaultSettings.JSONMaxLines, settings.JSONMaxLines)
-	assert.Equal(t, map[string]scope.Kind{"*.data": scope.JSON}, settings.FileTypes)
+	assert.Equal(t, map[string]scope.Kind{"*.data": scope.JSON, "*.mts": "typescript"}, settings.FileTypes)
+	assert.Equal(t, 2048, settings.ColourMaxBytes)
 }
 
 func TestDefaultsMatchScope(t *testing.T) {

@@ -148,9 +148,16 @@ func TestGuess(t *testing.T) {
 		{name: "go by extension", path: "a/b.go", source: "package b", want: Go},
 		{name: "json by content", path: "level.pxlvl", source: `{"tiles": [1, 2]}`, want: JSON},
 		{name: "json array", path: "list", source: " [1, 2] ", want: JSON},
-		{name: "invalid json", path: "x.json", source: `{"a": `, want: None},
-		{name: "markdown link", path: "x.md", source: "[link](url)", want: None},
+		{name: "json by extension, broken or not", path: "x.json", source: `{"a": `, want: JSON},
+		{name: "jsonc by extension", path: "wrangler.jsonc", source: "// c\n{}", want: JSON},
+		{name: "invalid json without an extension", path: "data", source: `{"a": `, want: None},
+		{name: "markdown link in a text file", path: "x.txt", source: "[link](url)", want: None},
 		{name: "plain text", path: "x.txt", source: "hello", want: None},
+		{name: "typescript", path: "src/a.ts", want: "typescript"},
+		{name: "tsx", path: "src/App.tsx", want: "typescript"},
+		{name: "yaml", path: ".github/workflows/ci.yml", want: "yaml"},
+		{name: "a file name", path: "Dockerfile", want: "docker"},
+		{name: "go module files are not another language", path: "go.mod", want: None},
 	}
 	for _, testCase := range testCases {
 		t.Run(testCase.name, func(t *testing.T) {

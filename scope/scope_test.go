@@ -332,11 +332,16 @@ func TestApplyColoursByFileType(t *testing.T) {
 		{name: "a pattern colours a file without changes", path: "a.pxlvl", lines: []string{" // x", " {}"}, fileTypes: map[string]Kind{"*.pxlvl": JSON}, want: syntax.JSON},
 		{name: "go named by pattern", path: "main.tmpl", lines: []string{"+func f() {}"}, fileTypes: map[string]Kind{"*.tmpl": Go}, want: syntax.Go},
 		{name: "lines keeps the guessed colours", path: "vendor/a.go", lines: []string{"+func f() {}"}, fileTypes: map[string]Kind{"vendor/*": Lines}, want: syntax.Go},
+		{name: "typescript by name", path: "src/a.tsx", lines: []string{"+const a = 1;"}, want: "typescript"},
+		{name: "a language named by pattern", path: "page.tmpl", lines: []string{"+<p>hi</p>"}, fileTypes: map[string]Kind{"*.tmpl": "html"}, want: "html"},
+		{name: "an alias named by pattern", path: "a.mts", lines: []string{"+const a = 1;"}, fileTypes: map[string]Kind{"*.mts": "ts"}, want: "typescript"},
 	}
 	for _, testCase := range testCases {
 		t.Run(testCase.name, func(t *testing.T) {
 			reviewed := review.New([]*diff.File{fileOf(testCase.path, testCase.lines...)}).Files[0]
-			Apply(reviewed, Settings{FileTypes: testCase.fileTypes})
+			settings := DefaultSettings
+			settings.FileTypes = testCase.fileTypes
+			Apply(reviewed, settings)
 			assert.Equal(t, testCase.want, reviewed.Language)
 			if testCase.want == syntax.None {
 				assert.Nil(t, reviewed.Spans)
@@ -351,11 +356,51 @@ func TestApplyColoursByFileType(t *testing.T) {
 // file back its guessed colours.
 func TestApplyAgainWithoutThePattern(t *testing.T) {
 	reviewed := review.New([]*diff.File{fileOf("a.pxlvl", " // x", "+{}")}).Files[0]
-	Apply(reviewed, Settings{FileTypes: map[string]Kind{"*.pxlvl": JSON}})
+	settings := DefaultSettings
+	settings.FileTypes = map[string]Kind{"*.pxlvl": JSON}
+	Apply(reviewed, settings)
 	require.Equal(t, syntax.JSON, reviewed.Language)
-	Apply(reviewed, Settings{})
+	Apply(reviewed, DefaultSettings)
 	assert.Equal(t, syntax.None, reviewed.Language)
 	assert.Nil(t, reviewed.Spans)
+}
+
+func TestDetectLanguages(t *testing.T) {
+	testCases := []struct {
+		name      string
+		path      string
+		fileTypes map[string]Kind
+		want      Kind
+	}{
+		{name: "typescript folds by indentation", path: "a.ts", want: Indentation},
+		{name: "jsonc by extension", path: "wrangler.jsonc", want: JSON},
+		{name: "a language named folds by indentation", path: "a.tmpl", fileTypes: map[string]Kind{"*.tmpl": "html"}, want: Indentation},
+		{name: "go named as a language folds as go", path: "a.tmpl", fileTypes: map[string]Kind{"*.tmpl": "golang"}, want: Go},
+	}
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			file := fileOf(testCase.path, " x")
+			oldSide, newSide := file.Sides()
+			assert.Equal(t, testCase.want, Detect(file, newSide, oldSide, testCase.fileTypes))
+		})
+	}
+}
+
+func TestValid(t *testing.T) {
+	for _, kind := range []Kind{Go, JSON, Indentation, Lines, "typescript", "ts", "yaml", "bash"} {
+		assert.True(t, Valid(kind), kind)
+	}
+	for _, kind := range []Kind{"", "klingon", "*.ts"} {
+		assert.False(t, Valid(kind), kind)
+	}
+}
+
+func TestApplyKeepsBigFilesPlain(t *testing.T) {
+	reviewed := review.New([]*diff.File{fileOf("a.ts", "+const a = 1;")}).Files[0]
+	settings := DefaultSettings
+	settings.ColourMaxBytes = 4
+	Apply(reviewed, settings)
+	assert.Equal(t, syntax.None, reviewed.Language)
 }
 
 func TestApplyKeepsNothingForBinaryFiles(t *testing.T) {

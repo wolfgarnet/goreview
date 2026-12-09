@@ -59,6 +59,9 @@ type Config struct {
 		Layout string `yaml:"layout"`
 		// Theme colours the window: dark, light, retro, salary, or one of Themes.
 		Theme string `yaml:"theme"`
+		// ColourMaxKB is the size, in kilobytes, over which a file is shown
+		// without colours; 0 colours none.
+		ColourMaxKB int `yaml:"colourMaxKB"`
 	} `yaml:"display"`
 
 	// Themes are the reviewer's own themes by name.
@@ -108,10 +111,11 @@ type Config struct {
 	// .gitattributes (linguist-generated).
 	Generated []string `yaml:"generated"`
 
-	// FileTypes maps a file-name pattern to how its code units are found:
-	// go, json, indentation or lines; go and json also set its colours. A
-	// pattern with a slash matches the path from the repository root,
-	// otherwise just the file name; a bare extension, .pxlvl, is *.pxlvl.
+	// FileTypes maps a file-name pattern to how its code units are found,
+	// go, json, indentation or lines, or to a language, which sets its
+	// colours and its units: typescript, yaml, bash. A pattern with a slash
+	// matches the path from the repository root, otherwise just the file
+	// name; a bare extension, .pxlvl, is *.pxlvl.
 	FileTypes map[string]string `yaml:"fileTypes"`
 }
 
@@ -229,6 +233,7 @@ func Default() Config {
 	config.Display.FontSize = 14
 	config.Display.Layout = "unified"
 	config.Display.Theme = "dark"
+	config.Display.ColourMaxKB = scope.DefaultSettings.ColourMaxBytes >> 10
 	config.Themes = map[string]Theme{}
 	config.AI.Explain.Change = "Explain what this change does and why it might have been made. Point out anything that looks wrong."
 	config.AI.Explain.Unit = "Explain what this code does: its purpose, how it works, and what uses it. Point out anything surprising."
@@ -254,6 +259,7 @@ func (config Config) Scope() scope.Settings {
 		IndentationMaxLines: config.Context.Indentation.MaxLines,
 		TabWidth:            config.Display.TabWidth,
 		FileTypes:           map[string]scope.Kind{},
+		ColourMaxBytes:      config.Display.ColourMaxKB << 10,
 	}
 	for pattern, kind := range config.FileTypes {
 		settings.FileTypes[pattern] = scope.Kind(kind)
@@ -461,6 +467,9 @@ func (config Config) validate() error {
 	if config.Display.FontSize < 6 {
 		return fmt.Errorf("display.fontSize is %g; it must be at least 6", config.Display.FontSize)
 	}
+	if config.Display.ColourMaxKB < 0 {
+		return fmt.Errorf("display.colourMaxKB is %d; use 0 or more", config.Display.ColourMaxKB)
+	}
 	if !slices.Contains([]string{"unified", "split"}, config.Display.Layout) {
 		return fmt.Errorf("display.layout is %q; use unified or split", config.Display.Layout)
 	}
@@ -476,8 +485,8 @@ func (config Config) validate() error {
 		if _, err := path.Match(pattern, ""); err != nil {
 			return fmt.Errorf("fileTypes: %q is not a valid pattern", pattern)
 		}
-		if !slices.Contains(scope.Kinds, scope.Kind(kind)) {
-			return fmt.Errorf("fileTypes: %q maps to %q; use one of go, json, indentation, lines", pattern, kind)
+		if !scope.Valid(scope.Kind(kind)) {
+			return fmt.Errorf("fileTypes: %q maps to %q; use go, json, indentation, lines, or a language such as typescript, yaml or bash", pattern, kind)
 		}
 	}
 	return nil
