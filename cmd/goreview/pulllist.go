@@ -11,13 +11,14 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 
+	"github.com/wolfgarnet/goreview/coreframe/widgets"
 	"github.com/wolfgarnet/goreview/github"
 )
 
 // pullList is the panel under the code listing open pull requests: a
 // filter above the list. Read again each time it opens.
 type pullList struct {
-	panel *fixedHeight
+	panel *widgets.FixedHeight
 	title *widget.Text
 	input *widget.TextInput
 	list  *widget.List
@@ -75,7 +76,7 @@ func (app *app) newPullList(face *text.Face) {
 		)),
 	)
 	row.AddChild(panel.input)
-	panel.list = app.newList(face, 0,
+	panel.list = app.kit.List(face, 0,
 		func(entry any) string { return app.pullLabel(entry.(github.Listed), time.Now()) },
 		func(entry any) {
 			if panel.following {
@@ -92,7 +93,7 @@ func (app *app) newPullList(face *text.Face) {
 		)),
 	)
 	container.AddChild(panel.title, row, panel.list)
-	panel.panel = newResizable(container, int(320*scale), scale, &app.theme)
+	panel.panel = widgets.NewResizable(container, int(320*scale), scale, &app.theme.Theme)
 }
 
 // pullLabel is one row: number, title, author, age, and marks for a draft,

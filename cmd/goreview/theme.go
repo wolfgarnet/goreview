@@ -9,6 +9,7 @@ import (
 	"github.com/ebitenui/ebitenui/widget"
 
 	"github.com/wolfgarnet/goreview/config"
+	"github.com/wolfgarnet/goreview/coreframe/widgets"
 	"github.com/wolfgarnet/goreview/themes"
 )
 
@@ -17,6 +18,7 @@ import (
 func (app *app) startTheme(theme themes.Theme) {
 	app.palette = theme
 	app.theme = app.palette.Live()
+	app.kit = widgets.Kit{Theme: &app.theme.Theme, Scale: app.scale}
 }
 
 // switchTheme colours the window with another theme, keeping everything

@@ -10,6 +10,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 
 	"github.com/wolfgarnet/goreview/coreframe/markdown"
+	"github.com/wolfgarnet/goreview/coreframe/widgets"
 	"github.com/wolfgarnet/goreview/session"
 )
 
@@ -22,10 +23,10 @@ type commitPicker struct {
 	commitRange session.Range
 	entries     []any
 	list        *widget.List
-	panel       *fixedHeight
+	panel       *widgets.FixedHeight
 	// placeholder stands in the left column's first row when there is no
 	// picker, so the file list stays in the row that stretches.
-	placeholder *fixedHeight
+	placeholder *widgets.FixedHeight
 	rowHeight   int
 	// choice is the entry picked: 0 for all, then the commits in order,
 	// then the uncommitted changes.
@@ -61,7 +62,7 @@ func (entry *pickerEntry) text(mark func(text string) string) string {
 func (app *app) newCommitPicker(face *text.Face) {
 	picker := &commitPicker{}
 	app.picker = picker
-	picker.list = app.newList(face, 0,
+	picker.list = app.kit.List(face, 0,
 		func(entry any) string { return entry.(*pickerEntry).text(app.listMark) },
 		func(entry any) {
 			if picker.following {
@@ -75,7 +76,7 @@ func (app *app) newCommitPicker(face *text.Face) {
 		},
 		widget.ListOpts.EntryProcessBBCode(true), // the hashes take their own colour
 	)
-	picker.panel = &fixedHeight{Container: widget.NewContainer(
+	picker.panel = &widgets.FixedHeight{Container: widget.NewContainer(
 		widget.ContainerOpts.Layout(widget.NewGridLayout(
 			widget.GridLayoutOpts.Columns(1),
 			widget.GridLayoutOpts.Stretch([]bool{true}, []bool{true}),
@@ -83,7 +84,7 @@ func (app *app) newCommitPicker(face *text.Face) {
 		)),
 	)}
 	picker.panel.AddChild(picker.list)
-	picker.placeholder = &fixedHeight{Container: widget.NewContainer()}
+	picker.placeholder = &widgets.FixedHeight{Container: widget.NewContainer()}
 	metrics := (*face).Metrics()
 	picker.rowHeight = int(metrics.HAscent+metrics.HDescent) + int(8*app.scale)
 }
@@ -139,7 +140,7 @@ func (app *app) setRange(commitRange session.Range) bool {
 
 	app.left.RemoveChildren()
 	if len(picker.entries) > 0 {
-		picker.panel.height = min(len(picker.entries), maxPickerRows)*picker.rowHeight + int(2*app.scale)
+		picker.panel.Height = min(len(picker.entries), maxPickerRows)*picker.rowHeight + int(2*app.scale)
 		app.left.AddChild(picker.panel)
 		picker.following = true
 		picker.list.SetSelectedEntry(picker.entries[picker.choice])

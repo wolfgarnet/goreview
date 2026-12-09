@@ -1,4 +1,4 @@
-package main
+package widgets
 
 import (
 	stdimage "image"
@@ -10,19 +10,19 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 )
 
-// tooltipColumns is where a tooltip's text breaks onto the next line: its
+// TooltipColumns is where a tooltip's text breaks onto the next line: its
 // text doesn't wrap by itself, so a sentence would run off the window.
-const tooltipColumns = 52
+const TooltipColumns = 52
 
-// tooltipDelay is how long the mouse rests on a widget before its tooltip
+// TooltipDelay is how long the mouse rests on a widget before its tooltip
 // shows.
-const tooltipDelay = 600 * time.Millisecond
+const TooltipDelay = 600 * time.Millisecond
 
-// tooltip is what a widget does, shown on a small card while the mouse
+// Tooltip is what a widget does, shown on a small card while the mouse
 // rests on it. Padding and offset follow the window's scale.
-func (app *app) tooltip(face *text.Face, label string) *widget.ToolTip {
-	theme := app.theme
-	scale := app.scale
+func (kit Kit) Tooltip(face *text.Face, label string) *widget.ToolTip {
+	theme := kit.Theme
+	scale := kit.Scale
 	card := widget.NewContainer(
 		widget.ContainerOpts.BackgroundImage(image.NewBorderedNineSliceColor(theme.TooltipBackground, theme.Border, max(1, int(scale)))),
 		widget.ContainerOpts.AutoDisableChildren(),
@@ -30,20 +30,20 @@ func (app *app) tooltip(face *text.Face, label string) *widget.ToolTip {
 			Top: int(5 * scale), Bottom: int(5 * scale), Left: int(10 * scale), Right: int(10 * scale),
 		}))),
 	)
-	card.AddChild(widget.NewText(widget.TextOpts.Text(wrapWords(label, tooltipColumns), face, theme.Text)))
+	card.AddChild(widget.NewText(widget.TextOpts.Text(WrapWords(label, TooltipColumns), face, theme.Text)))
 	return widget.NewToolTip(
 		widget.ToolTipOpts.Content(card),
-		widget.ToolTipOpts.Delay(tooltipDelay),
+		widget.ToolTipOpts.Delay(TooltipDelay),
 		widget.ToolTipOpts.Offset(stdimage.Pt(0, int(20*scale))),
 		widget.ToolTipOpts.ContentOriginHorizontal(widget.TOOLTIP_ANCHOR_START),
 		widget.ToolTipOpts.ContentOriginVertical(widget.TOOLTIP_ANCHOR_START),
 	)
 }
 
-// wrapWords breaks text into lines of at most columns characters, between
+// WrapWords breaks text into lines of at most columns characters, between
 // words only: a word longer than that is left whole, as a broken name
 // reads worse than a ragged edge.
-func wrapWords(text string, columns int) string {
+func WrapWords(text string, columns int) string {
 	var lines []string
 	line := ""
 	for _, word := range strings.Fields(text) {

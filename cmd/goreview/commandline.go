@@ -14,9 +14,10 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/vector"
 
 	"github.com/wolfgarnet/goreview/codeview"
+	"github.com/wolfgarnet/goreview/coreframe/keys"
 	"github.com/wolfgarnet/goreview/coreframe/palette"
+	"github.com/wolfgarnet/goreview/coreframe/textedit/editor"
 	"github.com/wolfgarnet/goreview/store"
-	"github.com/wolfgarnet/goreview/textedit/editor"
 )
 
 // Sizes of the command line.
@@ -462,9 +463,9 @@ func (app *app) updateCommandLine(typing bool) bool {
 		// at a line number.
 		switch {
 		case typing:
-		case controlKeyPressed(ebiten.KeyP):
+		case keys.ControlPressed(ebiten.KeyP):
 			app.openCommandLine()
-		case controlKeyPressed(ebiten.KeyG):
+		case keys.ControlPressed(ebiten.KeyG):
 			app.openCommandLine()
 			line.input.SetText(":")
 			line.input.Text().SetCaret(1, false)

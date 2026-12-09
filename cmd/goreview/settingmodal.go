@@ -13,7 +13,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 
 	"github.com/wolfgarnet/goreview/config"
-	"github.com/wolfgarnet/goreview/textedit/editor"
+	"github.com/wolfgarnet/goreview/coreframe/textedit/editor"
 )
 
 // thisRun names a value set on the command line, which lasts until
@@ -323,38 +323,10 @@ func (app *app) refreshModal() {
 	modal := app.settingModal
 	page := app.settingsPage
 	for index, button := range modal.targets {
-		button.SetImage(app.choiceImage(index == page.target))
+		button.SetImage(app.kit.ChoiceImage(index == page.target))
 	}
 	for index, button := range modal.buttons {
-		button.SetImage(app.choiceImage(modal.choices[index] == modal.chosen))
-	}
-}
-
-// choiceImage is a choice's look in the modal: picked, it stands out, so
-// the value saved is plain to see.
-func (app *app) choiceImage(picked bool) *widget.ButtonImage {
-	theme := app.theme
-	if picked {
-		return buttonImage(theme.Picked, theme.PickedHover, theme.PickedPressed)
-	}
-	return app.toggleImage(false)
-}
-
-// toggleImage is a button's look as one of a set: brighter when chosen,
-// and every button's look at rest.
-func (app *app) toggleImage(active bool) *widget.ButtonImage {
-	theme := app.theme
-	if active {
-		return buttonImage(theme.ButtonOn, theme.ButtonOnHover, theme.ButtonOnPressed)
-	}
-	return buttonImage(theme.Button, theme.ButtonHover, theme.ButtonPressed)
-}
-
-func buttonImage(idle color.Color, hover color.Color, pressed color.Color) *widget.ButtonImage {
-	return &widget.ButtonImage{
-		Idle:    image.NewNineSliceColor(idle),
-		Hover:   image.NewNineSliceColor(hover),
-		Pressed: image.NewNineSliceColor(pressed),
+		button.SetImage(app.kit.ChoiceImage(modal.choices[index] == modal.chosen))
 	}
 }
 

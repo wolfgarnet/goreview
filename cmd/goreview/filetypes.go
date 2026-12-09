@@ -12,9 +12,9 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 	"gopkg.in/yaml.v3"
 
+	"github.com/wolfgarnet/goreview/coreframe/textedit/editor"
 	"github.com/wolfgarnet/goreview/scope"
 	"github.com/wolfgarnet/goreview/syntax"
-	"github.com/wolfgarnet/goreview/textedit/editor"
 )
 
 // fileTypesKey is the setting edited as rows rather than as YAML.
@@ -266,9 +266,9 @@ func (app *app) buildFileTypes() {
 			})
 			switch {
 			case each.kind == picked && each.own:
-				button.SetImage(app.choiceImage(true))
+				button.SetImage(app.kit.ChoiceImage(true))
 			case each.kind == picked:
-				button.SetImage(app.toggleImage(true)) // inherited: lit, not picked
+				button.SetImage(app.kit.ToggleImage(true)) // inherited: lit, not picked
 			}
 			line.AddChild(button)
 		}
@@ -296,7 +296,7 @@ func (app *app) buildFileTypes() {
 			app.buildFileTypes()
 		})
 		if picked == typesEditor.adding {
-			button.SetImage(app.choiceImage(true))
+			button.SetImage(app.kit.ChoiceImage(true))
 		}
 		adding.AddChild(button)
 	}

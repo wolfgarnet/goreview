@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/wolfgarnet/goreview/coreframe/widgets"
 	"github.com/wolfgarnet/goreview/themes"
 )
 
@@ -23,7 +24,7 @@ func TestModalRect(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			assert.Equal(t, test.want, modalRect(test.area, modalMargin))
+			assert.Equal(t, test.want, widgets.ModalRect(test.area, widgets.ModalMargin))
 		})
 	}
 }

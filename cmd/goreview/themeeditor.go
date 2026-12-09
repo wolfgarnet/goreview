@@ -16,10 +16,12 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 
 	"github.com/wolfgarnet/goreview/config"
+	"github.com/wolfgarnet/goreview/coreframe/keys"
 	"github.com/wolfgarnet/goreview/coreframe/look"
 	"github.com/wolfgarnet/goreview/coreframe/palette"
+	"github.com/wolfgarnet/goreview/coreframe/textedit/editor"
+	"github.com/wolfgarnet/goreview/coreframe/widgets"
 	"github.com/wolfgarnet/goreview/syntax"
-	"github.com/wolfgarnet/goreview/textedit/editor"
 	"github.com/wolfgarnet/goreview/themes"
 )
 
@@ -122,7 +124,7 @@ func (app *app) newThemeEditor(face *text.Face) {
 		row.AddChild(child)
 		return row
 	}
-	editorPage.list = app.newList(face, 0,
+	editorPage.list = app.kit.List(face, 0,
 		func(entry any) string { return app.themeRowLabel(entry.(*themeRow)) },
 		func(entry any) {
 			// The list tells of a selection after the update, so this also
@@ -170,7 +172,7 @@ func (app *app) newThemeEditor(face *text.Face) {
 	editorPage.lineField = field(editorPage.line)
 	editorPage.page.AddChild(editorPage.title, editorPage.themes, field(editorPage.input), editorPage.list,
 		editorPage.detail, editorPage.lineField, editorPage.status, targets, actions)
-	editorPage.ui = app.newWindowModal(editorPage.page)
+	editorPage.ui = app.kit.WindowModal(editorPage.page)
 }
 
 // openThemeEditor edits the theme in use. A built-in theme is edited by a
@@ -263,7 +265,7 @@ func (app *app) buildThemeButtons() {
 	for _, name := range slices.Sorted(maps.Keys(app.settings.Themes)) {
 		button := app.newButton(editorPage.face, name, "Edit "+name+".", func() { app.switchEditedTheme(name) })
 		if name == editorPage.edit.name {
-			button.SetImage(app.choiceImage(true))
+			button.SetImage(app.kit.ChoiceImage(true))
 		}
 		editorPage.themes.AddChild(button)
 	}
@@ -822,7 +824,7 @@ func (app *app) refreshThemeTargets() {
 		editorPage.page.RequestRelayout()
 	}
 	for index, button := range editorPage.targets {
-		button.SetImage(app.choiceImage(index == editorPage.target))
+		button.SetImage(app.kit.ChoiceImage(index == editorPage.target))
 	}
 }
 
@@ -856,10 +858,10 @@ func (app *app) updateThemeEditor() {
 	case editorPage.picking && (inpututil.IsKeyJustPressed(ebiten.KeyEnter) || inpututil.IsKeyJustPressed(ebiten.KeyNumpadEnter)):
 		app.acceptThemeEdit()
 		return
-	case controlKeyPressed(ebiten.KeyP) && editorPage.editing == nil:
+	case keys.ControlPressed(ebiten.KeyP) && editorPage.editing == nil:
 		app.openPicker()
 		return
-	case controlKeyPressed(ebiten.KeyS):
+	case keys.ControlPressed(ebiten.KeyS):
 		if editorPage.editing != nil {
 			app.acceptThemeEdit()
 		}
@@ -928,7 +930,7 @@ func (app *app) updateThemeEditor() {
 // onSwatch says whether a point in the list is on a row's swatch.
 func (app *app) onSwatch(point stdimage.Point) bool {
 	editorPage := app.themeEditor
-	swatchEnd := float64(editorPage.list.GetWidget().Rect.Min.X) + entryPadding*app.scale + text.Advance("███ ", *editorPage.face)
+	swatchEnd := float64(editorPage.list.GetWidget().Rect.Min.X) + widgets.EntryPadding*app.scale + text.Advance("███ ", *editorPage.face)
 	return float64(point.X) < swatchEnd
 }
 

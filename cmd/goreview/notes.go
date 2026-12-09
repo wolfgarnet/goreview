@@ -11,9 +11,9 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 
 	"github.com/wolfgarnet/goreview/coreframe/atomicfile"
+	"github.com/wolfgarnet/goreview/coreframe/textedit/editor"
 	"github.com/wolfgarnet/goreview/export"
 	"github.com/wolfgarnet/goreview/review"
-	"github.com/wolfgarnet/goreview/textedit/editor"
 )
 
 // noteEditor is the row under the code view where a note is written. It is

@@ -11,6 +11,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 
+	"github.com/wolfgarnet/goreview/coreframe/keys"
 	"github.com/wolfgarnet/goreview/coreframe/look"
 	"github.com/wolfgarnet/goreview/themes"
 )
@@ -157,7 +158,7 @@ func (app *app) newHelpPage(face *text.Face) {
 	row.AddChild(help.input)
 	help.area = widget.NewTextArea(
 		widget.TextAreaOpts.ScrollContainerImage(&widget.ScrollContainerImage{Idle: background, Disabled: background, Mask: background}),
-		widget.TextAreaOpts.SliderParams(app.sliderParams()),
+		widget.TextAreaOpts.SliderParams(app.kit.SliderParams()),
 		widget.TextAreaOpts.ShowVerticalScrollbar(),
 		widget.TextAreaOpts.VerticalScrollMode(widget.ScrollBeginning),
 		widget.TextAreaOpts.FontFace(face),
@@ -174,7 +175,7 @@ func (app *app) newHelpPage(face *text.Face) {
 		)),
 	)
 	help.page.AddChild(title, row, help.area)
-	help.ui = app.newWindowModal(help.page)
+	help.ui = app.kit.WindowModal(help.page)
 }
 
 // helpText is the keys matching filter, each section under its heading,
@@ -264,17 +265,7 @@ func (app *app) closeHelpPage() {
 // helpKeyPressed is ? or F1. ? is matched as typed, so other keyboard
 // layouts work.
 func helpKeyPressed() bool {
-	return typedCharacter('?') || inpututil.IsKeyJustPressed(ebiten.KeyF1)
-}
-
-// typedCharacter says whether a character was typed this tick.
-func typedCharacter(character rune) bool {
-	for _, input := range ebiten.AppendInputChars(nil) {
-		if input == character {
-			return true
-		}
-	}
-	return false
+	return keys.Typed('?') || inpututil.IsKeyJustPressed(ebiten.KeyF1)
 }
 
 // updateHelpPage runs instead of the window's update while the help is

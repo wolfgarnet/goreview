@@ -14,6 +14,7 @@ import (
 	"github.com/wolfgarnet/goreview/ask"
 	"github.com/wolfgarnet/goreview/codeview"
 	"github.com/wolfgarnet/goreview/coreframe/markdown"
+	"github.com/wolfgarnet/goreview/coreframe/widgets"
 	"github.com/wolfgarnet/goreview/diff"
 	"github.com/wolfgarnet/goreview/export"
 	"github.com/wolfgarnet/goreview/groups"
@@ -389,7 +390,7 @@ func (app *app) pickGroupRow(row *groupRow) {
 // list from column, after the entry's padding.
 func (app *app) onListColumns(column int, count int) bool {
 	x, _ := ebiten.CursorPosition()
-	left := float64(app.list.GetWidget().Rect.Min.X) + entryPadding*app.scale + float64(column)*app.listCharacter
+	left := float64(app.list.GetWidget().Rect.Min.X) + widgets.EntryPadding*app.scale + float64(column)*app.listCharacter
 	return float64(x) >= left-2*app.scale && float64(x) < left+float64(count)*app.listCharacter
 }
 
@@ -486,8 +487,8 @@ func (app *app) refreshGroups() {
 // status line while there is something to say.
 func (app *app) refreshToggle() {
 	grouper := app.grouper
-	grouper.byRows.SetImage(app.toggleImage(grouper.byGroup))
-	grouper.byFile.SetImage(app.toggleImage(!grouper.byGroup))
+	grouper.byRows.SetImage(app.kit.ToggleImage(grouper.byGroup))
+	grouper.byFile.SetImage(app.kit.ToggleImage(!grouper.byGroup))
 	zoom := ""
 	if deepest := deepestGroup(grouper.nodes); grouper.byGroup && deepest > 1 {
 		zoom = fmt.Sprintf("Level %d of %d · - +", grouper.level, deepest)

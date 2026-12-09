@@ -16,6 +16,7 @@ import (
 	"github.com/wolfgarnet/goreview/ask"
 	"github.com/wolfgarnet/goreview/codeview"
 	"github.com/wolfgarnet/goreview/coreframe/markdown"
+	"github.com/wolfgarnet/goreview/coreframe/widgets"
 	"github.com/wolfgarnet/goreview/github"
 	"github.com/wolfgarnet/goreview/navigate"
 	"github.com/wolfgarnet/goreview/review"
@@ -38,7 +39,7 @@ type discussionEntry struct {
 // discussionPanel lists everything said on the pull request, under the
 // code: one line an entry, the one selected in full under them.
 type discussionPanel struct {
-	panel *fixedHeight
+	panel *widgets.FixedHeight
 	title *widget.Text
 	list  *widget.List
 	area  *widget.TextArea
@@ -66,17 +67,17 @@ func (app *app) newDiscussionPanel(face *text.Face) {
 		widget.TextOpts.Text("", face, theme.Dim),
 		widget.TextOpts.Padding(&widget.Insets{Left: int(10 * scale), Top: int(4 * scale), Bottom: int(4 * scale)}),
 	)
-	panel.list = app.newList(face, 0,
+	panel.list = app.kit.List(face, 0,
 		func(entry any) string { return entry.(*discussionEntry).line(time.Now()) },
 		func(entry any) { app.selectDiscussion(entry.(*discussionEntry)) },
 		widget.ListOpts.AllowReselect(),
 	)
-	listBox := &fixedHeight{
+	listBox := &widgets.FixedHeight{
 		Container: widget.NewContainer(widget.ContainerOpts.Layout(widget.NewGridLayout(
 			widget.GridLayoutOpts.Columns(1),
 			widget.GridLayoutOpts.Stretch([]bool{true}, []bool{true}),
 		))),
-		height: int(140 * scale),
+		Height: int(140 * scale),
 	}
 	listBox.AddChild(panel.list)
 	// The entry read in full sits on a lighter background, set apart from
@@ -85,7 +86,7 @@ func (app *app) newDiscussionPanel(face *text.Face) {
 	panel.area = widget.NewTextArea(
 		widget.TextAreaOpts.ContainerOpts(widget.ContainerOpts.WidgetOpts(widget.WidgetOpts.MinSize(0, int(60*scale)))),
 		widget.TextAreaOpts.ScrollContainerImage(&widget.ScrollContainerImage{Idle: detail, Disabled: detail, Mask: detail}),
-		widget.TextAreaOpts.SliderParams(app.sliderParams()),
+		widget.TextAreaOpts.SliderParams(app.kit.SliderParams()),
 		widget.TextAreaOpts.ShowVerticalScrollbar(),
 		widget.TextAreaOpts.VerticalScrollMode(widget.ScrollBeginning),
 		widget.TextAreaOpts.FontFace(face),
@@ -116,7 +117,7 @@ func (app *app) newDiscussionPanel(face *text.Face) {
 	)))
 	header.AddChild(panel.title, panel.unresolved, panel.bots)
 	container.AddChild(header, listBox, panel.area)
-	panel.panel = newResizable(container, int(360*scale), scale, &app.theme)
+	panel.panel = widgets.NewResizable(container, int(360*scale), scale, &app.theme.Theme)
 	app.discussion = panel
 }
 

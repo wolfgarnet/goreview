@@ -13,6 +13,7 @@ import (
 
 	"github.com/wolfgarnet/goreview/codeview"
 	"github.com/wolfgarnet/goreview/coreframe/markdown"
+	"github.com/wolfgarnet/goreview/coreframe/widgets"
 	"github.com/wolfgarnet/goreview/github"
 	"github.com/wolfgarnet/goreview/review"
 	"github.com/wolfgarnet/goreview/session"
@@ -56,7 +57,7 @@ type pullRequest struct {
 	viewed viewMarks
 
 	banner      *widget.Text
-	description *fixedHeight
+	description *widgets.FixedHeight
 	area        *widget.TextArea
 	open        bool
 	list        *pullList
@@ -152,7 +153,7 @@ func (app *app) usePull(directory string, folder string, opened github.Opened, d
 	pull.area = widget.NewTextArea(
 		widget.TextAreaOpts.ContainerOpts(widget.ContainerOpts.WidgetOpts(widget.WidgetOpts.MinSize(0, int(60*scale)))),
 		widget.TextAreaOpts.ScrollContainerImage(&widget.ScrollContainerImage{Idle: background, Disabled: background, Mask: background}),
-		widget.TextAreaOpts.SliderParams(app.sliderParams()),
+		widget.TextAreaOpts.SliderParams(app.kit.SliderParams()),
 		widget.TextAreaOpts.ShowVerticalScrollbar(),
 		widget.TextAreaOpts.VerticalScrollMode(widget.ScrollBeginning),
 		widget.TextAreaOpts.FontFace(face),
@@ -168,7 +169,7 @@ func (app *app) usePull(directory string, folder string, opened github.Opened, d
 		)),
 	)
 	container.AddChild(title, pull.area)
-	pull.description = newResizable(container, int(320*scale), scale, &app.theme)
+	pull.description = widgets.NewResizable(container, int(320*scale), scale, &app.theme.Theme)
 
 	app.newPullList(face)
 	app.newSendPanel(face)

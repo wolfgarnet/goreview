@@ -37,23 +37,3 @@ func TestCreature(t *testing.T) {
 		assert.Equal(t, before[2] != now[2], before[3] != now[3], "frame %d: body and hem move together", frame)
 	}
 }
-
-func TestGripSize(t *testing.T) {
-	tests := []struct {
-		name      string
-		reach     int
-		scale     float64
-		length    float32
-		thickness float32
-	}{
-		{"at scale 1", 6, 1, 52, 3},
-		{"at scale 2", 12, 2, 104, 6},
-	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			length, thickness := gripSize(test.reach, test.scale)
-			assert.Equal(t, test.length, length)
-			assert.Equal(t, test.thickness, thickness)
-		})
-	}
-}

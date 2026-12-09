@@ -10,18 +10,14 @@ import (
 	"strings"
 
 	"github.com/ebitenui/ebitenui/image"
-	"github.com/ebitenui/ebitenui/input"
 	"github.com/ebitenui/ebitenui/widget"
-	"github.com/hajimehoshi/ebiten/v2"
-	"github.com/hajimehoshi/ebiten/v2/inpututil"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
-	"github.com/hajimehoshi/ebiten/v2/vector"
 
 	"github.com/wolfgarnet/goreview/codeview"
+	"github.com/wolfgarnet/goreview/coreframe/widgets"
 	"github.com/wolfgarnet/goreview/diff"
 	"github.com/wolfgarnet/goreview/navigate"
 	"github.com/wolfgarnet/goreview/review"
-	"github.com/wolfgarnet/goreview/themes"
 )
 
 // maxReferences caps the references list; more are counted, not listed.
@@ -58,7 +54,7 @@ type navigator struct {
 	// opened; nil places none.
 	rangeNotes func() []review.RangeNote
 
-	panel      *fixedHeight
+	panel      *widgets.FixedHeight
 	panelTitle *widget.Text
 	list       *widget.List
 	panelOpen  bool
@@ -67,197 +63,6 @@ type navigator struct {
 type indexResult struct {
 	index *navigate.Index
 	err   error
-}
-
-// fixedHeight wraps a container, reporting a fixed preferred height: a list
-// otherwise asks for room for every entry and pushes the code off screen.
-// A resizable one is a pane under the code whose top edge can be dragged.
-type fixedHeight struct {
-	*widget.Container
-	height int
-
-	resizable bool
-	// grab is how far down from the top edge a drag can start; minimum is
-	// the lowest it can be made.
-	grab    int
-	minimum int
-	// keepCode is how much of the window above is never covered.
-	keepCode    int
-	dragging    bool
-	dragStart   int
-	heightStart int
-	hovering    bool
-	// scale sizes the grip; theme colours it, the app's own, so it follows
-	// a change.
-	scale float64
-	theme *themes.Theme
-}
-
-// newResizable is a pane under the code with a draggable top edge. Its
-// height lasts while the tool runs, so closing and opening it keeps it.
-func newResizable(container *widget.Container, height int, scale float64, theme *themes.Theme) *fixedHeight {
-	return &fixedHeight{
-		Container: container,
-		height:    height,
-		resizable: true,
-		scale:     scale,
-		theme:     theme,
-		grab:      int(6 * scale),
-		minimum:   int(80 * scale),
-		keepCode:  int(160 * scale),
-	}
-}
-
-func (wrapper *fixedHeight) PreferredSize() (int, int) {
-	width, _ := wrapper.Container.PreferredSize()
-	return width, wrapper.height
-}
-
-// Update drags the top edge before the panel's own widgets see the mouse.
-func (wrapper *fixedHeight) Update(updateObject *widget.UpdateObject) {
-	if wrapper.resizable {
-		wrapper.resize(updateObject)
-	}
-	wrapper.Container.Update(updateObject)
-}
-
-func (wrapper *fixedHeight) resize(updateObject *widget.UpdateObject) {
-	rect := wrapper.GetWidget().Rect
-	cursorX, cursorY := ebiten.CursorPosition()
-	onEdge := cursorX >= rect.Min.X && cursorX < rect.Max.X && cursorY >= rect.Min.Y && cursorY < rect.Min.Y+wrapper.grab
-	if onEdge && inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
-		wrapper.dragging, wrapper.dragStart, wrapper.heightStart = true, cursorY, wrapper.height
-	}
-	if wrapper.dragging {
-		if !ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft) {
-			wrapper.dragging = false
-		} else {
-			height := wrapper.heightStart + wrapper.dragStart - cursorY
-			if parent := wrapper.GetWidget().Parent(); parent != nil {
-				height = min(height, parent.Rect.Dy()-wrapper.keepCode)
-			}
-			height = max(height, wrapper.minimum)
-			if height != wrapper.height {
-				wrapper.height = height
-				updateObject.RelayoutRequested = true
-			}
-		}
-	}
-	// Every tick: the UI puts the cursor back to the arrow on each update.
-	wrapper.hovering = onEdge || wrapper.dragging
-	if wrapper.hovering {
-		input.SetCursorShape(input.CURSOR_NSRESIZE)
-	}
-}
-
-// sideWidth wraps the left column, reporting a width the reviewer sets by
-// dragging the gap to its right. The gap belongs to no widget, so a drag
-// there takes nothing from the list's scrollbar or the code.
-type sideWidth struct {
-	*widget.Container
-	width int
-	// gap is the space to the right where a drag starts; minimum the
-	// narrowest it gets; keepCode how much of the window it leaves.
-	gap        int
-	minimum    int
-	keepCode   int
-	dragging   bool
-	dragStart  int
-	widthStart int
-	hovering   bool
-	// scale sizes the grip; theme colours it, the app's own, so it follows
-	// a change.
-	scale float64
-	theme *themes.Theme
-}
-
-func newSideWidth(container *widget.Container, width int, gap int, scale float64, theme *themes.Theme) *sideWidth {
-	return &sideWidth{
-		Container: container,
-		width:     width,
-		gap:       gap,
-		scale:     scale,
-		theme:     theme,
-		minimum:   int(160 * scale),
-		keepCode:  int(400 * scale),
-	}
-}
-
-func (wrapper *sideWidth) PreferredSize() (int, int) {
-	_, height := wrapper.Container.PreferredSize()
-	return wrapper.width, height
-}
-
-// Update drags the right edge before the column's own widgets see the
-// mouse.
-func (wrapper *sideWidth) Update(updateObject *widget.UpdateObject) {
-	rect := wrapper.GetWidget().Rect
-	cursorX, cursorY := ebiten.CursorPosition()
-	onEdge := cursorY >= rect.Min.Y && cursorY < rect.Max.Y && cursorX >= rect.Max.X && cursorX < rect.Max.X+wrapper.gap
-	if onEdge && inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
-		wrapper.dragging, wrapper.dragStart, wrapper.widthStart = true, cursorX, wrapper.width
-	}
-	if wrapper.dragging {
-		if !ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft) {
-			wrapper.dragging = false
-		} else {
-			width := wrapper.widthStart + cursorX - wrapper.dragStart
-			if parent := wrapper.GetWidget().Parent(); parent != nil {
-				width = min(width, parent.Rect.Dx()-wrapper.keepCode)
-			}
-			width = max(width, wrapper.minimum)
-			if width != wrapper.width {
-				wrapper.width = width
-				updateObject.RelayoutRequested = true
-			}
-		}
-	}
-	wrapper.hovering = onEdge || wrapper.dragging
-	if wrapper.hovering {
-		input.SetCursorShape(input.CURSOR_EWRESIZE)
-	}
-	if !wrapper.dragging {
-		wrapper.Container.Update(updateObject)
-	}
-}
-
-// gripSize is how long and thick a drag grip is drawn, for an edge where a
-// drag starts within reach pixels: long along the edge, thin across it.
-func gripSize(reach int, scale float64) (float32, float32) {
-	pixel := max(1, int(scale))
-	return float32(reach*8 + 4*pixel), float32(max(2, reach/3) + pixel)
-}
-
-// Render draws a grip in the gap, brighter while the mouse is on it.
-func (wrapper *sideWidth) Render(screen *ebiten.Image) {
-	wrapper.Container.Render(screen)
-	rect := wrapper.GetWidget().Rect
-	shade := wrapper.theme.Border
-	if wrapper.hovering {
-		shade = wrapper.theme.Dim
-	}
-	height, thickness := gripSize(wrapper.gap, wrapper.scale)
-	x := float32(rect.Max.X) + (float32(wrapper.gap)-thickness)/2
-	y := float32(rect.Min.Y) + (float32(rect.Dy())-height)/2
-	vector.DrawFilledRect(screen, x, y, thickness, height, shade, false)
-}
-
-// Render draws a grip on the top edge of a resizable panel, brighter while
-// the mouse is on it.
-func (wrapper *fixedHeight) Render(screen *ebiten.Image) {
-	wrapper.Container.Render(screen)
-	if !wrapper.resizable {
-		return
-	}
-	rect := wrapper.GetWidget().Rect
-	shade := wrapper.theme.Border
-	if wrapper.hovering {
-		shade = wrapper.theme.Dim
-	}
-	width, thickness := gripSize(wrapper.grab, wrapper.scale)
-	x := float32(rect.Min.X) + (float32(rect.Dx())-width)/2
-	y := float32(rect.Min.Y) + (float32(wrapper.grab)-thickness)/2
-	vector.DrawFilledRect(screen, x, y, width, thickness, shade, false)
 }
 
 func (app *app) newNavigator(directory string, face *text.Face) {
@@ -287,7 +92,7 @@ func (app *app) newNavigator(directory string, face *text.Face) {
 		)),
 	)
 	container.AddChild(navigator.panelTitle, navigator.list)
-	navigator.panel = newResizable(container, int(240*scale), scale, &app.theme)
+	navigator.panel = widgets.NewResizable(container, int(240*scale), scale, &app.theme.Theme)
 }
 
 // startIndexing type-checks the module in the background, the changed Go
@@ -536,7 +341,7 @@ func (app *app) closeReferences() {
 }
 
 func (app *app) newReferenceList(face *text.Face) *widget.List {
-	return app.newList(face, 0,
+	return app.kit.List(face, 0,
 		func(entry any) string {
 			reference := entry.(navigate.Reference)
 			return fmt.Sprintf("%s:%d   %s", reference.Path, reference.Line, strings.TrimSpace(reference.Text))

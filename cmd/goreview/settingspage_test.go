@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/wolfgarnet/goreview/config"
+	"github.com/wolfgarnet/goreview/coreframe/widgets"
 	"github.com/wolfgarnet/goreview/themes"
 )
 
@@ -323,10 +324,10 @@ func TestTextBoxAt(t *testing.T) {
 	modal.ui.Container.Render(ebiten.NewImage(800, 600))
 	box := modal.box.GetWidget().Rect
 	require.False(t, box.Empty())
-	assert.True(t, textBoxAt(modal.ui.Container, box.Min.Add(image.Pt(2, 2))), "over the value box")
-	assert.False(t, textBoxAt(modal.ui.Container, image.Pt(1, 1)), "over the dimmed window")
+	assert.True(t, widgets.TextBoxAt(modal.ui.Container, box.Min.Add(image.Pt(2, 2))), "over the value box")
+	assert.False(t, widgets.TextBoxAt(modal.ui.Container, image.Pt(1, 1)), "over the dimmed window")
 	save := modal.save.GetWidget().Rect
-	assert.False(t, textBoxAt(modal.ui.Container, save.Min.Add(image.Pt(2, 2))), "over a button")
+	assert.False(t, widgets.TextBoxAt(modal.ui.Container, save.Min.Add(image.Pt(2, 2))), "over a button")
 }
 
 func TestSettingModalTheme(t *testing.T) {

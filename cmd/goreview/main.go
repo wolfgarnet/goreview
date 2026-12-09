@@ -25,7 +25,6 @@
 package main
 
 import (
-	"bytes"
 	"errors"
 	"flag"
 	"fmt"
@@ -45,14 +44,16 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
-	"golang.org/x/image/font/gofont/gomono"
 
 	"github.com/wolfgarnet/goreview/ask"
 	"github.com/wolfgarnet/goreview/codeview"
 	"github.com/wolfgarnet/goreview/config"
 	"github.com/wolfgarnet/goreview/coreframe/clip"
+	"github.com/wolfgarnet/goreview/coreframe/fonts"
+	"github.com/wolfgarnet/goreview/coreframe/keys"
 	"github.com/wolfgarnet/goreview/coreframe/look"
 	"github.com/wolfgarnet/goreview/coreframe/markdown"
+	"github.com/wolfgarnet/goreview/coreframe/widgets"
 	"github.com/wolfgarnet/goreview/export"
 	"github.com/wolfgarnet/goreview/github"
 	"github.com/wolfgarnet/goreview/review"
@@ -135,7 +136,7 @@ func main() {
 	}
 
 	scale := ebiten.Monitor().DeviceScaleFactor()
-	source, err := text.NewGoTextFaceSource(bytes.NewReader(gomono.TTF))
+	source, err := fonts.Source(0)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -239,6 +240,8 @@ type app struct {
 	// keeps its own copy.
 	palette themes.Theme
 	theme   themes.Theme
+	// kit makes widgets in the house style, coloured by theme.
+	kit widgets.Kit
 	// blockedCancel is what Escape does, instead of cancelling a fetch;
 	// blockedAside is what Enter does, letting the work go on behind the
 	// window; blockedDetail says how the work goes. Each nil for none.
@@ -373,8 +376,8 @@ func newApp(reviewed *review.Review, codeFace *text.GoTextFace, listFace *text.F
 			widget.GridLayoutOpts.Stretch([]bool{true}, []bool{false, false, true}),
 		)),
 	)
-	result.left.AddChild(&fixedHeight{Container: widget.NewContainer()}, widget.NewContainer(), result.list)
-	root.AddChild(newSideWidth(result.left, int(380*scale), int(6*scale), scale, &result.theme))
+	result.left.AddChild(&widgets.FixedHeight{Container: widget.NewContainer()}, widget.NewContainer(), result.list)
+	root.AddChild(widgets.NewSideWidth(result.left, int(380*scale), int(6*scale), scale, &result.theme.Theme))
 	root.AddChild(result.right)
 	// Tab is the text editors' own (it types a tab), not a move between
 	// widgets: nothing in the window is reached by Tab.
@@ -534,7 +537,7 @@ func (app *app) showReview(reviewed *review.Review) {
 
 func (app *app) newFileList(face *text.Face) *widget.List {
 	app.listCharacter = text.Advance("x", *face)
-	return app.newList(face, 0,
+	return app.kit.List(face, 0,
 		func(entry any) string {
 			switch entry := entry.(type) {
 			case *otherNotes:
@@ -578,75 +581,12 @@ func (app *app) newFileList(face *text.Face) *widget.List {
 // list, the first fileBox columns after the entry's padding.
 func (app *app) onFileBox() bool {
 	x, _ := ebiten.CursorPosition()
-	left := float64(app.list.GetWidget().Rect.Min.X) + entryPadding*app.scale
+	left := float64(app.list.GetWidget().Rect.Min.X) + widgets.EntryPadding*app.scale
 	return float64(x) >= left-2*app.scale && float64(x) < left+fileBox*app.listCharacter
-}
-
-// sliderParams styles a scrollbar the tool's way.
-func (app *app) sliderParams() *widget.SliderParams {
-	theme := app.theme
-	track := image.NewNineSliceColor(theme.HeaderBackground)
-	minimumHandle := int(12 * app.scale)
-	return &widget.SliderParams{
-		TrackImage: &widget.SliderTrackImage{Idle: track, Hover: track},
-		HandleImage: &widget.ButtonImage{
-			Idle:    image.NewNineSliceColor(theme.ScrollHandle),
-			Hover:   image.NewNineSliceColor(theme.ScrollHandleHover),
-			Pressed: image.NewNineSliceColor(theme.ScrollHandlePressed),
-		},
-		MinHandleSize: &minimumHandle,
-		TrackPadding:  widget.NewInsetsSimple(int(2 * app.scale)),
-	}
-}
-
-// newList makes a list in the tool's style. A nonzero minimumWidth fixes
-// its narrowest; selected fires when the reviewer picks an entry, and with
-// reselect set, again when they pick the selected one.
-func (app *app) newList(face *text.Face, minimumWidth int, label func(entry any) string, selected func(entry any), extra ...widget.ListOpt) *widget.List {
-	theme := app.theme
-	scale := app.scale
-	panel := image.NewNineSliceColor(theme.HeaderBackground)
-
-	options := []widget.ListOpt{
-		widget.ListOpts.ContainerOpts(widget.ContainerOpts.WidgetOpts(
-			widget.WidgetOpts.MinSize(minimumWidth, 0),
-		)),
-		widget.ListOpts.ScrollContainerImage(&widget.ScrollContainerImage{
-			Idle: panel, Disabled: panel, Mask: panel,
-		}),
-		widget.ListOpts.SliderParams(app.sliderParams()),
-		widget.ListOpts.HideHorizontalSlider(),
-		widget.ListOpts.DisableDefaultKeys(true),
-		widget.ListOpts.EntryFontFace(face),
-		widget.ListOpts.EntryColor(&widget.ListEntryColor{
-			Selected:                   theme.Text,
-			Unselected:                 theme.Dim,
-			SelectedBackground:         theme.ListSelected,
-			SelectingBackground:        theme.ListFocused,
-			SelectingFocusedBackground: theme.ListFocused,
-			SelectedFocusedBackground:  theme.ListSelected,
-			FocusedBackground:          theme.ListFocused,
-			DisabledUnselected:         theme.Dim,
-			DisabledSelected:           theme.Dim,
-			DisabledSelectedBackground: theme.HeaderBackground,
-		}),
-		widget.ListOpts.EntryLabelFunc(label),
-		widget.ListOpts.EntryTextPadding(&widget.Insets{
-			Left: int(entryPadding * scale), Right: int(entryPadding * scale), Top: int(4 * scale), Bottom: int(4 * scale),
-		}),
-		widget.ListOpts.EntryTextPosition(widget.TextPositionStart, widget.TextPositionCenter),
-		widget.ListOpts.EntrySelectedHandler(func(args *widget.ListEntrySelectedEventArgs) {
-			selected(args.Entry)
-		}),
-	}
-	return widget.NewList(append(options, extra...)...)
 }
 
 // fileBox is how many columns of a file's label are its box, "[x] ".
 const fileBox = 4
-
-// entryPadding is the space left of a list entry's text, before scaling.
-const entryPadding = 10
 
 // fileLabel is a file's line in the list: a done mark or its progress, a
 // star when it has new changes still open, its status, and its path,
@@ -760,7 +700,7 @@ func (app *app) Update() error {
 	if !typing && helpKeyPressed() {
 		app.openHelpPage()
 	}
-	if !typing && controlKeyPressed(ebiten.KeyQ) {
+	if !typing && keys.ControlPressed(ebiten.KeyQ) {
 		return ebiten.Termination // checks and notes are saved as made
 	}
 	if app.quitting || app.handleEscape() {

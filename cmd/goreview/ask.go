@@ -15,6 +15,7 @@ import (
 
 	"github.com/wolfgarnet/goreview/ask"
 	"github.com/wolfgarnet/goreview/coreframe/markdown"
+	"github.com/wolfgarnet/goreview/coreframe/widgets"
 	"github.com/wolfgarnet/goreview/export"
 	"github.com/wolfgarnet/goreview/review"
 )
@@ -25,7 +26,7 @@ type askPanel struct {
 	agent    ask.Agent
 	agentErr error
 
-	panel *fixedHeight
+	panel *widgets.FixedHeight
 	title *widget.Text
 	area  *widget.TextArea
 	row   *widget.Container
@@ -128,7 +129,7 @@ func (app *app) newAskPanel(face *text.Face, agent ask.Agent, agentErr error) {
 	panel.area = widget.NewTextArea(
 		widget.TextAreaOpts.ContainerOpts(widget.ContainerOpts.WidgetOpts(widget.WidgetOpts.MinSize(0, int(60*scale)))),
 		widget.TextAreaOpts.ScrollContainerImage(&widget.ScrollContainerImage{Idle: background, Disabled: background, Mask: background}),
-		widget.TextAreaOpts.SliderParams(app.sliderParams()),
+		widget.TextAreaOpts.SliderParams(app.kit.SliderParams()),
 		widget.TextAreaOpts.ShowVerticalScrollbar(),
 		widget.TextAreaOpts.VerticalScrollMode(widget.ScrollEnd),
 		widget.TextAreaOpts.FontFace(face),
@@ -152,7 +153,7 @@ func (app *app) newAskPanel(face *text.Face, agent ask.Agent, agentErr error) {
 		)),
 	)
 	container.AddChild(panel.title, panel.area, buttons)
-	panel.panel = newResizable(container, int(320*scale), scale, &app.theme)
+	panel.panel = widgets.NewResizable(container, int(320*scale), scale, &app.theme.Theme)
 
 	panel.row = widget.NewContainer(
 		widget.ContainerOpts.BackgroundImage(image.NewNineSliceColor(theme.HeaderBackground)),
@@ -525,8 +526,8 @@ func (app *app) askHasKeys() bool {
 func (app *app) newButton(face *text.Face, label string, tooltip string, clicked func()) *widget.Button {
 	theme := app.theme
 	return widget.NewButton(
-		widget.ButtonOpts.WidgetOpts(widget.WidgetOpts.ToolTip(app.tooltip(face, tooltip))),
-		widget.ButtonOpts.Image(app.toggleImage(false)),
+		widget.ButtonOpts.WidgetOpts(widget.WidgetOpts.ToolTip(app.kit.Tooltip(face, tooltip))),
+		widget.ButtonOpts.Image(app.kit.ToggleImage(false)),
 		widget.ButtonOpts.Text(label, face, &widget.ButtonTextColor{Idle: theme.Text, Hover: theme.Text, Pressed: theme.Text, Disabled: theme.Dim}),
 		widget.ButtonOpts.TextPadding(&widget.Insets{Left: int(10 * app.scale), Right: int(10 * app.scale), Top: int(3 * app.scale), Bottom: int(3 * app.scale)}),
 		widget.ButtonOpts.ClickedHandler(func(*widget.ButtonClickedEventArgs) { clicked() }),

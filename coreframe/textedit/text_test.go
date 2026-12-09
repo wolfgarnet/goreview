@@ -238,9 +238,8 @@ func TestUndo(t *testing.T) {
 	assert.Equal(t, maxUndo, undone)
 }
 
-// TestImportsStayShareable keeps the package and its widget free of
-// goreview, to be taken out later: the model takes only the standard
-// library, the widget also ebiten and ebitenui.
+// TestImportsStayShareable keeps the model to the standard library, and
+// the widget to it, ebiten and ebitenui.
 func TestImportsStayShareable(t *testing.T) {
 	allowed := map[string]func(path string) bool{
 		".": func(path string) bool { return !strings.Contains(strings.Split(path, "/")[0], ".") },
@@ -248,7 +247,7 @@ func TestImportsStayShareable(t *testing.T) {
 			return !strings.Contains(strings.Split(path, "/")[0], ".") ||
 				strings.HasPrefix(path, "github.com/hajimehoshi/ebiten/") ||
 				strings.HasPrefix(path, "github.com/ebitenui/ebitenui/") ||
-				path == "github.com/wolfgarnet/goreview/textedit"
+				path == "github.com/wolfgarnet/goreview/coreframe/textedit"
 		},
 	}
 	for folder, allow := range allowed {

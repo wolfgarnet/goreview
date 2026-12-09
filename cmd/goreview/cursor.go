@@ -4,10 +4,9 @@ import (
 	stdimage "image"
 
 	"github.com/ebitenui/ebitenui/input"
-	"github.com/ebitenui/ebitenui/widget"
 	"github.com/hajimehoshi/ebiten/v2"
 
-	"github.com/wolfgarnet/goreview/textedit/editor"
+	"github.com/wolfgarnet/goreview/coreframe/widgets"
 )
 
 // updateTextCursor asks for the text cursor over a box text is typed in,
@@ -20,43 +19,19 @@ func (app *app) updateTextCursor() {
 	var over bool
 	switch {
 	case app.settingModalOpen():
-		over = textBoxAt(app.settingModal.ui.Container, point)
+		over = widgets.TextBoxAt(app.settingModal.ui.Container, point)
 	case app.settingsPageOpen():
-		over = textBoxAt(app.settingsPage.ui.Container, point)
+		over = widgets.TextBoxAt(app.settingsPage.ui.Container, point)
 	case app.helpPageOpen():
-		over = textBoxAt(app.helpPage.ui.Container, point)
+		over = widgets.TextBoxAt(app.helpPage.ui.Container, point)
 	case app.commands != nil && app.commands.open:
 		// The window's UI waits meanwhile, so nothing puts the arrow back.
 		input.SetCursorShape(input.CURSOR_DEFAULT)
 		over = point.In(app.commands.input.GetWidget().Rect)
 	case app.ui != nil:
-		over = textBoxAt(app.ui.Container, point)
+		over = widgets.TextBoxAt(app.ui.Container, point)
 	}
 	if over {
 		input.SetCursorShape(input.CURSOR_TEXT)
 	}
-}
-
-// textBoxAt says a text box shown in the tree under root is at a point. A
-// panel closed is out of the tree, so only what shows is looked at.
-func textBoxAt(root widget.PreferredSizeLocateableWidget, point stdimage.Point) bool {
-	if !root.GetWidget().IsVisible() {
-		return false
-	}
-	switch root.(type) {
-	case *widget.TextInput, *editor.Editor:
-		return point.In(root.GetWidget().Rect)
-	}
-	parent, ok := root.(interface {
-		Children() []widget.PreferredSizeLocateableWidget
-	})
-	if !ok {
-		return false
-	}
-	for _, child := range parent.Children() {
-		if textBoxAt(child, point) {
-			return true
-		}
-	}
-	return false
 }

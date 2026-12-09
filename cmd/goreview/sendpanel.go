@@ -12,8 +12,9 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 
 	"github.com/wolfgarnet/goreview/coreframe/markdown"
+	"github.com/wolfgarnet/goreview/coreframe/textedit/editor"
+	"github.com/wolfgarnet/goreview/coreframe/widgets"
 	"github.com/wolfgarnet/goreview/github"
-	"github.com/wolfgarnet/goreview/textedit/editor"
 	"github.com/wolfgarnet/goreview/themes"
 )
 
@@ -23,7 +24,7 @@ var kinds = []github.Kind{github.KindComment, github.KindApprove, github.KindReq
 // sendPanel is the panel under the code that sends the notes as a review.
 // It shows exactly what will be posted before anything is.
 type sendPanel struct {
-	panel *fixedHeight
+	panel *widgets.FixedHeight
 	title *widget.Text
 	area  *widget.TextArea
 	input *editor.Editor
@@ -71,7 +72,7 @@ func (app *app) newSendPanel(face *text.Face) {
 	panel.area = widget.NewTextArea(
 		widget.TextAreaOpts.ContainerOpts(widget.ContainerOpts.WidgetOpts(widget.WidgetOpts.MinSize(0, int(60*scale)))),
 		widget.TextAreaOpts.ScrollContainerImage(&widget.ScrollContainerImage{Idle: background, Disabled: background, Mask: background}),
-		widget.TextAreaOpts.SliderParams(app.sliderParams()),
+		widget.TextAreaOpts.SliderParams(app.kit.SliderParams()),
 		widget.TextAreaOpts.ShowVerticalScrollbar(),
 		widget.TextAreaOpts.VerticalScrollMode(widget.ScrollBeginning),
 		widget.TextAreaOpts.FontFace(face),
@@ -87,7 +88,7 @@ func (app *app) newSendPanel(face *text.Face) {
 		)),
 	)
 	container.AddChild(panel.title, panel.area, row)
-	panel.panel = newResizable(container, int(280*scale), scale, &app.theme)
+	panel.panel = widgets.NewResizable(container, int(280*scale), scale, &app.theme.Theme)
 }
 
 // openSend plans the review on the pull request's whole diff and opens the

@@ -310,6 +310,39 @@ Differences from the plan:
 - **The code view's right-click menu still uses `tickChecked`.** It is
   goreview's, not chrome.
 
+### Phase 3 — Widgets and faces (done)
+- **`coreframe/widgets`:**
+  - `Kit` holds a `*look.Theme` and the scale, and makes `List`,
+    `SliderParams`, `ToggleImage`, `ChoiceImage`, `Tooltip` and
+    `WindowModal`. goreview's app holds one in `app.kit`, made in
+    `startTheme` from its live theme.
+  - Also moved: `ButtonImage`, `MarginLayout`, `ModalRect`,
+    `ModalMargin`, `WrapWords`, `TextBoxAt`, `EntryPadding`.
+  - `FixedHeight` (with `NewResizable`) and `SideWidth` (with
+    `NewSideWidth`). `FixedHeight.Height` is exported, since goreview
+    sets it.
+- **`coreframe/keys`:** `ControlPressed` and `Typed`.
+- **`coreframe/fonts`:** Go Mono in its four styles, read once.
+  `codeview/faces.go` keeps only the view's cache, and main takes its
+  plain face from there.
+- **`coreframe/textedit`:** moved whole with `git mv`.
+- **`coreframe/example`:** its own small `ebiten.Game`, with a list in a
+  `SideWidth` column, a button with a tooltip, and a count. A test builds
+  it on the dark and the light theme and presses the button, without
+  opening a window. Phase 4b replaces its game with `Window`.
+- **Tests moved with their code:** `WrapWords` and `gripSize` to
+  `widgets`. New tests: the fonts, and the example.
+
+Differences from the plan:
+- **`textedit` moved too.** `TextBoxAt` recognises its editor widget,
+  and the package was already written to be taken out: its own test kept
+  it free of goreview. Moving it was simpler than a hook to name the
+  editor.
+- **Faces are a package of their own, `fonts`, not part of `widgets`.**
+  The code view uses them, and it has no other need of the widgets.
+- **The example shows its count in a text, not on the button.** A
+  button's label isn't there until the button is first laid out.
+
 ## Visible changes
 - **Phase 4a, polls.** An index, discussion, detection or viewed result
   can now land while the window is blocked, under the blocked screen.
@@ -474,3 +507,4 @@ becomes relevant.
   - Phase 3's example has its own small game until phase 4b.
 - 2026-12-09: Phase 1 built.
 - 2026-12-09: Phase 2 built.
+- 2026-12-09: Phase 3 built. Work now waits at the gate.

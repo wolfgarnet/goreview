@@ -41,6 +41,11 @@ coreframe/     window framework; imports nothing of goreview's
   palette/     fuzzy matching for the command line
   markdown/    Markdown as coloured text (BBCode)
   look/        window colours: theme, names, expressions, picker, effects
+  fonts/       Go Mono in its four styles
+  keys/        shortcuts by physical key, characters as typed
+  widgets/     house-style lists, buttons, tooltips, modal, resizable panes
+  textedit/    multi-line text: the model, and its widget in editor/
+  example/     the smallest app on the framework; built by its test
 ```
 
 ## Dependencies
@@ -79,7 +84,8 @@ coreframe/     window framework; imports nothing of goreview's
 - Never launch the window or touch the clipboard. The user checks visuals.
 - ebitenui gotchas:
   - A hidden widget still takes space in a grid. Add and remove rows instead.
-  - A `List` asks for the height of every entry. Wrap it in `fixedHeight`.
+  - A `List` asks for the height of every entry. Wrap it in
+    `widgets.FixedHeight`.
   - A typed character arrives a tick after its key press. Open text inputs
     on key release, or the key's letter lands in the input.
   - Ebiten keys are physical positions. Match characters like `/` and `<`

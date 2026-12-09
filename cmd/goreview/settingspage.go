@@ -15,6 +15,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 
 	"github.com/wolfgarnet/goreview/config"
+	"github.com/wolfgarnet/goreview/coreframe/keys"
 	"github.com/wolfgarnet/goreview/coreframe/palette"
 )
 
@@ -101,7 +102,7 @@ func (app *app) newSettingsPage(face *text.Face) {
 		)),
 	)
 	row.AddChild(page.input)
-	page.list = app.newList(face, 0,
+	page.list = app.kit.List(face, 0,
 		func(entry any) string { return app.settingLabel(entry.(*settingRow).key) },
 		func(entry any) {
 			if page.following {
@@ -125,7 +126,7 @@ func (app *app) newSettingsPage(face *text.Face) {
 		)),
 	)
 	page.page.AddChild(page.title, page.files, row, page.list, page.detail, page.notice)
-	page.ui = app.newWindowModal(page.page)
+	page.ui = app.kit.WindowModal(page.page)
 }
 
 // openSettingsPage shows the page over the window, the files read again,
@@ -176,14 +177,7 @@ func (app *app) settingsPageOpen() bool {
 
 // settingsKeyPressed is Ctrl+,.
 func settingsKeyPressed() bool {
-	return controlKeyPressed(ebiten.KeyComma)
-}
-
-// controlKeyPressed is Control (or Command) with key, just pressed. Matched
-// by physical key, since Control turns off typed characters.
-func controlKeyPressed(key ebiten.Key) bool {
-	control := ebiten.IsKeyPressed(ebiten.KeyControl) || ebiten.IsKeyPressed(ebiten.KeyMeta)
-	return control && inpututil.IsKeyJustPressed(key)
+	return keys.ControlPressed(ebiten.KeyComma)
 }
 
 // setPageText changes a text of the page and has the page laid out again:
