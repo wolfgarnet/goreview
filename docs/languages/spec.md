@@ -63,8 +63,7 @@ the rest are a few YAML, CSS, HTML, shell, Markdown and SVG files.
     `const useSalary`, `interface SalaryRow`, `type Props`, `class Store`,
     `method save`, `it "explains the restriction"`.
   - CSS uses the same finder: a rule is a unit, named by its selector.
-- [ ] **Phase 3 — JSX and HTML elements** (only if phase 2 shows that
-  whole components are too much to show):
+- [x] **Phase 3 — JSX elements** (HTML files left out, see below):
   - The innermost element around a change, `<Dialog>…</Dialog>`, as a unit
     inside a component's markup, named `<Dialog>`. Self-closing tags and
     fragments count.
@@ -144,6 +143,25 @@ the rest are a few YAML, CSS, HTML, shell, Markdown and SVG files.
   markup) are not found: lines there don't start in plain code. The
   statement around them is the unit.
 
+## Built (phase 3)
+- The scanner notes each JSX element's lines, tag and the element around
+  it. Elements that run over lines are units under the element around
+  them, or under the statement that holds them; a change deep in a long
+  `return (…)` shows its element, widened while it fits, under the lines
+  of what holds it. Of two units the same size, the later wins: an
+  element over the statement that starts on its line.
+- Only components are named for the context menu, `<Dialog>`, `<Form.Field>`:
+  a capital or a dot. A `div` is part of what holds it, so a line in one
+  asks about the component or the function around it.
+- Measured on the same diffs: 75.3k lines shown against 70.7k after phase
+  2 on the 562-file diff, 11.3k against 11.2k on the 60-file one. A change
+  deep in markup too long to show used to get the return's first line and
+  fixed lines; it now gets its element whole.
+- **HTML files left out.** They need a scanner of their own: void
+  elements (`<br>`, `<img>`), closing tags that may be left out (`<p>`,
+  `<li>`), raw text in `<script>` and `<style>`, comments. A frontend has
+  one or two; they keep folding by indentation.
+
 ## Design notes
 - **Token kinds:**
 
@@ -202,3 +220,5 @@ the rest are a few YAML, CSS, HTML, shell, Markdown and SVG files.
 - v3 (2026-12-09): phase 2 built: bracket units for TypeScript,
   JavaScript and CSS, statements at every level, names; chroma's
   file-name matches cached.
+- v4 (2026-12-09): phase 3 built: JSX elements as units, components named;
+  HTML files left out.

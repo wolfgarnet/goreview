@@ -256,3 +256,96 @@ func TestEnclosingCSS(t *testing.T) {
 	assert.Equal(t, 0, unit.First, "the comment above belongs to the rule")
 	assert.Equal(t, ".button, .link:hover", unit.Name, "a selector list over lines, whole")
 }
+
+func TestScanElements(t *testing.T) {
+	source := strings.Join([]string{
+		"const a = (",                // 0
+		"  <Dialog open>",            // 1
+		"    <>",                     // 2
+		"      <p>it's {x}</p>",      // 3
+		"      <Input",               // 4
+		"        value={v}",          // 5
+		"      />",                   // 6
+		"    </>",                    // 7
+		"    {items.map((item) => (", // 8
+		"      <Row key={item} />",   // 9
+		"    ))}",                    // 10
+		"  </Dialog>",                // 11
+		");",                         // 12
+	}, "\n")
+	scan := scanBrackets(source, dialects[ScriptJSX])
+	require.NotNil(t, scan)
+	assert.Equal(t, []element{
+		{span: span{1, 11}, parent: -1, tag: "Dialog"},
+		{span: span{2, 7}, parent: 0, tag: ""},
+		{span: span{3, 3}, parent: 1, tag: "p"},
+		{span: span{4, 6}, parent: 1, tag: "Input"},
+		{span: span{9, 9}, parent: 0, tag: "Row"},
+	}, scan.elements)
+}
+
+// page is a component whose markup is longer than its statements.
+var page = []string{
+	" export function Page() {",          // 0
+	"   const [open] = useState(false);", // 1
+	"   return (",                        // 2
+	"     <Layout>",                      // 3
+	"       <Header title=\"x\" />",      // 4
+	"       <section>",                   // 5
+	"         <h1>Title</h1>",            // 6
+	"         <p>Text</p>",               // 7
+	"       </section>",                  // 8
+	"       <Footer />",                  // 9
+	"     </Layout>",                     // 10
+	"   );",                              // 11
+	" }",                                 // 12
+}
+
+func TestElementUnits(t *testing.T) {
+	lines := append([]string{}, page...)
+	lines[7] = "+        <p>More text</p>"
+	settings := with(func(settings *Settings) {
+		settings.FileTypes = map[string]Kind{"*.tsx": "typescript"}
+		settings.BracketsMaxLines = 6
+	})
+	// The return and the layout are too long: the section shows whole,
+	// under the lines of what holds it.
+	assert.Equal(t, "export function Page() {|return (|<Layout>|<section>|<h1>Title</h1>|<p>More text</p>|</section>",
+		visible(t, fileOf("Page.tsx", lines...), settings))
+}
+
+func TestEnclosingElements(t *testing.T) {
+	source := strings.Join([]string{
+		"export function Page() {", // 0
+		"  return (",               // 1
+		"    <Dialog>",             // 2
+		"      <div>",              // 3
+		"        <p>a</p>",         // 4
+		"      </div>",             // 5
+		"    </Dialog>",            // 6
+		"  );",                     // 7
+		"}",                        // 8
+		"const Plain = () => (",    // 9
+		"  <div>",                  // 10
+		"    <span>b</span>",       // 11
+		"  </div>",                 // 12
+		");",                       // 13
+	}, "\n")
+	testCases := []struct {
+		name string
+		line int
+		want Unit
+	}{
+		{"in a div in a component, the component", 4, Unit{First: 2, Last: 6, Name: "<Dialog>"}},
+		{"the component's own line", 2, Unit{First: 2, Last: 6, Name: "<Dialog>"}},
+		{"a div alone is no unit: its function", 11, Unit{First: 9, Last: 13, Name: "const Plain"}},
+		{"the return line, the function", 1, Unit{First: 0, Last: 8, Name: "function Page"}},
+	}
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			unit, ok := Enclosing(source, ScriptJSX, testCase.line, 4)
+			require.True(t, ok)
+			assert.Equal(t, testCase.want, unit)
+		})
+	}
+}

@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"unicode"
 )
 
 // The bracket kinds find units in TypeScript, JavaScript and CSS. They are
@@ -79,6 +80,16 @@ type lineStart struct {
 type bracketScan struct {
 	brackets []bracket
 	lines    []lineStart
+	elements []element
+}
+
+// element is one JSX element, from its opening tag to its closing one.
+type element struct {
+	span
+	// parent is the element around it, -1 for none.
+	parent int
+	// tag is its name, "" for a fragment.
+	tag string
 }
 
 // Scanner modes: the frames on the scanner's stack.
@@ -108,6 +119,8 @@ type scanner struct {
 	operand bool
 	result  *bracketScan
 	broken  bool
+	// elements are the elements open, innermost last.
+	elements []int
 }
 
 // scanBrackets scans source; nil when its brackets don't balance or a
@@ -213,8 +226,7 @@ func (scanner *scanner) code() {
 		scanner.operand = true
 		scanner.index++
 	case character == '<' && scanner.dialect.jsx && !scanner.operand && scanner.elementStarts():
-		scanner.frames = append(scanner.frames, frame{mode: modeTag})
-		scanner.index++
+		scanner.openElement()
 	case isWordByte(character):
 		start := scanner.index
 		for scanner.index < len(scanner.source) && isWordByte(scanner.source[scanner.index]) {
@@ -395,16 +407,39 @@ func (scanner *scanner) children() {
 		scanner.frames = scanner.frames[:len(scanner.frames)-1]
 		scanner.elementEnded()
 	case character == '<':
-		scanner.frames = append(scanner.frames, frame{mode: modeTag})
-		scanner.index++
+		scanner.openElement()
 	default:
 		scanner.index++
 	}
 }
 
-// elementEnded goes back to what holds the element: in code, it was an
-// operand.
+// openElement starts an element at its <, noting its tag.
+func (scanner *scanner) openElement() {
+	at := scanner.index + 1
+	for at < len(scanner.source) && (isWordByte(scanner.source[at]) || strings.IndexByte(".:-", scanner.source[at]) >= 0) {
+		at++
+	}
+	parent := -1
+	if len(scanner.elements) > 0 {
+		parent = scanner.elements[len(scanner.elements)-1]
+	}
+	scanner.result.elements = append(scanner.result.elements, element{
+		span:   span{first: len(scanner.result.lines) - 1, last: -1},
+		parent: parent,
+		tag:    scanner.source[scanner.index+1 : at],
+	})
+	scanner.elements = append(scanner.elements, len(scanner.result.elements)-1)
+	scanner.frames = append(scanner.frames, frame{mode: modeTag})
+	scanner.index++
+}
+
+// elementEnded closes the innermost element and goes back to what holds
+// it: in code, it was an operand.
 func (scanner *scanner) elementEnded() {
+	if count := len(scanner.elements); count > 0 {
+		scanner.result.elements[scanner.elements[count-1]].last = len(scanner.result.lines) - 1
+		scanner.elements = scanner.elements[:count-1]
+	}
 	if scanner.top().mode == modeCode {
 		scanner.operand = true
 	}
@@ -421,6 +456,9 @@ type statement struct {
 	container int
 	// parent is the statement around it, -1 for none.
 	parent int
+	// element says it is a JSX element; tag is its name.
+	element bool
+	tag     string
 }
 
 // statements finds the units of a scanned source. A statement starts a
@@ -545,6 +583,30 @@ func indentOf(line string) int {
 	return len(line) - len(strings.TrimLeft(line, " \t"))
 }
 
+// units are a scanned source's statements and, under them, its JSX
+// elements that run over lines: a change deep in a long return shows its
+// element rather than all the markup.
+func units(source string, scan *bracketScan, dialect dialect) []statement {
+	all := statements(source, scan, dialect)
+	statementCount := len(all)
+	unitOf := make([]int, len(scan.elements)) // an element's unit, -1 for one line
+	for index, each := range scan.elements {
+		unitOf[index] = -1
+		if each.last <= each.first {
+			continue
+		}
+		parent := -1
+		if each.parent >= 0 {
+			parent = unitOf[each.parent]
+		} else {
+			parent = innermostStatement(all[:statementCount], each.first, each.last)
+		}
+		unitOf[index] = len(all)
+		all = append(all, statement{span: each.span, head: each.first, container: -1, parent: parent, element: true, tag: each.tag})
+	}
+	return all
+}
+
 // bracketFinder finds the statements around a change.
 type bracketFinder struct {
 	statements []statement
@@ -557,20 +619,21 @@ func newBracketFinder(source string, kind Kind, maxLines int) *bracketFinder {
 	if scan == nil {
 		return nil
 	}
-	found := statements(source, scan, dialect)
+	found := units(source, scan, dialect)
 	if len(found) == 0 {
 		return nil
 	}
 	return &bracketFinder{statements: found, maxLines: maxLines}
 }
 
-// innermost is the smallest statement holding lines first to last, -1 for
-// none.
+// innermostStatement is the smallest unit holding lines first to last, -1
+// for none. Of two the same size the later wins: it is the deeper, or an
+// element over the statement that starts with it.
 func innermostStatement(all []statement, first int, last int) int {
 	innermost := -1
 	for index, candidate := range all {
 		if candidate.first <= first && candidate.last >= last &&
-			(innermost < 0 || candidate.size() < all[innermost].size()) {
+			(innermost < 0 || candidate.size() <= all[innermost].size()) {
 			innermost = index
 		}
 	}
@@ -615,7 +678,7 @@ func enclosingBrackets(source string, kind Kind, line int) (Unit, bool) {
 	if scan == nil {
 		return Unit{}, false
 	}
-	all := statements(source, scan, dialect)
+	all := units(source, scan, dialect)
 	at := innermostStatement(all, line, line)
 	if at < 0 {
 		return Unit{}, false
@@ -655,6 +718,13 @@ var (
 // for one that isn't.
 func statementName(all []statement, index int, lines []string, dialect dialect) string {
 	unit := all[index]
+	if unit.element {
+		// A component is worth asking about; a div is part of what holds it.
+		if unit.tag != "" && (strings.Contains(unit.tag, ".") || unicode.IsUpper(rune(unit.tag[0]))) {
+			return "<" + unit.tag + ">"
+		}
+		return ""
+	}
 	head := strings.TrimSpace(lines[unit.head])
 	if !dialect.script {
 		// A rule, named by its selectors, which may run over lines.
