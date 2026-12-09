@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/wolfgarnet/goreview/diff"
+	"github.com/wolfgarnet/goreview/syntax"
 )
 
 // fileOf builds a diff file from lines written as "+text", "-text" or " text",
@@ -341,4 +342,40 @@ func TestSetCheckedMany(t *testing.T) {
 	require.NoError(t, reviewed.SetCheckedMany(file, []int{0, 2}, false))
 	assert.Equal(t, []bool{false, true, false}, file.Checked)
 	assert.Equal(t, map[string]bool{file.Changes[1].ID: true}, checks.reviewed)
+}
+
+func TestNewGuessesTheLanguage(t *testing.T) {
+	testCases := []struct {
+		name string
+		file *diff.File
+		want syntax.Language
+	}{
+		{name: "go", file: fileOf("a.go", "+package a"), want: syntax.Go},
+		{name: "json by content", file: fileOf("level.pxlvl", " {", `+"a": 1`, " }"), want: syntax.JSON},
+		{name: "a deleted json file by its old content", file: deleted(fileOf("m.pxmap", "-[1]")), want: syntax.JSON},
+		{name: "text", file: fileOf("a.txt", "+hello"), want: syntax.None},
+	}
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			reviewed := New([]*diff.File{testCase.file}).Files[0]
+			assert.Equal(t, testCase.want, reviewed.Language)
+			assert.Equal(t, testCase.want == syntax.None, reviewed.Spans == nil)
+		})
+	}
+}
+
+func TestHighlightColoursEachSide(t *testing.T) {
+	reviewed := New([]*diff.File{fileOf("a.data", " {", `-"old": 1,`, `+"new": true,`, " }")}).Files[0]
+	reviewed.Highlight(syntax.JSON)
+	require.Len(t, reviewed.Spans, 4)
+	assert.Equal(t, []syntax.Span{{Start: 0, End: 5, Kind: syntax.Function}, {Start: 7, End: 8, Kind: syntax.Number}}, reviewed.Spans[1])
+	assert.Equal(t, []syntax.Span{{Start: 0, End: 5, Kind: syntax.Function}, {Start: 7, End: 11, Kind: syntax.Builtin}}, reviewed.Spans[2])
+
+	reviewed.Highlight(syntax.None)
+	assert.Nil(t, reviewed.Spans)
+}
+
+func deleted(file *diff.File) *diff.File {
+	file.Status = diff.DeletedFile
+	return file
 }

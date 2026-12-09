@@ -1,8 +1,9 @@
 // Package syntax colours source code: it splits each line into spans of token
-// kinds. Only Go is understood; other files come back without spans.
+// kinds. Go and JSON are understood; other files come back without spans.
 package syntax
 
 import (
+	"encoding/json"
 	"go/scanner"
 	"go/token"
 	"path"
@@ -29,54 +30,104 @@ type Span struct {
 	Kind  Kind
 }
 
-// Supported reports whether files with this name get colours.
-func Supported(name string) bool {
-	return path.Ext(name) == ".go"
+// Language is how a source is coloured.
+type Language int
+
+const (
+	// None leaves a source uncoloured.
+	None Language = iota
+	Go
+	JSON
+)
+
+// Guess picks the language from the file name and content: Go for .go
+// files, JSON for content that parses as JSON, else None.
+func Guess(name string, source string) Language {
+	if path.Ext(name) == ".go" {
+		return Go
+	}
+	if IsJSON(source) {
+		return JSON
+	}
+	return None
 }
 
-// Highlight tokenizes a whole Go source and returns the spans of each line;
-// the result has one entry per line of source. Tokenizing the whole file,
-// rather than line by line, keeps raw strings and block comments that span
-// several lines coloured correctly.
-func Highlight(source string) [][]Span {
+// IsJSON reports whether source is a JSON object or array.
+func IsJSON(source string) bool {
+	trimmed := strings.TrimSpace(source)
+	if trimmed == "" || (trimmed[0] != '{' && trimmed[0] != '[') {
+		return false
+	}
+	return json.Valid([]byte(trimmed))
+}
+
+// Highlight tokenizes a whole source and returns the spans of each line; the
+// result has one entry per line of source, and no spans for None.
+// Tokenizing the whole file, rather than line by line, keeps raw strings and
+// block comments that span several lines coloured correctly.
+func Highlight(source string, language Language) [][]Span {
+	lines := newLiner(source)
+	switch language {
+	case Go:
+		highlightGo(source, lines)
+	case JSON:
+		highlightJSON(source, lines)
+	}
+	return lines.spans
+}
+
+// liner hands out spans to the lines they fall on.
+type liner struct {
+	source     string
+	lineStarts []int
+	spans      [][]Span
+	line       int
+}
+
+func newLiner(source string) *liner {
 	lineStarts := []int{0}
 	for index := 0; index < len(source); index++ {
 		if source[index] == '\n' {
 			lineStarts = append(lineStarts, index+1)
 		}
 	}
-	spans := make([][]Span, len(lineStarts))
+	return &liner{source: source, lineStarts: lineStarts, spans: make([][]Span, len(lineStarts))}
+}
+
+// add records the byte range [start, end) of the source. Ranges must come in
+// order of start.
+func (lines *liner) add(start int, end int, kind Kind) {
+	for lines.line+1 < len(lines.lineStarts) && lines.lineStarts[lines.line+1] <= start {
+		lines.line++
+	}
+	// Split a token that crosses line ends into one span per line.
+	for current := lines.line; start < end; current++ {
+		lineEnd := len(lines.source)
+		if current+1 < len(lines.lineStarts) {
+			lineEnd = lines.lineStarts[current+1] - 1
+		}
+		stop := min(end, lineEnd)
+		if stop > start {
+			lines.spans[current] = append(lines.spans[current], Span{
+				Start: start - lines.lineStarts[current],
+				End:   stop - lines.lineStarts[current],
+				Kind:  kind,
+			})
+		}
+		if current+1 >= len(lines.lineStarts) {
+			break
+		}
+		start = lines.lineStarts[current+1]
+	}
+}
+
+func highlightGo(source string, lines *liner) {
+	add := lines.add
 
 	fileSet := token.NewFileSet()
 	file := fileSet.AddFile("", fileSet.Base(), len(source))
 	var tokenizer scanner.Scanner
 	tokenizer.Init(file, []byte(source), func(token.Position, string) {}, scanner.ScanComments)
-
-	line := 0
-	add := func(start int, end int, kind Kind) {
-		for line+1 < len(lineStarts) && lineStarts[line+1] <= start {
-			line++
-		}
-		// Split a token that crosses line ends into one span per line.
-		for current := line; start < end; current++ {
-			lineEnd := len(source)
-			if current+1 < len(lineStarts) {
-				lineEnd = lineStarts[current+1] - 1
-			}
-			stop := min(end, lineEnd)
-			if stop > start {
-				spans[current] = append(spans[current], Span{
-					Start: start - lineStarts[current],
-					End:   stop - lineStarts[current],
-					Kind:  kind,
-				})
-			}
-			if current+1 >= len(lineStarts) {
-				break
-			}
-			start = lineStarts[current+1]
-		}
-	}
 
 	type pending struct {
 		start int
@@ -138,7 +189,6 @@ func Highlight(source string) [][]Span {
 			add(lastIdentifier.start, lastIdentifier.end, Builtin)
 		}
 	}
-	return spans
 }
 
 // tokenEnd measures comments and strings in the source itself: the scanner's

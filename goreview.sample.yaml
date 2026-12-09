@@ -92,8 +92,10 @@ generated: []         # file-name patterns of files a tool makes, marked "gen".
                       # Example: ["api/*.yaml", "*.pb.go"]
 
 fileTypes: {}         # how code units are found per file: go, json, indentation
-                      # or lines. A pattern without a slash matches the file
-                      # name, with a slash the path from the repository root.
-                      # Example:
-                      #   "*.data": json
+                      # or lines. go and json also set the colours. A pattern
+                      # without a slash matches the file name, with a slash
+                      # the path from the repository root; a bare extension,
+                      # .pxlvl, means *.pxlvl. Example:
+                      #   "*.pxlvl": json
+                      #   .pxmap: json
                       #   "vendor/*": lines

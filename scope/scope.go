@@ -8,12 +8,12 @@
 package scope
 
 import (
-	"encoding/json"
 	"path"
 	"strings"
 
 	"github.com/wolfgarnet/goreview/diff"
 	"github.com/wolfgarnet/goreview/review"
+	"github.com/wolfgarnet/goreview/syntax"
 )
 
 // Kind names a way of finding code units.
@@ -29,6 +29,10 @@ const (
 	// Lines finds no units: only fixed lines either side of a change.
 	Lines Kind = "lines"
 )
+
+// languages colours the kinds that are languages. Indentation and lines say
+// nothing about colours, so a file mapped to them keeps the guessed ones.
+var languages = map[Kind]syntax.Language{Go: syntax.Go, JSON: syntax.JSON}
 
 // Kinds lists the kinds a configuration may name.
 var Kinds = []Kind{Go, JSON, Indentation, Lines}
@@ -82,14 +86,26 @@ type finder interface {
 	around(first int, last int) ([]span, bool)
 }
 
-// Apply sets file.Keep from the units around each of its changes.
+// Apply sets file.Keep from the units around each of its changes, and
+// colours the file as its fileTypes pattern says when that names go or json,
+// else as its name and content suggest.
 func Apply(file *review.File, settings Settings) {
 	file.Keep = []review.Range{}
-	if file.Diff.Binary || len(file.Changes) == 0 {
+	if file.Diff.Binary {
 		return
 	}
 	oldSide, newSide := file.Diff.Sides()
 	kind := Detect(file.Diff, newSide, oldSide, settings.FileTypes)
+	language, ok := languages[kind]
+	if !ok {
+		language = languages[Detect(file.Diff, newSide, oldSide, nil)]
+	}
+	if language != file.Language {
+		file.Highlight(language)
+	}
+	if len(file.Changes) == 0 {
+		return
+	}
 	oldFinder := newFinder(kind, oldSide.Source, settings)
 	newFinder := newFinder(kind, newSide.Source, settings)
 
@@ -156,7 +172,7 @@ func Detect(file *diff.File, newSide diff.Side, oldSide diff.Side, fileTypes map
 	if file.Status == diff.DeletedFile {
 		source = oldSide.Source
 	}
-	if looksLikeJSON(source) {
+	if syntax.IsJSON(source) {
 		return JSON
 	}
 	return Indentation
@@ -164,19 +180,38 @@ func Detect(file *diff.File, newSide diff.Side, oldSide diff.Side, fileTypes map
 
 // matchFileType finds the pattern matching name. When several match, the
 // longest pattern wins, so a specific pattern beats a general one whatever
-// order a map hands them out in.
+// order a map hands them out in. A bare extension counts as the pattern it
+// stands for; when both are given, the one written out wins.
 func matchFileType(name string, fileTypes map[string]Kind) (Kind, bool) {
-	best := ""
+	best, bestWritten := "", ""
 	var kind Kind
-	for pattern, patternKind := range fileTypes {
+	for written, patternKind := range fileTypes {
+		pattern := Pattern(written)
 		if !Matches(pattern, name) {
 			continue
 		}
-		if len(pattern) > len(best) || (len(pattern) == len(best) && pattern < best) {
-			best, kind = pattern, patternKind
+		better := len(pattern) > len(best)
+		if len(pattern) == len(best) {
+			// Ties go the same way every time: written out, then by name.
+			outWritten, bestOut := written == pattern, bestWritten == best
+			better = (outWritten && !bestOut) || (outWritten == bestOut && pattern+written < best+bestWritten)
+		}
+		if better {
+			best, bestWritten, kind = pattern, written, patternKind
 		}
 	}
 	return kind, best != ""
+}
+
+// Pattern is a file-type pattern as matched: a bare extension, ".pxlvl",
+// stands for every file ending in it, "*.pxlvl". Anything else is as
+// written, trimmed.
+func Pattern(written string) string {
+	pattern := strings.TrimSpace(written)
+	if len(pattern) > 1 && strings.HasPrefix(pattern, ".") && !strings.ContainsAny(pattern, "/*?[") {
+		return "*" + pattern
+	}
+	return pattern
 }
 
 // Matches says whether a file-name pattern matches a path: a pattern with a
@@ -189,14 +224,6 @@ func Matches(pattern string, name string) bool {
 	}
 	matched, err := path.Match(pattern, target)
 	return err == nil && matched
-}
-
-func looksLikeJSON(source string) bool {
-	trimmed := strings.TrimSpace(source)
-	if trimmed == "" || (trimmed[0] != '{' && trimmed[0] != '[') {
-		return false
-	}
-	return json.Valid([]byte(trimmed))
 }
 
 func newFinder(kind Kind, source string, settings Settings) finder {

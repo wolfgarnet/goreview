@@ -64,7 +64,7 @@ func TestHighlight(t *testing.T) {
 
 	for _, testCase := range testCases {
 		t.Run(testCase.name, func(t *testing.T) {
-			spans := Highlight(testCase.source)
+			spans := Highlight(testCase.source, Go)
 			require.Len(t, spans, len(testCase.want))
 			assert.Equal(t, testCase.want, kindsOf(testCase.source, spans))
 		})
@@ -72,6 +72,89 @@ func TestHighlight(t *testing.T) {
 }
 
 func TestHighlightSurvivesBrokenSource(t *testing.T) {
-	spans := Highlight("func (( \"unterminated\n}")
+	spans := Highlight("func (( \"unterminated\n}", Go)
 	assert.Len(t, spans, 2)
+}
+
+func TestHighlightJSON(t *testing.T) {
+	testCases := []struct {
+		name   string
+		source string
+		want   []map[string]Kind
+	}{
+		{
+			name:   "keys, strings, numbers, literals",
+			source: `{"name": "box", "size": -1.5e3, "on": true, "off": false, "none": null}`,
+			want: []map[string]Kind{{
+				`"name"`: Function, `"box"`: String, `"size"`: Function, "-1.5e3": Number,
+				`"on"`: Function, "true": Builtin, `"off"`: Function, "false": Builtin, `"none"`: Function, "null": Builtin,
+			}},
+		},
+		{
+			name:   "a key with space before its colon",
+			source: "{\"a\"\n  : \"b\"}",
+			want:   []map[string]Kind{{`"a"`: Function}, {`"b"`: String}},
+		},
+		{
+			name:   "strings in arrays are values",
+			source: `["a", "b:c"]`,
+			want:   []map[string]Kind{{`"a"`: String, `"b:c"`: String}},
+		},
+		{
+			name:   "escaped quotes stay in the string",
+			source: `{"a": "say \"hi\""}`,
+			want:   []map[string]Kind{{`"a"`: Function, `"say \"hi\""`: String}},
+		},
+		{
+			name:   "comments",
+			source: "// top\n{\"a\": 1 /* one\ntwo */}",
+			want:   []map[string]Kind{{"// top": Comment}, {`"a"`: Function, "1": Number, "/* one": Comment}, {"two */": Comment}},
+		},
+		{
+			name:   "an unterminated string ends at the line",
+			source: "{\"a\": \"open\n\"b\": 2}",
+			want:   []map[string]Kind{{`"a"`: Function, `"open`: String}, {`"b"`: Function, "2": Number}},
+		},
+		{
+			name:   "other words are plain",
+			source: `{"a": nope}`,
+			want:   []map[string]Kind{{`"a"`: Function}},
+		},
+	}
+
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			spans := Highlight(testCase.source, JSON)
+			require.Len(t, spans, len(testCase.want))
+			assert.Equal(t, testCase.want, kindsOf(testCase.source, spans))
+		})
+	}
+}
+
+func TestHighlightNone(t *testing.T) {
+	spans := Highlight("func f()\nx", None)
+	require.Len(t, spans, 2)
+	assert.Empty(t, spans[0])
+	assert.Empty(t, spans[1])
+}
+
+func TestGuess(t *testing.T) {
+	testCases := []struct {
+		name   string
+		path   string
+		source string
+		want   Language
+	}{
+		{name: "go by extension", path: "a/b.go", source: "package b", want: Go},
+		{name: "json by content", path: "level.pxlvl", source: `{"tiles": [1, 2]}`, want: JSON},
+		{name: "json array", path: "list", source: " [1, 2] ", want: JSON},
+		{name: "invalid json", path: "x.json", source: `{"a": `, want: None},
+		{name: "markdown link", path: "x.md", source: "[link](url)", want: None},
+		{name: "plain text", path: "x.txt", source: "hello", want: None},
+	}
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			assert.Equal(t, testCase.want, Guess(testCase.path, testCase.source))
+		})
+	}
 }

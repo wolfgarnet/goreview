@@ -9,6 +9,7 @@ import (
 
 	"github.com/wolfgarnet/goreview/diff"
 	"github.com/wolfgarnet/goreview/review"
+	"github.com/wolfgarnet/goreview/syntax"
 )
 
 // fileOf builds a diff file from lines written as "+text", "-text" or " text".
@@ -281,6 +282,12 @@ func TestDetect(t *testing.T) {
 			name: "the longest matching pattern wins", path: "m.data", source: "x",
 			fileTypes: map[string]Kind{"*": Lines, "*.data": JSON}, want: JSON,
 		},
+		{name: "a bare extension", path: "levels/one.pxlvl", source: "x", fileTypes: map[string]Kind{".pxlvl": JSON}, want: JSON},
+		{name: "a bare extension matches the end only", path: "one.pxlvl.bak", source: "x", fileTypes: map[string]Kind{".pxlvl": JSON}, want: Indentation},
+		{
+			name: "written out beats a bare extension", path: "a.pxlvl", source: "x",
+			fileTypes: map[string]Kind{".pxlvl": Lines, "*.pxlvl": JSON}, want: JSON,
+		},
 	}
 
 	for _, testCase := range testCases {
@@ -290,6 +297,65 @@ func TestDetect(t *testing.T) {
 			assert.Equal(t, testCase.want, Detect(file, newSide, oldSide, testCase.fileTypes))
 		})
 	}
+}
+
+func TestPattern(t *testing.T) {
+	testCases := []struct{ written, want string }{
+		{".pxlvl", "*.pxlvl"},
+		{" .pxmap ", "*.pxmap"},
+		{"*.pxlvl", "*.pxlvl"},
+		{".config/*", ".config/*"},
+		{".env*", ".env*"},
+		{".", "."},
+		{"Makefile", "Makefile"},
+	}
+	for _, testCase := range testCases {
+		t.Run(testCase.written, func(t *testing.T) {
+			assert.Equal(t, testCase.want, Pattern(testCase.written))
+		})
+	}
+}
+
+func TestApplyColoursByFileType(t *testing.T) {
+	// Content with comments isn't strict JSON, so only a pattern makes it so.
+	commented := []string{" // level one", ` {"tiles": [1, 2],`, `+  "name": "start"`, " }"}
+	testCases := []struct {
+		name      string
+		path      string
+		lines     []string
+		fileTypes map[string]Kind
+		want      syntax.Language
+	}{
+		{name: "guessed json", path: "a.pxmap", lines: []string{` {"a":`, "+1", " }"}, want: syntax.JSON},
+		{name: "commented json without a pattern", path: "a.pxlvl", lines: commented, want: syntax.None},
+		{name: "commented json with a pattern", path: "a.pxlvl", lines: commented, fileTypes: map[string]Kind{"*.pxlvl": JSON}, want: syntax.JSON},
+		{name: "a pattern colours a file without changes", path: "a.pxlvl", lines: []string{" // x", " {}"}, fileTypes: map[string]Kind{"*.pxlvl": JSON}, want: syntax.JSON},
+		{name: "go named by pattern", path: "main.tmpl", lines: []string{"+func f() {}"}, fileTypes: map[string]Kind{"*.tmpl": Go}, want: syntax.Go},
+		{name: "lines keeps the guessed colours", path: "vendor/a.go", lines: []string{"+func f() {}"}, fileTypes: map[string]Kind{"vendor/*": Lines}, want: syntax.Go},
+	}
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			reviewed := review.New([]*diff.File{fileOf(testCase.path, testCase.lines...)}).Files[0]
+			Apply(reviewed, Settings{FileTypes: testCase.fileTypes})
+			assert.Equal(t, testCase.want, reviewed.Language)
+			if testCase.want == syntax.None {
+				assert.Nil(t, reviewed.Spans)
+			} else {
+				assert.Len(t, reviewed.Spans, len(testCase.lines))
+			}
+		})
+	}
+}
+
+// Settings change while the review is open: a pattern taken away gives the
+// file back its guessed colours.
+func TestApplyAgainWithoutThePattern(t *testing.T) {
+	reviewed := review.New([]*diff.File{fileOf("a.pxlvl", " // x", "+{}")}).Files[0]
+	Apply(reviewed, Settings{FileTypes: map[string]Kind{"*.pxlvl": JSON}})
+	require.Equal(t, syntax.JSON, reviewed.Language)
+	Apply(reviewed, Settings{})
+	assert.Equal(t, syntax.None, reviewed.Language)
+	assert.Nil(t, reviewed.Spans)
 }
 
 func TestApplyKeepsNothingForBinaryFiles(t *testing.T) {

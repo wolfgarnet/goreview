@@ -109,8 +109,9 @@ type Config struct {
 	Generated []string `yaml:"generated"`
 
 	// FileTypes maps a file-name pattern to how its code units are found:
-	// go, json, indentation or lines. A pattern with a slash matches the
-	// path from the repository root, otherwise just the file name.
+	// go, json, indentation or lines; go and json also set its colours. A
+	// pattern with a slash matches the path from the repository root,
+	// otherwise just the file name; a bare extension, .pxlvl, is *.pxlvl.
 	FileTypes map[string]string `yaml:"fileTypes"`
 }
 

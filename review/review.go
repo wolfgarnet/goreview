@@ -55,6 +55,8 @@ type File struct {
 
 	// Spans colours each line of Diff.Lines; nil for files without colours.
 	Spans [][]syntax.Span
+	// Language is how Spans were made.
+	Language syntax.Language
 
 	// Keep lists the unchanged lines that stay visible around the changes,
 	// as ranges of indices into Diff.Lines; everything else unchanged folds.
@@ -111,9 +113,7 @@ func New(files []*diff.File) *Review {
 		reviewed.Checked = make([]bool, len(reviewed.Changes))
 		reviewed.Fresh = make([]bool, len(reviewed.Changes))
 		reviewed.Notes = make([]string, len(reviewed.Changes))
-		if syntax.Supported(file.Path()) {
-			reviewed.Spans = highlight(file)
-		}
+		reviewed.Highlight(guess(file))
 		result.Files = append(result.Files, reviewed)
 	}
 	return result
@@ -372,13 +372,31 @@ func again(id string, count int) string {
 	return hex.EncodeToString(sum[:16])
 }
 
-// highlight colours the old and the new file separately, each as a whole
-// source, then hands every diff line the spans of the side it comes from.
-// Context lines are identical on both sides and take the new side's.
-func highlight(file *diff.File) [][]syntax.Span {
+// guess picks the language from the file's name and content: the new side's,
+// or the old side's for a deleted file.
+func guess(file *diff.File) syntax.Language {
 	oldSide, newSide := file.Sides()
-	oldSpans := syntax.Highlight(oldSide.Source)
-	newSpans := syntax.Highlight(newSide.Source)
+	source := newSide.Source
+	if file.Status == diff.DeletedFile {
+		source = oldSide.Source
+	}
+	return syntax.Guess(file.Path(), source)
+}
+
+// Highlight colours the file as language: the old and the new file
+// separately, each as a whole source, then every diff line takes the spans of
+// the side it comes from. Context lines are identical on both sides and take
+// the new side's.
+func (reviewed *File) Highlight(language syntax.Language) {
+	reviewed.Language = language
+	if language == syntax.None {
+		reviewed.Spans = nil
+		return
+	}
+	file := reviewed.Diff
+	oldSide, newSide := file.Sides()
+	oldSpans := syntax.Highlight(oldSide.Source, language)
+	newSpans := syntax.Highlight(newSide.Source, language)
 
 	spans := make([][]syntax.Span, len(file.Lines))
 	for index := range file.Lines {
@@ -388,7 +406,7 @@ func highlight(file *diff.File) [][]syntax.Span {
 			spans[index] = oldSpans[line]
 		}
 	}
-	return spans
+	reviewed.Spans = spans
 }
 
 // Source is a file outside the diff, shown read-only when navigation leads
@@ -403,6 +421,6 @@ func Source(path string, content string) *File {
 	}
 	file := &diff.File{OldPath: path, NewPath: path, Lines: lines}
 	source := &File{Diff: file, Expanded: map[int]bool{}, Keep: []Range{{First: 0, Last: len(lines) - 1}}}
-	source.Spans = highlight(file)
+	source.Highlight(syntax.Guess(path, content))
 	return source
 }
