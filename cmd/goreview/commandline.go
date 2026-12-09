@@ -612,7 +612,7 @@ func (app *app) drawCommandLine(screen *ebiten.Image) {
 	geometry := app.commandGeometry()
 	border := float32(max(1, app.scale))
 	box := geometry.box
-	vector.FillRect(screen, float32(box.Min.X), float32(box.Min.Y), float32(box.Dx()), float32(box.Dy()), theme.TickChecked, false)
+	vector.FillRect(screen, float32(box.Min.X), float32(box.Min.Y), float32(box.Dx()), float32(box.Dy()), theme.Border, false)
 	vector.FillRect(screen, float32(box.Min.X)+border, float32(box.Min.Y)+border, float32(box.Dx())-2*border, float32(box.Dy())-2*border, theme.HeaderBackground, false)
 	line.input.Render(screen)
 	app.drawCommandDetail(screen, geometry)
@@ -657,7 +657,7 @@ func (app *app) drawCommandLine(screen *ebiten.Image) {
 		for at, character := range []rune(label) {
 			colour := labelColour
 			if bright[at] {
-				colour = theme.Note
+				colour = theme.MatchText
 			}
 			drawText(screen, string(character), face, x+float64(at)*characterWidth, y, colour)
 		}

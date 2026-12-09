@@ -188,12 +188,15 @@ func TestAddTheme(t *testing.T) {
 	assert.True(t, loaded.Display.Effects, "effects are on unless turned off")
 	colours := loaded.Themes["retro-copy"].Colours
 	single := 0
+	roles := themes.Retro.RoleDefaults()
 	for _, name := range themes.ColourNames() {
-		if !strings.HasPrefix(name, "syntax.") {
+		if _, role := roles[name]; !role && !strings.HasPrefix(name, "syntax.") {
 			single++
 		}
 	}
-	assert.Len(t, colours, single+2, "every colour written, then syntax and groups")
+	assert.Len(t, colours, single+2, "every colour but the roles written, then syntax and groups")
+	assert.NotContains(t, colours, "notice", "a role left out, to follow its colour")
+	assert.Equal(t, rgbaOf(themes.Retro.Fresh), rgbaOf(copied.Notice), "and following it")
 	assert.Len(t, colours["syntax"], len(themes.Retro.Syntax), "every code colour it sets")
 
 	written, err := os.ReadFile(layers[1].Base + ".yaml")

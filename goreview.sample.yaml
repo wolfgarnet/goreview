@@ -75,9 +75,14 @@ themes: {}            # your own themes, each a base, built-in or yours, and
                       # pickedPressed overlay creature shade raised
                       # listSelected listFocused listMark scrollHandle
                       # scrollHandleHover scrollHandlePressed checkMark
-                      # strong flagged; under syntax: plain keyword string
-                      # number comment builtin function, and type constant
-                      # operator punctuation tag attribute decorator, which
+                      # strong flagged; the window's roles, which follow
+                      # another colour where left out: notice (fresh),
+                      # problem (removedMarker), link (note), highlight
+                      # (fresh), matchText (note), border (tickChecked),
+                      # tooltipBackground (foldBackground); under syntax:
+                      # plain keyword string number comment builtin
+                      # function, and type constant operator punctuation
+                      # tag attribute decorator, which
                       # look as before where left out; and groups, a list
 
 ai:

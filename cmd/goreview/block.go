@@ -104,7 +104,7 @@ func (app *app) drawBlocked(screen *ebiten.Image) {
 	boxWidth, boxHeight := ghostWidth+gap+textWidth+2*padding, height+2*padding
 	x := (float64(bounds.Dx()) - boxWidth) / 2
 	y := (float64(bounds.Dy()) - boxHeight) / 2
-	vector.DrawFilledRect(screen, float32(x), float32(y), float32(boxWidth), float32(boxHeight), theme.TickChecked, false)
+	vector.DrawFilledRect(screen, float32(x), float32(y), float32(boxWidth), float32(boxHeight), theme.Border, false)
 	border := float32(max(1, app.scale))
 	vector.DrawFilledRect(screen, float32(x)+border, float32(y)+border, float32(boxWidth)-2*border, float32(boxHeight)-2*border, theme.HeaderBackground, false)
 

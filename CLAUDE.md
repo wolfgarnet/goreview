@@ -32,7 +32,7 @@ ask/           AI agent profiles, runner and prompts
 groups/        changes grouped by what they do: prompt, answer, folders
 github/        pull requests through gh: read, fetch, worktree
 syntax/        highlighting: Go and JSON our own, the rest through chroma
-themes/        colours: the built-in themes and their names in settings
+themes/        goreview's colours on top of coreframe/look; the built-in themes
 sample.go      embeds goreview.sample.yaml for the settings' comments
 docs/          living specs
 coreframe/     window framework; imports nothing of goreview's
@@ -40,6 +40,7 @@ coreframe/     window framework; imports nothing of goreview's
   clip/        clipboard
   palette/     fuzzy matching for the command line
   markdown/    Markdown as coloured text (BBCode)
+  look/        window colours: theme, names, expressions, picker, effects
 ```
 
 ## Dependencies

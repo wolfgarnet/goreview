@@ -12,7 +12,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 	"github.com/hajimehoshi/ebiten/v2/vector"
 
-	"github.com/wolfgarnet/goreview/themes"
+	"github.com/wolfgarnet/goreview/coreframe/look"
 )
 
 // colourPicker picks a colour by eye, in OKLCH: a strip per slider showing
@@ -23,7 +23,7 @@ type colourPicker struct {
 	face   text.Face
 	app    *app
 
-	pick, start themes.Pick
+	pick, start look.Pick
 	// from is the palette entry it started from, "" for none.
 	from    string
 	palette []paletteChip
@@ -58,7 +58,7 @@ func (app *app) newColourPicker(face text.Face, changed func()) *colourPicker {
 // begin starts the picker at a colour, from a palette entry or none, with
 // the palette to start from instead.
 func (picker *colourPicker) begin(colour color.Color, from string, palette []paletteChip) {
-	picker.start = themes.PickOf(colour)
+	picker.start = look.PickOf(colour)
 	picker.pick, picker.from, picker.palette = picker.start, from, palette
 	picker.slider, picker.dragging, picker.focused = 0, -1, true
 }
@@ -74,7 +74,7 @@ func (picker *colourPicker) value(slider int) float64 {
 	case 0:
 		return picker.pick.Lightness
 	case 1:
-		return picker.pick.Chroma / themes.MaxChroma
+		return picker.pick.Chroma / look.MaxChroma
 	case 2:
 		return picker.pick.Hue / 360
 	}
@@ -82,13 +82,13 @@ func (picker *colourPicker) value(slider int) float64 {
 }
 
 // with is a pick with a slider at a value from 0 to 1.
-func with(pick themes.Pick, slider int, value float64) themes.Pick {
+func with(pick look.Pick, slider int, value float64) look.Pick {
 	value = max(0, min(1, value))
 	switch slider {
 	case 0:
 		pick.Lightness = value
 	case 1:
-		pick.Chroma = value * themes.MaxChroma
+		pick.Chroma = value * look.MaxChroma
 	case 2:
 		pick.Hue = value * 360
 	default:
@@ -186,7 +186,7 @@ func (picker *colourPicker) Update(update *widget.UpdateObject) {
 		for index, chip := range geometry.chips {
 			if cursor.In(chip) {
 				entry := picker.palette[index]
-				picker.restart(entry.name, themes.PickOf(entry.colour))
+				picker.restart(entry.name, look.PickOf(entry.colour))
 			}
 		}
 	}
@@ -219,7 +219,7 @@ func (picker *colourPicker) Update(update *widget.UpdateObject) {
 }
 
 // restart starts again from a colour, as from a palette entry.
-func (picker *colourPicker) restart(from string, start themes.Pick) {
+func (picker *colourPicker) restart(from string, start look.Pick) {
 	picker.from, picker.start, picker.pick = from, start, start
 	if picker.changed != nil {
 		picker.changed()
@@ -248,10 +248,10 @@ func (picker *colourPicker) Render(screen *ebiten.Image) {
 	panel := theme.HeaderBackground
 	padding := picker.padding()
 	values := []string{
-		themes.FormatPercent(picker.pick.Lightness),
+		look.FormatPercent(picker.pick.Lightness),
 		strconv.FormatFloat(picker.pick.Chroma, 'f', 3, 64),
 		strconv.FormatFloat(picker.pick.Hue, 'f', 0, 64) + "°",
-		themes.FormatPercent(picker.pick.Alpha),
+		look.FormatPercent(picker.pick.Alpha),
 	}
 	for index, strip := range geometry.strips {
 		labelColour := theme.Dim
@@ -272,7 +272,7 @@ func (picker *colourPicker) Render(screen *ebiten.Image) {
 				vector.FillRect(area, float32(x), float32(strip.Min.Y+strip.Dy()/2), slice, 1, theme.Dim, false)
 				continue
 			}
-			vector.FillRect(area, float32(x), float32(strip.Min.Y), slice, float32(strip.Dy()), themes.Over(at.Colour(), panel), false)
+			vector.FillRect(area, float32(x), float32(strip.Min.Y), slice, float32(strip.Dy()), look.Over(at.Colour(), panel), false)
 		}
 		mark := float32(float64(strip.Min.X) + picker.value(index)*float64(strip.Dx()))
 		width := float32(max(2, 2*picker.app.scale))
@@ -282,9 +282,9 @@ func (picker *colourPicker) Render(screen *ebiten.Image) {
 			vector.StrokeRect(area, float32(strip.Min.X)-2, float32(strip.Min.Y)-2, float32(strip.Dx())+4, float32(strip.Dy())+4, 1, theme.Accent, false)
 		}
 	}
-	fillRect(area, geometry.start, themes.Over(picker.start.Colour(), panel))
-	fillRect(area, geometry.picked, themes.Over(picker.pick.Colour(), panel))
-	described := themes.Format(picker.pick.Colour())
+	fillRect(area, geometry.start, look.Over(picker.start.Colour(), panel))
+	fillRect(area, geometry.picked, look.Over(picker.pick.Colour(), panel))
+	described := look.Format(picker.pick.Colour())
 	if picker.from != "" {
 		described += " from " + picker.from
 	}
@@ -292,7 +292,7 @@ func (picker *colourPicker) Render(screen *ebiten.Image) {
 	for index, chip := range geometry.chips {
 		entry := picker.palette[index]
 		swatch := stdimage.Rect(chip.Min.X, chip.Min.Y, chip.Min.X+chip.Dy(), chip.Max.Y)
-		fillRect(area, swatch, themes.Over(entry.colour, panel))
+		fillRect(area, swatch, look.Over(entry.colour, panel))
 		nameColour := theme.Dim
 		if entry.name == picker.from {
 			nameColour = theme.Text

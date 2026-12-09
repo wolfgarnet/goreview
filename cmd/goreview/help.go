@@ -11,6 +11,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 
+	"github.com/wolfgarnet/goreview/coreframe/look"
 	"github.com/wolfgarnet/goreview/themes"
 )
 
@@ -180,8 +181,8 @@ func (app *app) newHelpPage(face *text.Face) {
 // keys bright and what they do in the text colour. The colours are written
 // in, so it is made again on each opening, in the theme then in use.
 func helpText(theme themes.Theme, filter string) string {
-	heading := "[color=" + themes.Format(theme.Dim)[:7] + "]"
-	bright := "[color=" + themes.Format(theme.Fresh)[:7] + "]"
+	heading := "[color=" + look.Format(theme.Dim)[:7] + "]"
+	bright := "[color=" + look.Format(theme.Highlight)[:7] + "]"
 	width := 0
 	for _, section := range keySections {
 		for _, entry := range section.keys {

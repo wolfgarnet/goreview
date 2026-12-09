@@ -20,6 +20,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 	"github.com/hajimehoshi/ebiten/v2/vector"
 
+	"github.com/wolfgarnet/goreview/coreframe/look"
 	"github.com/wolfgarnet/goreview/diff"
 	"github.com/wolfgarnet/goreview/export"
 	"github.com/wolfgarnet/goreview/review"
@@ -32,7 +33,7 @@ type CodeView struct {
 	widget *widget.Widget
 	face   *text.GoTextFace
 	// styledFaces are face in bold and italic, made as code needs them.
-	styledFaces map[themes.Style]*text.GoTextFace
+	styledFaces map[look.Style]*text.GoTextFace
 	theme       themes.Theme
 	scale       float64
 
@@ -1777,9 +1778,9 @@ func (view *CodeView) drawFooter(screen *ebiten.Image, geometry layout) {
 	top := float64(footer.Min.Y) + (float64(footer.Dy())-view.lineHeight)/2
 	switch {
 	case view.problem != "":
-		view.drawText(screen, view.problem, float64(footer.Min.X)+12*view.scale, top, view.theme.RemovedMarker, text.AlignStart)
+		view.drawText(screen, view.problem, float64(footer.Min.X)+12*view.scale, top, view.theme.Problem, text.AlignStart)
 	case view.noticeTicks > 0:
-		view.drawText(screen, view.notice, float64(footer.Min.X)+12*view.scale, top, view.theme.Fresh, text.AlignStart)
+		view.drawText(screen, view.notice, float64(footer.Min.X)+12*view.scale, top, view.theme.Notice, text.AlignStart)
 	default:
 		limit := float64(footer.Max.X) - 12*view.scale
 		if view.status != "" {
@@ -1848,7 +1849,7 @@ func (view *CodeView) drawText(destination *ebiten.Image, value string, x float6
 
 // drawStyled draws code in its style's face. Go Mono's faces share their
 // widths, so a style changes no column.
-func (view *CodeView) drawStyled(destination *ebiten.Image, value string, x float64, top float64, colour color.Color, style themes.Style) {
+func (view *CodeView) drawStyled(destination *ebiten.Image, value string, x float64, top float64, colour color.Color, style look.Style) {
 	options := &view.drawOptions
 	options.GeoM.Reset()
 	options.GeoM.Translate(math.Round(x), math.Round(top+view.textOffset))

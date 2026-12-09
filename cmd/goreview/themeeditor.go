@@ -16,6 +16,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 
 	"github.com/wolfgarnet/goreview/config"
+	"github.com/wolfgarnet/goreview/coreframe/look"
 	"github.com/wolfgarnet/goreview/coreframe/palette"
 	"github.com/wolfgarnet/goreview/syntax"
 	"github.com/wolfgarnet/goreview/textedit/editor"
@@ -478,7 +479,7 @@ func (app *app) themeRowLabel(row *themeRow) string {
 	}
 	swatch := "   "
 	if colour, ok := themeRowColour(row, theme); ok {
-		swatch = "[color=" + hexColour(themes.Over(colour, theme.HeaderBackground)) + "]███[/color]"
+		swatch = "[color=" + hexColour(look.Over(colour, theme.HeaderBackground)) + "]███[/color]"
 	}
 	value, own := editorPage.edit.text(row)
 	if row.kind == rowPalette {
@@ -491,13 +492,13 @@ func (app *app) themeRowLabel(row *themeRow) string {
 	case !own:
 		shown := "from the base"
 		if colour, ok := themeRowColour(row, theme); ok {
-			shown += " · " + themes.Format(colour)
+			shown += " · " + look.Format(colour)
 		}
 		if row.kind == rowBase {
 			shown = "dark (left out)"
 		}
 		if row.kind == rowFade {
-			shown = "from the base · " + themes.FormatPercent(theme.Fade)
+			shown = "from the base · " + look.FormatPercent(theme.Fade)
 		}
 		if row.kind == rowEffect {
 			shown = "from the base · " + effectShown(row.name, theme.Effect)
@@ -508,7 +509,7 @@ func (app *app) themeRowLabel(row *themeRow) string {
 			if !later {
 				base = kind
 			}
-			shown = "from the base · " + themes.FormatStyle(theme.CodeStyle(kind, base))
+			shown = "from the base · " + look.FormatStyle(theme.CodeStyle(kind, base))
 		}
 		return swatch + " " + escapeBBCode(name) + dim + escapeBBCode(shown) + "[/color]"
 	}
@@ -537,21 +538,21 @@ func themeRowColour(row *themeRow, theme themes.Theme) (color.Color, bool) {
 }
 
 // effectRowDoes says what a part of the effect is for.
-func effectRowDoes(part string, effect themes.Effect) string {
+func effectRowDoes(part string, effect look.Effect) string {
 	switch part {
 	case "name":
-		return strings.Join(themes.EffectNames, ", ") + ", or " + themes.NoEffect + " to drop the base's; turned off for all with display.effects"
+		return strings.Join(look.EffectNames, ", ") + ", or " + look.NoEffect + " to drop the base's; turned off for all with display.effects"
 	case "strength":
 		return "how strong the effect is, as 30%"
 	}
 	if effect.Name == "" {
 		return "the effect's colour; name an effect first"
 	}
-	return effect.Name + " " + themes.EffectDoes(effect.Name)
+	return effect.Name + " " + look.EffectDoes(effect.Name)
 }
 
 // effectShown is a part of the effect as the theme has it.
-func effectShown(part string, effect themes.Effect) string {
+func effectShown(part string, effect look.Effect) string {
 	if effect.Name == "" {
 		return "none"
 	}
@@ -559,12 +560,12 @@ func effectShown(part string, effect themes.Effect) string {
 	case "name":
 		return effect.Name
 	case "strength":
-		return themes.FormatPercent(effect.Strength)
+		return look.FormatPercent(effect.Strength)
 	}
 	if effect.Tint == nil {
 		return "its own"
 	}
-	return themes.Format(effect.Tint)
+	return look.Format(effect.Tint)
 }
 
 // startThemeEdit gives the selected row to the line, its value selected.

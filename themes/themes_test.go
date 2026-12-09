@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/wolfgarnet/goreview/coreframe/look"
 	"github.com/wolfgarnet/goreview/syntax"
 )
 
@@ -28,8 +29,8 @@ func TestLiveThemeFollows(t *testing.T) {
 	assert.True(t, same(Light.Groups[1], live.Groups[1]), "group colours")
 
 	assert.True(t, same(Light.Syntax[syntax.Plain], live.Code(syntax.Type, syntax.Plain)), "a span's own fallback")
-	inUse.Styles = map[syntax.Kind]Style{syntax.Keyword: Bold}
-	assert.Equal(t, Bold, live.CodeStyle(syntax.Keyword, syntax.Keyword), "styles")
+	inUse.Styles = map[syntax.Kind]look.Style{syntax.Keyword: look.Bold}
+	assert.Equal(t, look.Bold, live.CodeStyle(syntax.Keyword, syntax.Keyword), "styles")
 
 	inUse.Groups = Light.Groups[:2]
 	assert.True(t, same(Light.Groups[0], live.Groups[2]), "a theme with fewer groups wraps round")
@@ -44,13 +45,14 @@ func TestBuiltinThemesAreWhole(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			theme, ok := Builtin[name]
 			require.True(t, ok)
+			// Visible fields, so the window's colours embedded are checked too.
 			value := reflect.ValueOf(theme)
-			for index := range value.NumField() {
-				field := value.Type().Field(index).Name
-				if field == "Palette" || field == "Styles" || field == "follows" || field == "Effect" {
-					continue // own names, bold or italic code, a live theme's link: none built in
+			for _, field := range reflect.VisibleFields(value.Type()) {
+				switch field.Name {
+				case "Theme", "Palette", "Styles", "follows", "Effect":
+					continue // the embedded struct, own names, bold or italic code, a live theme's link, effects: none built in
 				}
-				assert.False(t, value.Field(index).IsZero(), "%s has no %s", name, field)
+				assert.False(t, value.FieldByIndex(field.Index).IsZero(), "%s has no %s", name, field.Name)
 			}
 			for kind := syntax.Plain; kind <= syntax.Function; kind++ {
 				assert.Contains(t, theme.Syntax, kind, "every first kind of code; later ones fall back")
@@ -67,7 +69,7 @@ func TestColourNames(t *testing.T) {
 	assert.Contains(t, names, "scrollHandlePressed")
 	assert.Contains(t, names, "syntax.keyword")
 	assert.NotContains(t, names, GroupsName, "a list, not one colour")
-	assert.Len(t, names, 51+len(kindNames), "every colour, and every kind of code")
+	assert.Len(t, names, 51+len(roleDefaults)+len(kindNames), "every colour, the window's roles, and every kind of code")
 	assert.Contains(t, names, "syntax.punctuation", "the later kinds too")
 	assert.Len(t, slices.Compact(slices.Sorted(slices.Values(names))), len(names), "no name twice")
 
@@ -98,44 +100,6 @@ func TestColourNames(t *testing.T) {
 	}
 }
 
-func TestParseColour(t *testing.T) {
-	tests := []struct {
-		text  string
-		want  color.NRGBA
-		fails bool
-	}{
-		{"#101418", color.NRGBA{0x10, 0x14, 0x18, 0xff}, false},
-		{"#FF8080", color.NRGBA{0xff, 0x80, 0x80, 0xff}, false},
-		{"#2f81f766", color.NRGBA{0x2f, 0x81, 0xf7, 0x66}, false},
-		{" #000000 ", color.NRGBA{0, 0, 0, 0xff}, false},
-		{"101418", color.NRGBA{}, true},
-		{"#1014", color.NRGBA{}, true},
-		{"#10141g", color.NRGBA{}, true},
-		{"red", color.NRGBA{}, true},
-	}
-	for _, test := range tests {
-		t.Run(test.text, func(t *testing.T) {
-			colour, err := ParseColour(test.text)
-			if test.fails {
-				assert.ErrorContains(t, err, "write it as")
-				return
-			}
-			require.NoError(t, err)
-			assert.Equal(t, test.want, colour)
-			assert.Equal(t, colour, mustParse(t, Format(colour)), "written back the same")
-		})
-	}
-	assert.Equal(t, "#101418", Format(color.NRGBA{0x10, 0x14, 0x18, 0xff}))
-	assert.Equal(t, "#2f81f766", Format(color.NRGBA{0x2f, 0x81, 0xf7, 0x66}))
-}
-
-func mustParse(t *testing.T, text string) color.NRGBA {
-	t.Helper()
-	colour, err := ParseColour(text)
-	require.NoError(t, err)
-	return colour
-}
-
 func TestMake(t *testing.T) {
 	made, err := Make(Dark, Source{Colours: map[string]any{
 		"background": "#101418",
@@ -153,6 +117,13 @@ func TestMake(t *testing.T) {
 	assert.Equal(t, hex(0x0d1117), Dark.Background, "the base untouched")
 	assert.Equal(t, hex(0xff7b72), Dark.Syntax[syntax.Keyword], "its code colours too")
 	assert.Len(t, Dark.Groups, 6)
+
+	assert.Equal(t, Dark.Fresh, made.Notice, "a role follows its colour")
+	fresher, err := Make(Dark, Source{Colours: map[string]any{"fresh": "#123456"}})
+	require.NoError(t, err)
+	assert.Equal(t, color.NRGBA{0x12, 0x34, 0x56, 0xff}, fresher.Notice, "and follows it when it changes")
+	assert.Equal(t, color.NRGBA{0x12, 0x34, 0x56, 0xff}, fresher.Highlight)
+	assert.Equal(t, Dark.Fresh, Dark.Notice, "the base untouched")
 
 	same, err := Make(Light, Source{})
 	require.NoError(t, err)

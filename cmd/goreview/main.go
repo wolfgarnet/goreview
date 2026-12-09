@@ -51,6 +51,7 @@ import (
 	"github.com/wolfgarnet/goreview/codeview"
 	"github.com/wolfgarnet/goreview/config"
 	"github.com/wolfgarnet/goreview/coreframe/clip"
+	"github.com/wolfgarnet/goreview/coreframe/look"
 	"github.com/wolfgarnet/goreview/coreframe/markdown"
 	"github.com/wolfgarnet/goreview/export"
 	"github.com/wolfgarnet/goreview/github"
@@ -689,7 +690,7 @@ func fileLabel(file *review.File, mark func(text string) string) string {
 // listMark colours a mark at the start of a list entry, in the colour the
 // theme in use gives marks.
 func (app *app) listMark(text string) string {
-	return "[color=" + themes.Format(app.palette.ListMark)[:7] + "]" + text + "[/color]"
+	return "[color=" + look.Format(app.palette.ListMark)[:7] + "]" + text + "[/color]"
 }
 
 // plain leaves a mark as it is, for labels read as text.
@@ -787,7 +788,7 @@ func (app *app) Update() error {
 }
 
 func (app *app) Draw(screen *ebiten.Image) {
-	var effect themes.Effect
+	var effect look.Effect
 	if app.settings.Display.Effects {
 		effect = app.palette.Effect
 	}

@@ -232,7 +232,7 @@ func gripSize(reach int, scale float64) (float32, float32) {
 func (wrapper *sideWidth) Render(screen *ebiten.Image) {
 	wrapper.Container.Render(screen)
 	rect := wrapper.GetWidget().Rect
-	shade := wrapper.theme.TickChecked
+	shade := wrapper.theme.Border
 	if wrapper.hovering {
 		shade = wrapper.theme.Dim
 	}
@@ -250,7 +250,7 @@ func (wrapper *fixedHeight) Render(screen *ebiten.Image) {
 		return
 	}
 	rect := wrapper.GetWidget().Rect
-	shade := wrapper.theme.TickChecked
+	shade := wrapper.theme.Border
 	if wrapper.hovering {
 		shade = wrapper.theme.Dim
 	}

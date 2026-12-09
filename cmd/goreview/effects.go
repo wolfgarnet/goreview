@@ -6,7 +6,7 @@ import (
 
 	"github.com/hajimehoshi/ebiten/v2"
 
-	"github.com/wolfgarnet/goreview/themes"
+	"github.com/wolfgarnet/goreview/coreframe/look"
 )
 
 // effects draws a theme's effect over the finished frame. The window is
@@ -134,7 +134,7 @@ func (drawer *effects) shader(name string) *ebiten.Shader {
 
 // target is where the window draws this frame: the screen, or the frame
 // off screen when an effect is drawn over it.
-func (drawer *effects) target(screen *ebiten.Image, effect themes.Effect) *ebiten.Image {
+func (drawer *effects) target(screen *ebiten.Image, effect look.Effect) *ebiten.Image {
 	if effect.Name == "" || effect.Strength == 0 || drawer.shader(shaderOf(effect.Name)) == nil {
 		return screen
 	}
@@ -165,7 +165,7 @@ func sized(existing *ebiten.Image, size image.Point) *ebiten.Image {
 
 // finish draws the frame onto the screen through the effect. scale is the
 // window's HiDPI scale, so lines and grain keep their size on screen.
-func (drawer *effects) finish(screen *ebiten.Image, frame *ebiten.Image, effect themes.Effect, scale float64) {
+func (drawer *effects) finish(screen *ebiten.Image, frame *ebiten.Image, effect look.Effect, scale float64) {
 	if frame == screen {
 		return
 	}
@@ -189,7 +189,7 @@ func (drawer *effects) finish(screen *ebiten.Image, frame *ebiten.Image, effect 
 
 // glow keeps the frame's bright parts at half size, blurs them sideways
 // then up and down, and adds them back over the frame, tinted.
-func (drawer *effects) glow(screen *ebiten.Image, frame *ebiten.Image, effect themes.Effect) {
+func (drawer *effects) glow(screen *ebiten.Image, frame *ebiten.Image, effect look.Effect) {
 	screen.DrawImage(frame, nil)
 	size := frame.Bounds().Size()
 	halfSize := image.Pt(max(size.X/2, 1), max(size.Y/2, 1))

@@ -82,7 +82,7 @@ Renames and import paths only. Add the test that nothing under `coreframe/`
 imports goreview.
 
 ### Phase 2 — Theme split
-`coreframe/theme` gets the chrome as a `Theme` struct. goreview's
+`coreframe/look` gets the chrome as a `Theme` struct. goreview's
 `themes.Theme` embeds it and adds the review and syntax colours.
 
 This phase is the split only. The built-ins stay Go literals.
@@ -97,10 +97,10 @@ This phase is the split only. The built-ins stay Go literals.
   `NumField` they would skip the chrome colours, with no error.
 - **Generic over the app's theme.** `Make`, the expression resolver
   and the walks take the app's type as a type parameter. Go can't
-  constrain a type to embed a struct, so `*coreframe.Theme` gets a
-  method, `Chrome() *coreframe.Theme`. Through embedding, the app's
+  constrain a type to embed a struct, so `*look.Theme` gets a
+  method, `Chrome() *look.Theme`. Through embedding, the app's
   pointer type has that method too. The constraint is
-  `interface{ *T; Chrome() *coreframe.Theme }`. This shapes every
+  `interface{ *T; Chrome() *look.Theme }`. This shapes every
   signature in phases 2 and 6. Expressions cross the boundary: an app
   colour can be `mix(background, …)`, and a chrome role can point at an
   app colour.
@@ -121,7 +121,7 @@ This phase is the split only. The built-ins stay Go literals.
   - `goreview.sample.yaml` lists the four roles, so `sample_test`
     passes.
 - **Built-ins as nested literals.** The four built-in themes become
-  `Theme{Theme: coreframe.Theme{…}, …}`. The change is large but
+  `Theme{Theme: look.Theme{…}, …}`. The change is large but
   mechanical: gofmt lays it out and the pin test proves it. The theme
   editor reads `themes.Builtin` and keeps working unchanged.
 - **The framework's own dark and light.** The framework ships dark and
@@ -252,6 +252,64 @@ Requires phase 5: a setting is edited through the command line
   colours; it now scans `../../coreframe/markdown`.
 - The layout in CLAUDE.md lists the new folders.
 
+### Phase 2 — Theme split (done)
+- **Pinned first.** `themes/pin_test.go` and `themes/testdata/pinned.json`
+  were written from the code before anything moved. The JSON holds the 65
+  old names, and every colour, group, fade, effect and style of the four
+  built-ins. After the split, each old name gives the same colour, and
+  the only new names are the roles, each equal to the colour it follows.
+- **`coreframe/look`**:
+  - The window's `Theme`: 30 chrome colours, 7 roles, `Palette` and
+    `Effect`.
+  - `Chrome()` and the `Themed[T]` constraint.
+  - `ColourNames[T]`, `ColourOf`, `Make`, `Live`, `WithRoles` and
+    `FollowsDefault`, all walking `reflect.VisibleFields`.
+  - Moved from `themes/` with `git mv`: expressions, OKLab, the picker
+    and effects.
+  - `Style`, `ParseStyle` and `FormatStyle`.
+  - Its own `Dark` and `Light`.
+  - Hooks an app's theme implements: `Extended` and `ExtendedSetter`
+    (colours that aren't fields, such as goreview's code colours),
+    `Roled` (role defaults) and `LiveRest` (what `Live` leaves to the
+    app).
+- **`themes.Theme`** embeds `look.Theme` and keeps the review and code
+  colours, `Groups`, `Fade` and `Styles`. Its `Make` hands the colours to
+  `look.Make` and does the rest itself: the code colours' map, the
+  groups' list, styles and fade. The four built-ins are nested literals
+  wrapped in `look.WithRoles`.
+- **Roles in use:**
+  - The footer draws in `problem` and `notice`.
+  - The help page draws in `highlight`.
+  - Markdown links use `link`.
+  - The command line draws matched letters in `matchText` and its box in
+    `border`.
+  - The blocked box and the side column's grips use `border`.
+  - Tooltips use `tooltipBackground` and `border`.
+- **Saving and the sample:** `AddTheme` leaves out a role still at its
+  default. `goreview.sample.yaml` lists the roles and what each follows.
+- **Tests:** the generic tests moved to `look`, and a new `app_test.go`
+  covers an app's theme through embedding. The check for hard-coded
+  colours now covers `coreframe/look` too.
+
+Differences from the plan:
+- **The package is `look`, not `theme`.** goreview already uses `theme`
+  as a local name in 93 places, and a package of that name would be
+  shadowed there.
+- **Seven roles, not four.** The added three are `matchText` (the
+  command line's matched letters were `note`, which isn't a link),
+  `border` (tooltips, the blocked box, the command line and the grips
+  used `tickChecked`) and `tooltipBackground` (tooltips used
+  `foldBackground`).
+- **`Make` returns an `Evaluate`** beside the theme. The app uses it to
+  work out its own lists (goreview's groups) with the source's names. An
+  unknown name is `look.ErrNoSuchColour`; goreview adds its hint about
+  the sample.
+- **The order of `ColourNames` changed.** It is now the chrome first,
+  then goreview's colours, then the code kinds. `AddTheme` writes a copy
+  in this order, and the pin test compares names as a set.
+- **The code view's right-click menu still uses `tickChecked`.** It is
+  goreview's, not chrome.
+
 ## Visible changes
 - **Phase 4a, polls.** An index, discussion, detection or viewed result
   can now land while the window is blocked, under the blocked screen.
@@ -362,7 +420,7 @@ becomes relevant.
 
 ## Decisions
 1. **Name: `coreframe`.** It doesn't shadow ebiten's `frame` locals,
-   and it reads clearly: `coreframe.Window`, `coreframe/theme`.
+   and it reads clearly: `coreframe.Window`, `coreframe/look`.
 2. **Roles default to app expressions** (phase 2), rather than the
    framework taking over goreview's colour names.
 3. **Built-ins as configured defaults** that settings can modify or
@@ -415,3 +473,4 @@ becomes relevant.
     block waits in line.
   - Phase 3's example has its own small game until phase 4b.
 - 2026-12-09: Phase 1 built.
+- 2026-12-09: Phase 2 built.

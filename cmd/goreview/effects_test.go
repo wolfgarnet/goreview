@@ -6,7 +6,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/stretchr/testify/assert"
 
-	"github.com/wolfgarnet/goreview/themes"
+	"github.com/wolfgarnet/goreview/coreframe/look"
 )
 
 // TestEffectShadersCompile compiles every shader; none is drawn.
@@ -17,7 +17,7 @@ func TestEffectShadersCompile(t *testing.T) {
 			assert.NoError(t, err)
 		})
 	}
-	for _, name := range themes.EffectNames {
+	for _, name := range look.EffectNames {
 		assert.Contains(t, effectShaders, shaderOf(name), "every effect has a shader")
 	}
 }

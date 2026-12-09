@@ -11,6 +11,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/wolfgarnet/goreview/coreframe/atomicfile"
+	"github.com/wolfgarnet/goreview/coreframe/look"
 	"github.com/wolfgarnet/goreview/themes"
 )
 
@@ -171,13 +172,17 @@ func removeNode(mapping *yaml.Node, parts []string) {
 // AddTheme writes a copy of a built-in theme into the file of
 // layers[index], beside the themes there, and with pick picks it there
 // with display.theme: every colour of theme, in the order of
-// themes.ColourNames, and its fade, so each is there to edit. base is the
+// themes.ColourNames, and its fade, so each is there to edit. A role
+// still the colour it follows is left out, to go on following it. base is the
 // built-in theme it names as its own. Checked with every file before
 // anything is written.
 func AddTheme(layers []Layer, index int, name string, base string, theme themes.Theme, pick bool) error {
 	colours := &yaml.Node{Kind: yaml.MappingNode}
 	codeColours := &yaml.Node{Kind: yaml.MappingNode, Style: yaml.FlowStyle}
 	for _, colourName := range themes.ColourNames() {
+		if look.FollowsDefault(theme, colourName) {
+			continue // a role left out keeps following its colour
+		}
 		colour, _ := theme.Colour(colourName)
 		if kind, ok := strings.CutPrefix(colourName, "syntax."); ok {
 			// Only the kinds it colours: a later kind it leaves out shows
@@ -195,11 +200,11 @@ func AddTheme(layers []Layer, index int, name string, base string, theme themes.
 	}
 	colours.Content = append(colours.Content, scalar("syntax"), codeColours, scalar(themes.GroupsName), groups)
 	value := &yaml.Node{Kind: yaml.MappingNode, Content: []*yaml.Node{
-		scalar("base"), scalar(base), scalar("colours"), colours, scalar("fade"), scalar(themes.FormatPercent(theme.Fade)),
+		scalar("base"), scalar(base), scalar("colours"), colours, scalar("fade"), scalar(look.FormatPercent(theme.Fade)),
 	}}
 	if theme.Effect.Name != "" {
 		effect := &yaml.Node{Kind: yaml.MappingNode, Content: []*yaml.Node{
-			scalar("name"), scalar(theme.Effect.Name), scalar("strength"), scalar(themes.FormatPercent(theme.Effect.Strength)),
+			scalar("name"), scalar(theme.Effect.Name), scalar("strength"), scalar(look.FormatPercent(theme.Effect.Strength)),
 		}}
 		if theme.Effect.Tint != nil {
 			effect.Content = append(effect.Content, scalar("tint"), colourNode(theme.Effect.Tint))
@@ -268,5 +273,5 @@ func scalar(text string) *yaml.Node {
 // colourNode is a colour as a file writes it: quoted, as a # would start a
 // comment.
 func colourNode(colour color.Color) *yaml.Node {
-	return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: themes.Format(colour), Style: yaml.DoubleQuotedStyle}
+	return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: look.Format(colour), Style: yaml.DoubleQuotedStyle}
 }

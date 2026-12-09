@@ -18,7 +18,7 @@ func (app *app) markdownStyle() markdown.Style {
 		Strong:   hexColour(theme.Strong),
 		Emphasis: hexColour(theme.Syntax[syntax.Function]),
 		Code:     hexColour(theme.Syntax[syntax.String]),
-		Link:     hexColour(theme.Note),
+		Link:     hexColour(theme.Link),
 		Dim:      hexColour(theme.Dim),
 	}
 }

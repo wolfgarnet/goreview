@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/wolfgarnet/goreview/config"
+	"github.com/wolfgarnet/goreview/coreframe/look"
 	"github.com/wolfgarnet/goreview/themes"
 )
 
@@ -333,7 +334,7 @@ func (edit *themeEdit) groupsToChange(source *config.Theme, made themes.Theme) [
 	}
 	var groups []any
 	for _, colour := range made.Groups {
-		groups = append(groups, themes.Format(colour))
+		groups = append(groups, look.Format(colour))
 	}
 	return groups
 }
@@ -428,7 +429,7 @@ func expressions(source config.Theme) map[string]string {
 func usersOf(source config.Theme, name string) []string {
 	var users []string
 	for where, expression := range expressions(source) {
-		if where != "palette."+name && slices.Contains(themes.References(expression), name) {
+		if where != "palette."+name && slices.Contains(look.References(expression), name) {
 			users = append(users, where)
 		}
 	}
@@ -439,23 +440,23 @@ func usersOf(source config.Theme, name string) []string {
 // renameEverywhere renames a palette entry in every expression of a source.
 func renameEverywhere(source *config.Theme, old string, new string) {
 	for name, value := range source.Palette {
-		source.Palette[name] = themes.Rename(fmt.Sprint(value), old, new)
+		source.Palette[name] = look.Rename(fmt.Sprint(value), old, new)
 	}
 	for name, value := range source.Colours {
 		switch typed := value.(type) {
 		case map[string]any:
 			for kind, kindValue := range typed {
-				typed[kind] = themes.Rename(fmt.Sprint(kindValue), old, new)
+				typed[kind] = look.Rename(fmt.Sprint(kindValue), old, new)
 			}
 		case []any:
 			for index, item := range typed {
-				typed[index] = themes.Rename(fmt.Sprint(item), old, new)
+				typed[index] = look.Rename(fmt.Sprint(item), old, new)
 			}
 		default:
-			source.Colours[name] = themes.Rename(fmt.Sprint(value), old, new)
+			source.Colours[name] = look.Rename(fmt.Sprint(value), old, new)
 		}
 	}
 	if tint := effectPart(source.Effect, "tint"); tint != "" {
-		source.Effect.Tint = themes.Rename(tint, old, new)
+		source.Effect.Tint = look.Rename(tint, old, new)
 	}
 }

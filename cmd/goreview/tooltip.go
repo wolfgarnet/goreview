@@ -24,7 +24,7 @@ func (app *app) tooltip(face *text.Face, label string) *widget.ToolTip {
 	theme := app.theme
 	scale := app.scale
 	card := widget.NewContainer(
-		widget.ContainerOpts.BackgroundImage(image.NewBorderedNineSliceColor(theme.FoldBackground, theme.TickChecked, max(1, int(scale)))),
+		widget.ContainerOpts.BackgroundImage(image.NewBorderedNineSliceColor(theme.TooltipBackground, theme.Border, max(1, int(scale)))),
 		widget.ContainerOpts.AutoDisableChildren(),
 		widget.ContainerOpts.Layout(widget.NewAnchorLayout(widget.AnchorLayoutOpts.Padding(&widget.Insets{
 			Top: int(5 * scale), Bottom: int(5 * scale), Left: int(10 * scale), Right: int(10 * scale),

@@ -19,6 +19,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/wolfgarnet/goreview/coreframe/look"
 	"github.com/wolfgarnet/goreview/groups"
 	"github.com/wolfgarnet/goreview/scope"
 	"github.com/wolfgarnet/goreview/themes"
@@ -169,7 +170,7 @@ type Theme struct {
 }
 
 // Effect is a theme's effect as the file writes it: a name from
-// themes.EffectNames or none, a strength as "30%", a tint as a colour.
+// look.EffectNames or none, a strength as "30%", a tint as a colour.
 type Effect struct {
 	Name     string `yaml:"name,omitempty" json:"name,omitempty"`
 	Strength string `yaml:"strength,omitempty" json:"strength,omitempty"`
@@ -240,7 +241,7 @@ func (config Config) makeTheme(name string, made []string) (themes.Theme, error)
 	}
 	source := themes.Source{Palette: own.Palette, Colours: own.Colours, Fade: own.Fade, Styles: own.Styles}
 	if own.Effect != nil {
-		source.Effect = &themes.EffectSource{Name: own.Effect.Name, Strength: own.Effect.Strength, Tint: own.Effect.Tint}
+		source.Effect = &look.EffectSource{Name: own.Effect.Name, Strength: own.Effect.Strength, Tint: own.Effect.Tint}
 	}
 	theme, err := themes.Make(start, source)
 	if err != nil {

@@ -1,4 +1,4 @@
-package themes
+package look
 
 import (
 	"image/color"

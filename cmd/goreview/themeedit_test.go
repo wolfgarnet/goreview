@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/wolfgarnet/goreview/config"
+	"github.com/wolfgarnet/goreview/coreframe/look"
 	"github.com/wolfgarnet/goreview/syntax"
 	"github.com/wolfgarnet/goreview/themes"
 )
@@ -133,7 +134,7 @@ func TestThemeEditGroups(t *testing.T) {
 	groups := edit.source.Colours[themes.GroupsName].([]any)
 	assert.Len(t, groups, len(themes.Dark.Groups), "the base's list written out, then changed")
 	assert.Equal(t, "flame", groups[0])
-	assert.Equal(t, themes.Format(themes.Dark.Groups[1]), groups[1])
+	assert.Equal(t, look.Format(themes.Dark.Groups[1]), groups[1])
 
 	require.NoError(t, edit.move(first, 1, made))
 	assert.Equal(t, 1, first.index, "the row follows")
@@ -273,10 +274,10 @@ func TestColourPicker(t *testing.T) {
 
 	picker.set(2, 0.5) // hue
 	application.tryThemeEdit()
-	assert.Equal(t, themes.Format(picker.pick.Colour()), editorPage.line.GetText(), "a new colour as hex")
+	assert.Equal(t, look.Format(picker.pick.Colour()), editorPage.line.GetText(), "a new colour as hex")
 	assert.Equal(t, rgba(picker.pick.Colour()), rgba(application.theme.Text), "the window follows")
 
-	picker.restart("ink", themes.PickOf(color.NRGBA{0x40, 0x60, 0x80, 0xff}))
+	picker.restart("ink", look.PickOf(color.NRGBA{0x40, 0x60, 0x80, 0xff}))
 	picker.set(0, picker.value(0)+0.1)
 	assert.Equal(t, "lighten(ink, 10%)", editorPage.line.GetText(), "from a palette entry, the link kept")
 	application.acceptThemeEdit()
@@ -297,7 +298,7 @@ func TestColourPicker(t *testing.T) {
 	application.openPicker()
 	assert.Empty(t, picker.palette, "an entry can't start from itself")
 	picker.set(0, 0.9)
-	assert.Equal(t, "ink: "+themes.Format(picker.pick.Colour()), editorPage.line.GetText(), "a palette entry keeps its name")
+	assert.Equal(t, "ink: "+look.Format(picker.pick.Colour()), editorPage.line.GetText(), "a palette entry keeps its name")
 	application.undoThemeEdit()
 
 	selectRow(t, application, rowFade, "")
@@ -317,7 +318,7 @@ func TestThemeEditStyles(t *testing.T) {
 	require.NoError(t, edit.set(keyword, "bold italic", made))
 	made, err := edit.make()
 	require.NoError(t, err)
-	assert.Equal(t, themes.Bold|themes.Italic, made.CodeStyle(syntax.Keyword, syntax.Keyword))
+	assert.Equal(t, look.Bold|look.Italic, made.CodeStyle(syntax.Keyword, syntax.Keyword))
 	assert.ErrorContains(t, edit.set(keyword, "heavy", made), "not a style")
 	require.NoError(t, edit.clear(keyword, made))
 	assert.False(t, edit.dirty(), "cleared: as it was")
