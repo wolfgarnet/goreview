@@ -4,6 +4,7 @@ import (
 	path "path"
 	"slices"
 	"strings"
+	"sync"
 	"unicode/utf8"
 
 	"github.com/alecthomas/chroma/v2"
@@ -45,12 +46,21 @@ func byFileName(name string) Language {
 	if language, ok := fileNames[base]; ok {
 		return language
 	}
-	lexer := lexers.Match(base)
-	if lexer == nil {
-		return None
+	if language, ok := matched.Load(base); ok {
+		return language.(Language)
 	}
-	return fromLexer(lexer)
+	language := None
+	if lexer := lexers.Match(base); lexer != nil {
+		language = fromLexer(lexer)
+	}
+	matched.Store(base, language)
+	return language
 }
+
+// matched remembers chroma's answer by file name: it tries every lexer's
+// patterns in turn, a few milliseconds a name, and a review asks for each
+// file several times.
+var matched sync.Map
 
 // fileNames are names chroma takes for something else: Go's module files
 // end in .mod and .sum, which chroma gives to other languages.

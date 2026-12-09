@@ -19,6 +19,9 @@ context:
   always: 2           # lines either side of every change, even inside a unit
   go:
     maxLines: 150     # longest Go declaration shown whole
+  brackets:
+    maxLines: 150     # longest TypeScript, JavaScript or CSS unit shown
+                      # around a change
   json:
     maxLines: 40      # longest JSON object or array shown around a change
   indentation:

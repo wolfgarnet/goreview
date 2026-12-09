@@ -45,16 +45,26 @@ func Valid(kind Kind) bool {
 }
 
 // folding is how a file type finds units: a kind as itself, a language by
-// its own finder, Go's and JSON's, else by indentation.
-func folding(kind Kind) Kind {
+// its own finder.
+func folding(kind Kind, name string) Kind {
 	if slices.Contains(Kinds, kind) {
 		return kind
 	}
-	switch language, _ := syntax.Lookup(string(kind)); language {
+	language, _ := syntax.Lookup(string(kind))
+	return languageFolding(language, name)
+}
+
+// languageFolding is how a language finds units: Go's and JSON's finders,
+// brackets for TypeScript, JavaScript and CSS, else indentation.
+func languageFolding(language syntax.Language, name string) Kind {
+	switch language {
 	case syntax.Go:
 		return Go
 	case syntax.JSON:
 		return JSON
+	}
+	if kind, ok := bracketKind(string(language), name); ok {
+		return kind
 	}
 	return Indentation
 }
@@ -74,6 +84,10 @@ type Settings struct {
 	// JSONMaxLines caps the JSON container shown: the innermost one around
 	// the change, widened a level at a time while the wider one fits.
 	JSONMaxLines int
+	// BracketsMaxLines caps a TypeScript, JavaScript or CSS unit shown
+	// whole: the innermost one around the change, widened a level at a
+	// time while the wider one fits.
+	BracketsMaxLines int
 	// IndentationMaxLines caps an indentation block shown whole.
 	IndentationMaxLines int
 	// TabWidth is the width of a tab when measuring indentation.
@@ -92,6 +106,7 @@ var DefaultSettings = Settings{
 	Always:              2,
 	GoMaxLines:          150,
 	JSONMaxLines:        40,
+	BracketsMaxLines:    150,
 	IndentationMaxLines: 40,
 	TabWidth:            4,
 	ColourMaxBytes:      syntax.DefaultMaxBytes,
@@ -179,17 +194,21 @@ func linesOnSide(side diff.Side, change review.Change) (int, int, bool) {
 }
 
 // Detect picks the kind for a file: a matching FileTypes pattern first, then
-// Go by extension, JSON by extension or content, then indentation.
+// Go and JSON by extension, brackets for a TypeScript, JavaScript or CSS
+// name, JSON by content, then indentation.
 func Detect(file *diff.File, newSide diff.Side, oldSide diff.Side, fileTypes map[string]Kind) Kind {
 	name := file.Path()
 	if kind, ok := matchFileType(name, fileTypes); ok {
-		return folding(kind)
+		return folding(kind, name)
 	}
 	switch strings.ToLower(path.Ext(name)) {
 	case ".go":
 		return Go
 	case ".json", ".jsonc":
 		return JSON
+	}
+	if kind, ok := bracketKind(string(syntax.Guess(name, "")), name); ok {
+		return kind
 	}
 	if syntax.IsJSON(sourceOf(file, newSide, oldSide)) {
 		return JSON
@@ -278,6 +297,11 @@ func newFinder(kind Kind, source string, settings Settings) finder {
 		return newIndentationFinder(source, settings)
 	case JSON:
 		if units := newJSONFinder(source, settings.JSONMaxLines); units != nil {
+			return units
+		}
+		return newIndentationFinder(source, settings)
+	case Script, ScriptJSX, CSS, SCSS:
+		if units := newBracketFinder(source, kind, settings.BracketsMaxLines); units != nil {
 			return units
 		}
 		return newIndentationFinder(source, settings)

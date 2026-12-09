@@ -42,6 +42,11 @@ type Config struct {
 			// MaxLines caps a Go declaration shown whole.
 			MaxLines int `yaml:"maxLines"`
 		} `yaml:"go"`
+		Brackets struct {
+			// MaxLines caps a TypeScript, JavaScript or CSS unit shown
+			// around a change.
+			MaxLines int `yaml:"maxLines"`
+		} `yaml:"brackets"`
 		JSON struct {
 			// MaxLines caps the JSON object or array shown around a change.
 			MaxLines int `yaml:"maxLines"`
@@ -228,6 +233,7 @@ func Default() Config {
 	config.Context.Always = scope.DefaultSettings.Always
 	config.Context.Go.MaxLines = scope.DefaultSettings.GoMaxLines
 	config.Context.JSON.MaxLines = scope.DefaultSettings.JSONMaxLines
+	config.Context.Brackets.MaxLines = scope.DefaultSettings.BracketsMaxLines
 	config.Context.Indentation.MaxLines = scope.DefaultSettings.IndentationMaxLines
 	config.Display.TabWidth = scope.DefaultSettings.TabWidth
 	config.Display.FontSize = 14
@@ -256,6 +262,7 @@ func (config Config) Scope() scope.Settings {
 		Always:              config.Context.Always,
 		GoMaxLines:          config.Context.Go.MaxLines,
 		JSONMaxLines:        config.Context.JSON.MaxLines,
+		BracketsMaxLines:    config.Context.Brackets.MaxLines,
 		IndentationMaxLines: config.Context.Indentation.MaxLines,
 		TabWidth:            config.Display.TabWidth,
 		FileTypes:           map[string]scope.Kind{},
@@ -417,6 +424,7 @@ func (config Config) validate() error {
 		value int
 	}{
 		{"context.go.maxLines", config.Context.Go.MaxLines},
+		{"context.brackets.maxLines", config.Context.Brackets.MaxLines},
 		{"context.json.maxLines", config.Context.JSON.MaxLines},
 		{"context.indentation.maxLines", config.Context.Indentation.MaxLines},
 		{"display.tabWidth", config.Display.TabWidth},

@@ -60,7 +60,7 @@ func visible(t *testing.T, file *diff.File, settings Settings) string {
 
 // tight keeps no fixed lines unless a unit is missing or capped, so tests see
 // exactly what the unit finders choose.
-var tight = Settings{Lines: 1, Always: 0, GoMaxLines: 150, JSONMaxLines: 40, IndentationMaxLines: 40, TabWidth: 4}
+var tight = Settings{Lines: 1, Always: 0, GoMaxLines: 150, JSONMaxLines: 40, BracketsMaxLines: 150, IndentationMaxLines: 40, TabWidth: 4}
 
 func with(change func(settings *Settings)) Settings {
 	settings := tight
@@ -372,7 +372,14 @@ func TestDetectLanguages(t *testing.T) {
 		fileTypes map[string]Kind
 		want      Kind
 	}{
-		{name: "typescript folds by indentation", path: "a.ts", want: Indentation},
+		{name: "typescript by brackets", path: "src/a.ts", want: Script},
+		{name: "tsx may hold elements", path: "src/App.tsx", want: ScriptJSX},
+		{name: "javascript may hold elements", path: "a.js", want: ScriptJSX},
+		{name: "jsx", path: "a.jsx", want: ScriptJSX},
+		{name: "css", path: "src/index.css", want: CSS},
+		{name: "scss has line comments", path: "a.scss", want: SCSS},
+		{name: "yaml folds by indentation", path: "ci.yml", want: Indentation},
+		{name: "typescript named for another extension", path: "a.foo", fileTypes: map[string]Kind{"*.foo": "ts"}, want: Script},
 		{name: "jsonc by extension", path: "wrangler.jsonc", want: JSON},
 		{name: "a language named folds by indentation", path: "a.tmpl", fileTypes: map[string]Kind{"*.tmpl": "html"}, want: Indentation},
 		{name: "go named as a language folds as go", path: "a.tmpl", fileTypes: map[string]Kind{"*.tmpl": "golang"}, want: Go},

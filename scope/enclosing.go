@@ -23,7 +23,8 @@ type Unit struct {
 const maxNameLength = 40
 
 // Enclosing finds the innermost unit around one line of source: a Go
-// declaration, a JSON object or array, or an indented block. Unlike the
+// declaration, a JSON object or array, a TypeScript function, type, member
+// or test, a CSS rule, or an indented block. Unlike the
 // context shown around changes, it is never capped: the caller decides how
 // much to send.
 func Enclosing(source string, kind Kind, line int, tabWidth int) (Unit, bool) {
@@ -34,6 +35,11 @@ func Enclosing(source string, kind Kind, line int, tabWidth int) (Unit, bool) {
 		unit, ok = enclosingGo(source, line)
 	case JSON:
 		unit, ok = enclosingJSON(source, line)
+	case Script, ScriptJSX, CSS, SCSS:
+		unit, ok = enclosingBrackets(source, kind, line)
+		if !ok {
+			unit, ok = enclosingBlock(source, line, tabWidth)
+		}
 	case Indentation, Auto:
 		unit, ok = enclosingBlock(source, line, tabWidth)
 	}

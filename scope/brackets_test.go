@@ -1,0 +1,258 @@
+package scope
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// TestScanBrackets checks what must not count as a bracket: each source
+// balances only when the scanner skips it.
+func TestScanBrackets(t *testing.T) {
+	testCases := []struct {
+		name    string
+		kind    Kind
+		source  string
+		balance bool
+	}{
+		{name: "plain", kind: Script, source: "f(a[0], { b: 1 });", balance: true},
+		{name: "unbalanced", kind: Script, source: "f(a;", balance: false},
+		{name: "a closer too many", kind: Script, source: "f());", balance: false},
+		{name: "brackets in strings", kind: Script, source: `const a = "(" + '[' + "\"{";`, balance: true},
+		{name: "brackets in comments", kind: Script, source: "// (\n/* { [ */\nf();", balance: true},
+		{name: "a regular expression", kind: Script, source: "const re = /[(\\/]+/g;", balance: true},
+		{name: "division is not a regular expression", kind: Script, source: "const half = (a) / (b) / 2;", balance: true},
+		{name: "a regular expression after return", kind: Script, source: "function f() { return /}/.test(x); }", balance: true},
+		{name: "a template literal", kind: Script, source: "const s = `( ${f({ a: [1] })} [`;", balance: true},
+		{name: "a template within a template", kind: Script, source: "const s = `a ${`b ${c} (`} d`;", balance: true},
+		{name: "an apostrophe in JSX text", kind: ScriptJSX, source: "const a = <p>Don't (stop</p>;", balance: true},
+		{name: "JSX attributes and expressions", kind: ScriptJSX, source: "const a = <A b=\"(\" c={{ d: [1] }}>{x ? <B /> : \"}\"}</A>;", balance: true},
+		{name: "a fragment", kind: ScriptJSX, source: "return <><p>it's</p></>;", balance: true},
+		{name: "a generic arrow in TSX", kind: ScriptJSX, source: "const f = <T,>(x: T) => [x];", balance: true},
+		{name: "a comparison is no element", kind: ScriptJSX, source: "if (a < b) { f(); }", balance: true},
+		{name: "a TypeScript cast is no element", kind: Script, source: "const a = <Foo>(b);", balance: true},
+		{name: "a URL in CSS is no comment", kind: CSS, source: ".a { background: url(http://x/y.png); }", balance: true},
+		{name: "a line comment in SCSS", kind: SCSS, source: "// {\n.a { b: c; }", balance: true},
+		{name: "an unclosed block comment", kind: Script, source: "/* (", balance: false},
+		{name: "an unclosed element", kind: ScriptJSX, source: "const a = <p>open", balance: false},
+		{name: "an unclosed template", kind: Script, source: "const a = `open", balance: false},
+	}
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			scan := scanBrackets(testCase.source, dialects[testCase.kind])
+			assert.Equal(t, testCase.balance, scan != nil)
+		})
+	}
+}
+
+// TestScanLineStarts checks which lines start in plain code: only those may
+// start a statement.
+func TestScanLineStarts(t *testing.T) {
+	source := strings.Join([]string{
+		"const a = `one", // 0
+		"two`;",          // 1: in a template
+		"/* three",       // 2
+		"four */",        // 3: in a comment
+		"const b = (",    // 4
+		"  <p>",          // 5
+		"five",           // 6: JSX text
+		"  </p>",         // 7
+		");",             // 8
+	}, "\n")
+	scan := scanBrackets(source, dialects[ScriptJSX])
+	require.NotNil(t, scan)
+	var code, comment []int
+	for line, start := range scan.lines {
+		if start.code {
+			code = append(code, line)
+		}
+		if start.comment {
+			comment = append(comment, line)
+		}
+	}
+	assert.Equal(t, []int{0, 2, 4, 5, 8}, code)
+	assert.Equal(t, []int{3}, comment)
+}
+
+// component is a small TSX file; each line's index is in its comment.
+var component = []string{
+	" import { useState } from \"react\";", // 0
+	" ",                                    // 1
+	" /** Shows a count. */",               // 2
+	" export function Counter({ start }: Props) {",  // 3
+	"   const [count, setCount] = useState(start);", // 4
+	" ",                                // 5
+	"   const increase = () => {",      // 6
+	"     setCount(count + 1);",        // 7
+	"   };",                            // 8
+	" ",                                // 9
+	"   return (",                      // 10
+	"     <button onClick={increase}>", // 11
+	"       Don't stop: {count}",       // 12
+	"     </button>",                   // 13
+	"   );",                            // 14
+	" }",                               // 15
+	" ",                                // 16
+	" export type Props = {",           // 17
+	"   start: number;",                // 18
+	" };",                              // 19
+}
+
+func TestBracketUnits(t *testing.T) {
+	replace := func(index int, line string) []string {
+		lines := append([]string{}, component...)
+		lines[index] = line
+		return lines
+	}
+	shown := func(lines ...int) string {
+		var texts []string
+		for _, line := range lines {
+			texts = append(texts, strings.TrimSpace(component[line]))
+		}
+		return strings.Join(texts, "|")
+	}
+	tsx := map[string]Kind{"*.tsx": "typescript"}
+	testCases := []struct {
+		name     string
+		lines    []string
+		settings Settings
+		want     string
+	}{
+		{
+			name:     "the whole component when it fits",
+			lines:    replace(7, "+    setCount(count + 2);"),
+			settings: with(func(settings *Settings) { settings.FileTypes = tsx }),
+			want:     shown(2, 3, 4, 5, 6) + "|setCount(count + 2);|" + shown(8, 9, 10, 11, 12, 13, 14, 15),
+		},
+		{
+			name:  "the handler under the component's line when the component is too long",
+			lines: replace(7, "+    setCount(count + 2);"),
+			settings: with(func(settings *Settings) {
+				settings.FileTypes = tsx
+				settings.BracketsMaxLines = 5
+			}),
+			want: shown(3, 6) + "|setCount(count + 2);|" + shown(8),
+		},
+		{
+			name:     "a type on its own",
+			lines:    replace(18, "+  start: string;"),
+			settings: with(func(settings *Settings) { settings.FileTypes = tsx }),
+			want:     shown(17) + "|start: string;|" + shown(19),
+		},
+		{
+			name:     "an import alone",
+			lines:    replace(0, "+import { useState, useMemo } from \"react\";"),
+			settings: with(func(settings *Settings) { settings.FileTypes = tsx }),
+			want:     "import { useState, useMemo } from \"react\";",
+		},
+	}
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			assert.Equal(t, testCase.want, visible(t, fileOf("Counter.tsx", testCase.lines...), testCase.settings))
+		})
+	}
+}
+
+func TestBracketUnitsFallBack(t *testing.T) {
+	// Brackets that don't balance: indentation finds the block instead.
+	lines := []string{" function f() {", "   if (x) {", "+    y(;", "   }", " }"}
+	settings := with(func(settings *Settings) { settings.FileTypes = map[string]Kind{"*.ts": "typescript"} })
+	assert.Equal(t, "if (x) {|y(;|}", visible(t, fileOf("a.ts", lines...), settings))
+}
+
+func TestEnclosingBrackets(t *testing.T) {
+	source := strings.Join([]string{
+		"import { a } from \"a\";",               // 0
+		"",                                       // 1
+		"// Counts.",                             // 2
+		"export function Counter() {",            // 3
+		"  const [count] = useState(0);",         // 4
+		"  const increase = useCallback(() => {", // 5
+		"    setCount(count + 1);",               // 6
+		"  }, [count]);",                         // 7
+		"  return <p>{count}</p>;",               // 8
+		"}",                                      // 9
+		"",                                       // 10
+		"export class Store {",                   // 11
+		"  private items: Item[] = [];",          // 12
+		"  async save(item: Item) {",             // 13
+		"    this.items.push(item);",             // 14
+		"  }",                                    // 15
+		"  reset = () => {",                      // 16
+		"    this.items = [];",                   // 17
+		"  };",                                   // 18
+		"}",                                      // 19
+		"",                                       // 20
+		"describe(\"Store\", () => {",            // 21
+		"  it('keeps what\\'s saved', () => {",   // 22
+		"    expect(1).toBe(1);",                 // 23
+		"  });",                                  // 24
+		"});",                                    // 25
+		"",                                       // 26
+		"export interface Item {",                // 27
+		"  id: string;",                          // 28
+		"}",                                      // 29
+		"export const routes = [",                // 30
+		"  \"/a\",",                              // 31
+		"];",                                     // 32
+		"export default defineConfig({",          // 33
+		"  plugins: [],",                         // 34
+		"});",                                    // 35
+		"window.addEventListener(\"x\", f);",     // 36
+	}, "\n")
+	testCases := []struct {
+		name string
+		line int
+		want Unit
+		ok   bool
+	}{
+		{"an import is its own statement", 0, Unit{First: 0, Last: 0, Name: "import { a } from \"a\";"}, true},
+		{"a blank line is in none", 1, Unit{}, false},
+		{"a comment belongs to its function", 2, Unit{First: 2, Last: 9, Name: "function Counter"}, true},
+		{"a local value is its function's", 4, Unit{First: 2, Last: 9, Name: "function Counter"}, true},
+		{"a handler is a unit", 6, Unit{First: 5, Last: 7, Name: "const increase"}, true},
+		{"its closing line too", 7, Unit{First: 5, Last: 7, Name: "const increase"}, true},
+		{"JSX is its function's", 8, Unit{First: 2, Last: 9, Name: "function Counter"}, true},
+		{"a property is its class's", 12, Unit{First: 11, Last: 19, Name: "class Store"}, true},
+		{"a method", 14, Unit{First: 13, Last: 15, Name: "method save"}, true},
+		{"an arrow property is a method", 17, Unit{First: 16, Last: 18, Name: "method reset"}, true},
+		{"a test, its name whole", 23, Unit{First: 22, Last: 24, Name: "it \"keeps what's saved\""}, true},
+		{"a describe", 21, Unit{First: 21, Last: 25, Name: "describe \"Store\""}, true},
+		{"an interface", 28, Unit{First: 27, Last: 29, Name: "interface Item"}, true},
+		{"a top-level value", 31, Unit{First: 30, Last: 32, Name: "const routes"}, true},
+		{"a default export", 34, Unit{First: 33, Last: 35, Name: "export default"}, true},
+		{"another statement, by its line", 36, Unit{First: 36, Last: 36, Name: "window.addEventListener(\"x\", f);"}, true},
+	}
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			unit, ok := Enclosing(source, ScriptJSX, testCase.line, 4)
+			assert.Equal(t, testCase.ok, ok)
+			assert.Equal(t, testCase.want, unit)
+		})
+	}
+}
+
+func TestEnclosingCSS(t *testing.T) {
+	source := strings.Join([]string{
+		"/* Buttons */",                 // 0
+		".button,",                      // 1
+		".link:hover {",                 // 2
+		"  color: red;",                 // 3
+		"}",                             // 4
+		"@media (max-width: 600px) {",   // 5
+		"  .button {",                   // 6
+		"    background: url(//x.png);", // 7
+		"  }",                           // 8
+		"}",                             // 9
+	}, "\n")
+	unit, ok := Enclosing(source, CSS, 7, 4)
+	require.True(t, ok)
+	assert.Equal(t, Unit{First: 6, Last: 8, Name: ".button"}, unit)
+
+	unit, ok = Enclosing(source, CSS, 3, 4)
+	require.True(t, ok)
+	assert.Equal(t, 0, unit.First, "the comment above belongs to the rule")
+	assert.Equal(t, ".button, .link:hover", unit.Name, "a selector list over lines, whole")
+}
