@@ -28,16 +28,20 @@ func toOklab(colour color.NRGBA) oklab {
 // fromOklab is the sRGB colour nearest a point in OKLab, with alpha. A
 // point outside what a screen shows is clipped per channel.
 func fromOklab(point oklab, alpha uint8) color.NRGBA {
+	red, green, blue := linearOf(point)
+	return color.NRGBA{R: fromLinear(red), G: fromLinear(green), B: fromLinear(blue), A: alpha}
+}
+
+// linearOf is a point in OKLab as linear red, green and blue, not clipped:
+// outside 0 to 1 is outside what a screen shows.
+func linearOf(point oklab) (float64, float64, float64) {
 	long := point.lightness + 0.3963377774*point.greenRed + 0.2158037573*point.blueYellow
 	medium := point.lightness - 0.1055613458*point.greenRed - 0.0638541728*point.blueYellow
 	short := point.lightness - 0.0894841775*point.greenRed - 1.2914855480*point.blueYellow
 	long, medium, short = long*long*long, medium*medium*medium, short*short*short
-	return color.NRGBA{
-		R: fromLinear(4.0767416621*long - 3.3077115913*medium + 0.2309699292*short),
-		G: fromLinear(-1.2684380046*long + 2.6097574011*medium - 0.3413193965*short),
-		B: fromLinear(-0.0041960863*long - 0.7034186147*medium + 1.7076147010*short),
-		A: alpha,
-	}
+	return 4.0767416621*long - 3.3077115913*medium + 0.2309699292*short,
+		-1.2684380046*long + 2.6097574011*medium - 0.3413193965*short,
+		-0.0041960863*long - 0.7034186147*medium + 1.7076147010*short
 }
 
 // toLinear undoes sRGB's gamma: light as a screen adds it up.

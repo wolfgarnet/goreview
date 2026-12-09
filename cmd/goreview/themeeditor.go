@@ -34,9 +34,15 @@ type themeEditor struct {
 	list   *widget.List
 	detail *widget.Text
 	line   *editor.Editor
-	status *widget.Text
-	face   *text.Face
-	open   bool
+	// lineField holds the line, or the picker in its place while it is
+	// open: a hidden widget would still take space.
+	lineField *widget.Container
+	picker    *colourPicker
+	// picking is set while the picker edits the row, not the line.
+	picking bool
+	status  *widget.Text
+	face    *text.Face
+	open    bool
 
 	edit *themeEdit
 	// made is the theme as edited, last made without an error.
@@ -99,6 +105,7 @@ func (app *app) newThemeEditor(face *text.Face) {
 	options := app.editorOptions(face, "Enter edits the selected row: \"#rrggbb\", a name, or mix, alpha, lighten, darken", func(string) { app.acceptThemeEdit() })
 	options.MaxLines = 1
 	editorPage.line = editor.New(options)
+	editorPage.picker = app.newColourPicker(*face, app.pickerChanged)
 	field := func(child widget.PreferredSizeLocateableWidget) *widget.Container {
 		row := widget.NewContainer(widget.ContainerOpts.Layout(widget.NewGridLayout(
 			widget.GridLayoutOpts.Columns(1),
@@ -132,6 +139,7 @@ func (app *app) newThemeEditor(face *text.Face) {
 	)))
 	actions.AddChild(
 		app.newButton(face, "Save", "Write the theme to its settings file. Ctrl+S does the same.", app.saveThemeEdit),
+		app.newButton(face, "Pick", "Pick the selected row's colour by eye. Ctrl+P, or a click on a swatch, does the same.", app.openPicker),
 		app.newButton(face, "Clear", "Clear the selected row: a colour goes back to the base's, a palette entry or group colour goes. Ctrl+Delete does the same.", app.clearThemeRow),
 		app.newButton(face, "Move up", "Move the selected group colour up the list. Alt+↑ does the same.", func() { app.moveThemeRow(-1) }),
 		app.newButton(face, "Move down", "Move the selected group colour down the list. Alt+↓ does the same.", func() { app.moveThemeRow(1) }),
@@ -147,8 +155,9 @@ func (app *app) newThemeEditor(face *text.Face) {
 			widget.GridLayoutOpts.Stretch([]bool{true}, []bool{false, false, false, true, false, false, false, false}),
 		)),
 	)
+	editorPage.lineField = field(editorPage.line)
 	editorPage.page.AddChild(editorPage.title, editorPage.themes, field(editorPage.input), editorPage.list,
-		editorPage.detail, field(editorPage.line), editorPage.status, actions)
+		editorPage.detail, editorPage.lineField, editorPage.status, actions)
 	editorPage.ui = app.newWindowModal(editorPage.page)
 }
 
@@ -503,6 +512,74 @@ func (app *app) startThemeEdit() {
 	app.setThemeEditorText(editorPage.status, "Enter keeps it · Escape undoes it · an empty value clears the row")
 }
 
+// openPicker edits the selected row's colour with the picker, in the
+// line's place. It starts at the row's colour, from the palette entry the
+// row names, if it names one.
+func (app *app) openPicker() {
+	editorPage := app.themeEditor
+	row := app.selectedThemeRow()
+	if row == nil || editorPage.editing != nil {
+		return
+	}
+	colour, ok := themeRowColour(row, editorPage.made)
+	if !ok {
+		app.setThemeEditorText(editorPage.status, "Only colours are picked: this row has none")
+		return
+	}
+	app.startThemeEdit()
+	editorPage.focusLine = false
+	editorPage.input.Focus(false)
+	value, _ := editorPage.edit.text(row)
+	if row.kind == rowPalette {
+		_, value, _ = strings.Cut(value, ": ")
+	}
+	from := ""
+	if _, named := editorPage.made.Palette[value]; named {
+		from = value
+	}
+	var chips []paletteChip
+	for _, name := range slices.Sorted(maps.Keys(editorPage.made.Palette)) {
+		if row.kind == rowPalette && name == row.name {
+			continue // an entry from itself is a loop
+		}
+		chips = append(chips, paletteChip{name: name, colour: editorPage.made.Palette[name]})
+	}
+	editorPage.picker.begin(colour, from, chips)
+	editorPage.picking = true
+	editorPage.lineField.RemoveChildren()
+	editorPage.lineField.AddChild(editorPage.picker)
+	editorPage.page.RequestRelayout()
+	app.setThemeEditorText(editorPage.status, "← → move the slider · ↑ ↓ pick another · Shift for big steps · a swatch starts from it · Enter keeps · Escape drops")
+}
+
+// closePicker puts the line back in the picker's place.
+func (app *app) closePicker() {
+	editorPage := app.themeEditor
+	if !editorPage.picking {
+		return
+	}
+	editorPage.picking = false
+	editorPage.picker.focused = false
+	editorPage.lineField.RemoveChildren()
+	editorPage.lineField.AddChild(editorPage.line)
+	editorPage.page.RequestRelayout()
+}
+
+// pickerChanged writes the colour picked into the line, which the window
+// then follows, as it follows typing.
+func (app *app) pickerChanged() {
+	editorPage := app.themeEditor
+	row := editorPage.editing
+	if row == nil {
+		return
+	}
+	value := editorPage.picker.expression()
+	if row.kind == rowPalette {
+		value = row.name + ": " + value
+	}
+	editorPage.line.SetText(value)
+}
+
 // tryThemeEdit makes the theme with the line as typed and shows it, so the
 // window follows the typing; a mistake says why and keeps the last colours.
 func (app *app) tryThemeEdit() {
@@ -556,6 +633,7 @@ func (app *app) acceptThemeEdit() {
 // row's value as kept.
 func (app *app) stopThemeEdit() {
 	editorPage := app.themeEditor
+	app.closePicker()
 	editorPage.editing = nil
 	editorPage.line.Focus(false)
 	editorPage.focusFilter = true
@@ -666,6 +744,12 @@ func (app *app) updateThemeEditor() {
 	case inpututil.IsKeyJustPressed(ebiten.KeyEscape):
 		app.closeThemeEditorAsked()
 		return
+	case editorPage.picking && (inpututil.IsKeyJustPressed(ebiten.KeyEnter) || inpututil.IsKeyJustPressed(ebiten.KeyNumpadEnter)):
+		app.acceptThemeEdit()
+		return
+	case controlKeyPressed(ebiten.KeyP) && editorPage.editing == nil:
+		app.openPicker()
+		return
 	case controlKeyPressed(ebiten.KeyS):
 		if editorPage.editing != nil {
 			app.acceptThemeEdit()
@@ -719,13 +803,24 @@ func (app *app) updateThemeEditor() {
 		if released == editorPage.pressed && editorPage.editing == nil {
 			if index := slices.Index(editorPage.shown, released); index >= 0 && released.(*themeRow).kind != rowHeading {
 				app.selectThemeRow(index, 1)
-				app.startThemeEdit()
+				if app.onSwatch(cursor) {
+					app.openPicker()
+				} else {
+					app.startThemeEdit()
+				}
 			}
 		}
 		editorPage.pressed = nil
 	}
 	editorPage.ui.Update()
 	app.tryThemeEdit()
+}
+
+// onSwatch says whether a point in the list is on a row's swatch.
+func (app *app) onSwatch(point stdimage.Point) bool {
+	editorPage := app.themeEditor
+	swatchEnd := float64(editorPage.list.GetWidget().Rect.Min.X) + entryPadding*app.scale + text.Advance("███ ", *editorPage.face)
+	return float64(point.X) < swatchEnd
 }
 
 func (app *app) drawThemeEditor(screen *ebiten.Image) {

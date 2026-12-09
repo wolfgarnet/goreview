@@ -96,6 +96,7 @@ var keySections = []keySection{
 		{"↑ ↓", "pick a row"},
 		{"enter or click", "edit it; the window follows as you type"},
 		{"enter / esc", "in the line: keep / undo"},
+		{"ctrl+p or a swatch", "pick the row's colour by eye: ← → slide, ↑ ↓ pick a slider, shift for big steps"},
 		{"ctrl+delete", "clear the row: back to the base's, or take it out"},
 		{"alt+↑ alt+↓", "move a group colour"},
 		{"ctrl+s", "save the theme to its file"},

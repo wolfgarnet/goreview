@@ -229,6 +229,27 @@ themes:
     queued in ebitenui's shared event queue. The first test to update a
     UI after it looped for ever. It now runs the queue after each
     selection, as a tick would.
+- **Phase 3:**
+  - `themes.Pick` holds a colour as OKLCH and alpha: `PickOf`, `Colour`
+    (clipped as `lighten` clips) and `Shows`, which says whether a screen
+    shows it unclipped. `Expression` writes it: the palette entry's name,
+    `lighten` or `darken`, `alpha`, nested, while only lightness and alpha
+    moved from the entry; hex otherwise. A test checks the expression
+    gives the colour picked.
+  - The picker (`cmd/goreview/picker.go`) is a widget of its own. It draws
+    a strip per slider from the colours along it, every two pixels, with
+    a mark at the value and the slider picked framed. Past what a screen
+    shows, the strip is a thin line. Under them, the colour it started
+    from beside the colour picked, the hex and the entry it started from,
+    and the palette as named swatches.
+  - It opens with Ctrl+P, a Pick button, or a click on a row's swatch, for
+    rows with a colour: colours, palette entries and group colours. It
+    takes the line's place and writes into the line, so the window
+    follows it, and Enter and Escape keep and drop, as typing does.
+  - A row whose value is a palette entry's name starts from that entry. A
+    palette entry's own swatch is left out of its strip, as starting from
+    itself would be a loop.
+  - The help lists Ctrl+P.
 
 ## Design notes
 - **What each colour is for is written once,** in `themes`, beside its
@@ -300,3 +321,5 @@ themes:
   question.
 - v7 (2026-12-09): a colour picker is the new phase 3; code kinds and
   effects move to 4 and 5.
+- v8 (2026-12-09): phase 3 built; a Pick button joins Ctrl+P and the
+  swatch.

@@ -150,3 +150,50 @@ func TestOver(t *testing.T) {
 	assert.Equal(t, color.NRGBA{0x80, 0x80, 0x80, 0xff}, Over(color.NRGBA{0xff, 0xff, 0xff, 0x80}, color.NRGBA{0, 0, 0, 0xff}))
 	assert.Equal(t, color.NRGBA{0x12, 0x34, 0x56, 0xff}, Over(color.NRGBA{0x12, 0x34, 0x56, 0xff}, color.NRGBA{0, 0, 0, 0xff}))
 }
+
+func TestPick(t *testing.T) {
+	for _, colour := range []color.NRGBA{{0, 0, 0, 0xff}, {0xff, 0xff, 0xff, 0x80}, {0xff, 0x2a, 0x9d, 0xff}, {0x3f, 0xb9, 0x50, 0x55}, {0x0d, 0x11, 0x17, 0xff}} {
+		pick := PickOf(colour)
+		assert.Equal(t, colour, pick.Colour(), "round trip %v", colour)
+		assert.True(t, pick.Shows())
+	}
+	grey := PickOf(color.NRGBA{0x80, 0x80, 0x80, 0xff})
+	assert.InDelta(t, 0, grey.Chroma, 1e-4)
+	assert.Zero(t, grey.Hue, "a grey has no hue")
+	assert.False(t, Pick{Lightness: 0.5, Chroma: MaxChroma, Hue: 200, Alpha: 1}.Shows(), "too colourful to show")
+	assert.InDelta(t, 120, PickOf(color.NRGBA{0, 0xff, 0, 0xff}).Hue, 30, "green's hue")
+}
+
+func TestPickExpression(t *testing.T) {
+	ink := PickOf(color.NRGBA{0x40, 0x60, 0x80, 0xff})
+	lighter, darker, faint := ink, ink, ink
+	lighter.Lightness += 0.08
+	darker.Lightness -= 0.125
+	faint.Alpha = 0.4
+	both := lighter
+	both.Alpha = 0.4
+	hued := ink
+	hued.Hue += 10
+	tests := []struct {
+		name string
+		pick Pick
+		from string
+		want string
+	}{
+		{"untouched", ink, "ink", "ink"},
+		{"lighter", lighter, "ink", "lighten(ink, 8%)"},
+		{"darker", darker, "ink", "darken(ink, 12.5%)"},
+		{"fainter", faint, "ink", "alpha(ink, 40%)"},
+		{"both", both, "ink", "alpha(lighten(ink, 8%), 40%)"},
+		{"hue moved", hued, "ink", Format(hued.Colour())},
+		{"from no entry", lighter, "", Format(lighter.Colour())},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			assert.Equal(t, test.want, test.pick.Expression(test.from, ink))
+		})
+	}
+	made, err := Make(Dark, Source{Palette: map[string]any{"ink": Format(ink.Colour()), "probe": lighter.Expression("ink", ink)}})
+	require.NoError(t, err)
+	assert.Equal(t, lighter.Colour(), made.Palette["probe"], "the expression gives the colour picked")
+}

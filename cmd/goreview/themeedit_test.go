@@ -252,3 +252,56 @@ func TestThemesRowOpensTheEditor(t *testing.T) {
 	assert.False(t, application.themeEditorOpen())
 	assert.True(t, application.settingModalOpen(), "the YAML box, behind its button")
 }
+
+func TestColourPicker(t *testing.T) {
+	application := settingsApp(t)
+	application.openSettingsPage()
+	application.openThemeEditor() // dark, copied
+	editorPage := application.themeEditor
+	application.selectThemeRow(slices.IndexFunc(editorPage.shown, func(entry any) bool { return entry.(*themeRow).kind == rowAddPalette }), 1)
+	typeInRow(application, "ink: #406080")
+	selectRow(t, application, rowColour, "accent")
+	typeInRow(application, "ink")
+
+	selectRow(t, application, rowColour, "text")
+	application.openPicker()
+	require.True(t, editorPage.picking)
+	assert.Same(t, editorPage.picker, editorPage.lineField.Children()[0], "in the line's place")
+	picker := editorPage.picker
+	assert.Equal(t, "", picker.from, "text names no palette entry")
+	assert.Equal(t, []paletteChip{{name: "ink", colour: color.NRGBA{0x40, 0x60, 0x80, 0xff}}}, picker.palette)
+
+	picker.set(2, 0.5) // hue
+	application.tryThemeEdit()
+	assert.Equal(t, themes.Format(picker.pick.Colour()), editorPage.line.GetText(), "a new colour as hex")
+	assert.Equal(t, rgba(picker.pick.Colour()), rgba(application.theme.Text), "the window follows")
+
+	picker.restart("ink", themes.PickOf(color.NRGBA{0x40, 0x60, 0x80, 0xff}))
+	picker.set(0, picker.value(0)+0.1)
+	assert.Equal(t, "lighten(ink, 10%)", editorPage.line.GetText(), "from a palette entry, the link kept")
+	application.acceptThemeEdit()
+	assert.False(t, editorPage.picking, "the line back")
+	assert.Same(t, editorPage.line, editorPage.lineField.Children()[0])
+	assert.Equal(t, "lighten(ink, 10%)", editorPage.edit.source.Colours["text"])
+
+	selectRow(t, application, rowColour, "accent")
+	application.openPicker()
+	assert.Equal(t, "ink", picker.from, "a row naming an entry starts from it")
+	picker.set(3, 0.5)
+	assert.Equal(t, "alpha(ink, 50%)", editorPage.line.GetText())
+	application.undoThemeEdit()
+	assert.False(t, editorPage.picking)
+	assert.Equal(t, "ink", editorPage.edit.source.Colours["accent"], "Escape drops it")
+
+	selectRow(t, application, rowPalette, "ink")
+	application.openPicker()
+	assert.Empty(t, picker.palette, "an entry can't start from itself")
+	picker.set(0, 0.9)
+	assert.Equal(t, "ink: "+themes.Format(picker.pick.Colour()), editorPage.line.GetText(), "a palette entry keeps its name")
+	application.undoThemeEdit()
+
+	selectRow(t, application, rowFade, "")
+	application.openPicker()
+	assert.False(t, editorPage.picking, "fade is no colour")
+	assert.Contains(t, editorPage.status.Label, "Only colours are picked")
+}
