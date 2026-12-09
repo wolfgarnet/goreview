@@ -45,6 +45,8 @@ type settingModal struct {
 	buttons []*widget.Button
 	chosen  string
 	box     *editor.Editor
+	// types edits the file types as rows, in place of box.
+	types *fileTypesEditor
 
 	save   *widget.Button
 	remove *widget.Button
@@ -104,7 +106,18 @@ func (app *app) openSettingModal(key string) {
 	if kind == "bool" {
 		modal.choices = []string{"true", "false"}
 	}
-	if modal.choices != nil {
+	switch {
+	case key == fileTypesKey:
+		typesEditor, err := app.newFileTypesEditor(face)
+		if err != nil {
+			app.setPageText(page.notice, err.Error())
+			return
+		}
+		modal.types = typesEditor
+		modal.box = typesEditor.pattern
+		modal.focusPending = true
+		valueRow = typesEditor.container
+	case modal.choices != nil:
 		modal.chosen = value
 		choices := row()
 		choices.AddChild(heading("Value"))
@@ -119,7 +132,7 @@ func (app *app) openSettingModal(key string) {
 			choices.AddChild(button)
 		}
 		valueRow = choices
-	} else {
+	default:
 		options := app.editorOptions(face, "", func(string) { app.saveSettingModal() })
 		options.MaxLines = map[string]int{"list": blockLines, "map": blockLines, "int": numberLines, "float": numberLines}[kind]
 		if options.MaxLines == 0 {
@@ -146,6 +159,8 @@ func (app *app) openSettingModal(key string) {
 
 	hint := "Enter saves · Escape cancels"
 	switch {
+	case modal.types != nil:
+		hint = "Enter adds the pattern typed, or saves with none · Escape cancels"
 	case modal.choices != nil:
 		hint = "← → choose · " + hint
 	case kind == "list" || kind == "map":
@@ -193,6 +208,9 @@ func (app *app) openSettingModal(key string) {
 	modal.ui = &ebitenui.UI{Container: root, DisableDefaultFocus: true}
 	app.settingModal = modal
 	page.input.Focus(false)
+	if modal.types != nil {
+		app.buildFileTypes()
+	}
 	app.refreshModal()
 }
 
@@ -272,7 +290,25 @@ func (app *app) layerNames() []string {
 // next.
 func (app *app) chooseModalTarget(target int) {
 	app.settingsPage.target = target
+	if modal := app.settingModal; modal.types != nil {
+		// Each file holds its own patterns: the rows become the new
+		// target's, and what was changed but not saved goes.
+		types, err := app.readFileTypes()
+		if err != nil {
+			app.setModalStatus(err.Error())
+		} else {
+			modal.types.types = types
+			app.buildFileTypes()
+		}
+	}
 	app.refreshModal()
+}
+
+// setModalStatus says something in the modal's status line.
+func (app *app) setModalStatus(status string) {
+	modal := app.settingModal
+	modal.status.Label = status
+	modal.panel.RequestRelayout()
 }
 
 // chooseModalValue picks one of a setting's choices.
@@ -366,6 +402,10 @@ func (app *app) drawSettingModal(screen *ebiten.Image) {
 
 // modalValue is the value picked or typed.
 func (modal *settingModal) value() string {
+	if modal.types != nil {
+		text, _ := modal.types.types.text() // a map of strings always encodes
+		return text
+	}
 	if modal.choices != nil {
 		return modal.chosen
 	}
@@ -379,10 +419,15 @@ func (app *app) saveSettingModal() {
 	if modal == nil {
 		return
 	}
-	notice, ok := app.writeSetting(modal.key, modal.value())
+	var notice string
+	var ok bool
+	if modal.types != nil && len(modal.types.types.own) == 0 {
+		notice, ok = app.removeFileTypes()
+	} else {
+		notice, ok = app.writeSetting(modal.key, modal.value())
+	}
 	if !ok {
-		modal.status.Label = notice
-		modal.panel.RequestRelayout()
+		app.setModalStatus(notice)
 		return
 	}
 	app.closeSettingModal()
@@ -398,8 +443,7 @@ func (app *app) removeFromModal() {
 	}
 	notice, ok := app.removeSetting(modal.key)
 	if !ok {
-		modal.status.Label = notice
-		modal.panel.RequestRelayout()
+		app.setModalStatus(notice)
 		return
 	}
 	app.closeSettingModal()

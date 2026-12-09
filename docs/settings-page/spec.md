@@ -184,6 +184,24 @@ of a file so the one below shows through, or set it for this run only.
   a description grown by a line kept its old height. The page now asks
   for a new layout whenever a text of it changes.
 
+## Revised after use (v11)
+- **File types as rows.** `fileTypes` is edited as rows, not YAML: one per
+  pattern in force, with go, json, indentation and lines as buttons, and
+  a last row to type a pattern, pick its kind and Add. Typing YAML meant
+  knowing the kinds and quoting `*`, which starts an alias in YAML.
+  - Files merge file types pattern by pattern, so the rows are the target
+    file's, editable with Remove, and the other files' patterns, marked
+    "from user". A kind picked on one of those puts the pattern in the
+    target file, over it. A file above the target that sets a pattern says
+    "repository decides: json".
+  - The target's kind shows as picked; an inherited one is lit, not
+    picked. Changing "Save to" shows that file's rows, dropping what
+    wasn't saved.
+  - A bare extension, `.pxlvl`, means `*.pxlvl` in a settings file too;
+    the editor writes it out. Given both, the written-out one wins.
+  - `Enter` in the pattern box adds; with the box empty it saves. Saving
+    with no rows left takes the setting out of the file.
+
 ## Design notes
 - **Where a value comes from** is found by loading each file alone over
   an empty configuration and noting the keys it sets, walking its node
@@ -227,3 +245,4 @@ of a file so the one below shows through, or set it for this run only.
 - v10 (2026-12-08): the page moved from the code's place into a modal
   over the window, 90% of it, a 5% margin on each side; Escape, Ctrl+, or
   a click outside closes it. The help (`?`, F1) uses the same frame.
+- v11 (2026-12-09): file types edited as rows of patterns and kinds.
