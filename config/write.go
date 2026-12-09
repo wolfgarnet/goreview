@@ -167,11 +167,12 @@ func removeNode(mapping *yaml.Node, parts []string) {
 	}
 }
 
-// AddTheme writes a theme of the reviewer's own into the file of
+// AddTheme writes a copy of a built-in theme into the file of
 // layers[index], beside the themes there, and picks it there with
 // display.theme: every colour of theme, in the order of
-// themes.ColourNames, so each is there to edit. base is the built-in theme
-// it names as its own. Checked with every file before anything is written.
+// themes.ColourNames, and its fade, so each is there to edit. base is the
+// built-in theme it names as its own. Checked with every file before
+// anything is written.
 func AddTheme(layers []Layer, index int, name string, base string, theme themes.Theme) error {
 	colours := &yaml.Node{Kind: yaml.MappingNode}
 	codeColours := &yaml.Node{Kind: yaml.MappingNode, Style: yaml.FlowStyle}
@@ -188,7 +189,25 @@ func AddTheme(layers []Layer, index int, name string, base string, theme themes.
 		groups.Content = append(groups.Content, colourNode(colour))
 	}
 	colours.Content = append(colours.Content, scalar("syntax"), codeColours, scalar(themes.GroupsName), groups)
-	value := &yaml.Node{Kind: yaml.MappingNode, Content: []*yaml.Node{scalar("base"), scalar(base), scalar("colours"), colours}}
+	value := &yaml.Node{Kind: yaml.MappingNode, Content: []*yaml.Node{
+		scalar("base"), scalar(base), scalar("colours"), colours, scalar("fade"), scalar(themes.FormatPercent(theme.Fade)),
+	}}
+	return pickTheme(layers, index, name, value)
+}
+
+// AddOwnTheme writes a copy of one of the reviewer's own themes into the
+// file of layers[index] and picks it there, as AddTheme does. It is copied
+// as written, base, palette and expressions, so it edits the same way.
+func AddOwnTheme(layers []Layer, index int, name string, own Theme) error {
+	value := &yaml.Node{}
+	if err := value.Encode(own); err != nil {
+		return fmt.Errorf("writing theme %s: %w", name, err)
+	}
+	return pickTheme(layers, index, name, value)
+}
+
+// pickTheme writes a theme under name and picks it with display.theme.
+func pickTheme(layers []Layer, index int, name string, value *yaml.Node) error {
 	return rewrite(layers, index, func(root *yaml.Node) {
 		setNode(root, []string{"themes", name}, value)
 		setNode(root, []string{"display", "theme"}, scalar(name))

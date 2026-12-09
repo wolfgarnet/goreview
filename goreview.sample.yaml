@@ -36,14 +36,26 @@ display:
   colourMaxKB: 256    # files larger than this, in kilobytes, show without
                       # colours; 0 colours none
 
-themes: {}            # your own themes, each a built-in base and the colours
-                      # it changes, written "#rrggbb" or "#rrggbbaa". Example:
+themes: {}            # your own themes, each a base, built-in or yours, and
+                      # the colours it changes. A colour is "#rrggbb" or
+                      # "#rrggbbaa", quoted; the name of a colour or of a
+                      # palette entry; or mix(a, b, 25%), alpha(a, 40%),
+                      # lighten(a, 10%) or darken(a, 10%). mix, lighten and
+                      # darken work in OKLab, so steps look even. A colour
+                      # naming itself means the base's. fade is how far
+                      # checked code fades. For example:
                       #   dusk:
-                      #     base: dark          # dark, light, retro or salary
+                      #     base: dark
+                      #     palette: {ink: "#101418", flame: "#e0a040"}
                       #     colours:
-                      #       background: "#101418"
+                      #       background: ink
+                      #       accent: flame
+                      #       selection: alpha(flame, 40%)
+                      #       addedBackground: mix(ink, "#3fb950", 20%)
+                      #       text: lighten(text, 5%)
                       #       syntax: {keyword: "#ff8080"}
                       #       groups: ["#e0a040", "#80c0ff"]
+                      #     fade: 45%
                       # The colours: background headerBackground
                       # foldBackground text dim lineNumber accent
                       # addedBackground addedChecked addedMarker addedWord

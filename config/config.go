@@ -148,12 +148,17 @@ type Quick struct {
 	Question string `yaml:"question"`
 }
 
-// Theme is one of the reviewer's own themes: a built-in one, Base, with
-// some colours changed, by their names in themes.ColourNames.
+// Theme is one of the reviewer's own themes: another theme, Base, with
+// some colours changed, by their names in themes.ColourNames. Colours and
+// palette entries are expressions, as themes.Source says.
 type Theme struct {
-	// Base is the built-in theme it starts from; dark when left out.
+	// Base is the theme it starts from, built-in or another of the
+	// reviewer's own; dark when left out.
 	Base    string         `yaml:"base,omitempty" json:"base,omitempty"`
+	Palette map[string]any `yaml:"palette,omitempty" json:"palette,omitempty"`
 	Colours map[string]any `yaml:"colours,omitempty" json:"colours,omitempty"`
+	// Fade is how far checked code fades, as "45%"; the base's when "".
+	Fade string `yaml:"fade,omitempty" json:"fade,omitempty"`
 }
 
 // ThemeNames are the themes display.theme takes: the built-in ones, then
@@ -175,28 +180,43 @@ func (config Config) Theme() (themes.Theme, error) {
 	if theme, ok := themes.Builtin[name]; ok {
 		return theme, nil
 	}
-	own, ok := config.Themes[name]
-	if !ok {
+	if _, ok := config.Themes[name]; !ok {
 		return themes.Theme{}, fmt.Errorf("display.theme is %q; use %s", name, orList(config.ThemeNames()))
 	}
-	return own.make(name)
+	return config.makeTheme(name, nil)
 }
 
-// make is the theme made from its base and colours.
-func (own Theme) make(name string) (themes.Theme, error) {
+// makeTheme is one of the reviewer's own themes, made from its base and
+// source. made are the themes being made, those built on it, to refuse a
+// loop of bases.
+func (config Config) makeTheme(name string, made []string) (themes.Theme, error) {
+	own := config.Themes[name]
+	made = append(made, name)
 	base := own.Base
 	if base == "" {
 		base = themes.Names[0]
 	}
-	builtin, ok := themes.Builtin[base]
-	if !ok {
-		return themes.Theme{}, fmt.Errorf("themes.%s.base is %q; use %s", name, base, orList(themes.Names))
+	var start themes.Theme
+	if builtin, ok := themes.Builtin[base]; ok {
+		start = builtin
+	} else if _, ok := config.Themes[base]; ok {
+		if slices.Contains(made, base) {
+			loop := append(made[slices.Index(made, base):], base)
+			return themes.Theme{}, fmt.Errorf("themes.%s.base: a loop of bases: %s", name, strings.Join(loop, " → "))
+		}
+		var err error
+		if start, err = config.makeTheme(base, made); err != nil {
+			return themes.Theme{}, err
+		}
+	} else {
+		others := slices.DeleteFunc(config.ThemeNames(), func(other string) bool { return other == name })
+		return themes.Theme{}, fmt.Errorf("themes.%s.base is %q; use %s", name, base, orList(others))
 	}
-	made, err := themes.Make(builtin, own.Colours)
+	theme, err := themes.Make(start, themes.Source{Palette: own.Palette, Colours: own.Colours, Fade: own.Fade})
 	if err != nil {
-		return themes.Theme{}, fmt.Errorf("themes.%s.colours.%w", name, err)
+		return themes.Theme{}, fmt.Errorf("themes.%s.%w", name, err)
 	}
-	return made, nil
+	return theme, nil
 }
 
 // validateThemes checks every theme of the reviewer's own, not only the
@@ -209,7 +229,7 @@ func (config Config) validateThemes() error {
 		if strings.TrimSpace(name) == "" || strings.ContainsAny(name, ". ") {
 			return fmt.Errorf("themes: %q can't name a theme; use a word", name)
 		}
-		if _, err := config.Themes[name].make(name); err != nil {
+		if _, err := config.makeTheme(name, nil); err != nil {
 			return err
 		}
 	}

@@ -94,6 +94,20 @@ func TestComments(t *testing.T) {
 	}
 }
 
+func TestCommentsKeepExamples(t *testing.T) {
+	sample := []byte(`themes: {}   # your own themes,
+             # each a base. For example:
+             #   dusk:
+             #     base: dark   # a built-in theme
+             # The colours: background
+             # text
+display: {}  # how it looks
+`)
+	comments := Comments(sample)
+	assert.Equal(t, "your own themes, each a base. For example:\n  dusk:\n    base: dark   # a built-in theme\nThe colours: background text", comments["themes"])
+	assert.Equal(t, "how it looks", comments["display"])
+}
+
 func TestBlock(t *testing.T) {
 	config := Default()
 	config.AI.Quick = []Quick{{Label: "Risks", Question: "What could break?"}}

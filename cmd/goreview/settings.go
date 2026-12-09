@@ -83,6 +83,13 @@ func settingComment(key string) string {
 	return ""
 }
 
+// settingSummary is a setting's comment up to its first example, for a
+// line of its own.
+func settingSummary(key string) string {
+	summary, _, _ := strings.Cut(settingComment(key), "\n")
+	return summary
+}
+
 // shownValue is a value as the list shows it: short, "" written as "".
 func shownValue(value string) string {
 	if value == "" {
@@ -119,7 +126,7 @@ func (app *app) settingEntries(query string) []*commandEntry {
 		chosen := key
 		entry := &commandEntry{
 			section: sectionSettings, label: key, positions: positions, hint: shownValue(value),
-			detail: settingComment(key), stay: true,
+			detail: settingSummary(key), stay: true,
 		}
 		switch {
 		case fixedSettings[key] != "" || onThePage(kind) != "":
@@ -216,7 +223,7 @@ func (app *app) editEntries() []*commandEntry {
 	}
 	return append(entries, &commandEntry{
 		section: sectionSettings, label: "Set to " + typed, run: set(typed), stay: true,
-		detail: settingComment(key),
+		detail: settingSummary(key),
 	})
 }
 

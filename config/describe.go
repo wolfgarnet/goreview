@@ -159,22 +159,35 @@ func (config Config) withValue(key string, text string) (Config, error) {
 
 // Comments are the sample's comment on each setting, by dotted key: the
 // comment on its line and the comment lines under it that line up with
-// it, joined into one.
+// it. Prose is joined into one line. A line indented further after its #
+// is an example, as YAML, and keeps a line of its own and its indentation.
 func Comments(sample []byte) map[string]string {
 	comments := map[string]string{}
 	var path []string
 	var current string
 	column := -1
+	example := false // the last line joined was an example's
 	for _, line := range strings.Split(string(sample), "\n") {
 		trimmed := strings.TrimLeft(line, " ")
 		indent := len(line) - len(trimmed)
 		if strings.HasPrefix(trimmed, "#") {
-			if current != "" && indent == column {
-				comments[current] += " " + strings.TrimSpace(strings.TrimPrefix(trimmed, "#"))
+			if current == "" || indent != column {
+				continue
+			}
+			text := strings.TrimRight(strings.TrimPrefix(strings.TrimPrefix(trimmed, "#"), " "), " ")
+			switch {
+			case strings.HasPrefix(text, " "):
+				comments[current] += "\n" + text
+				example = true
+			case example:
+				comments[current] += "\n" + text
+				example = false
+			default:
+				comments[current] += " " + text
 			}
 			continue
 		}
-		current, column = "", -1
+		current, column, example = "", -1, false
 		colon := strings.Index(trimmed, ":")
 		if trimmed == "" || colon <= 0 || strings.HasPrefix(trimmed, "-") || strings.ContainsAny(trimmed[:colon], " \"") {
 			continue

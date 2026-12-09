@@ -1,0 +1,235 @@
+# Richer themes — Living Spec
+
+## Goal
+Let a theme do more than fill about sixty colour slots. Four things,
+in order of payoff:
+
+1. **Write a theme from a palette.** A colour can be worked out from
+   others, so a theme of eight colours sets all sixty, and a theme can
+   build on one of yours.
+2. **Edit a theme on a page of its own.** Each colour gets a row with a
+   swatch, instead of one YAML box.
+3. **Code with more character.** More code kinds than seven, and bold
+   or italic per kind.
+4. **A finish over the window.** A theme can name one effect from a
+   fixed list, such as scanlines, glow, grain or vignette, drawn by a
+   shader over the whole window.
+
+```yaml
+themes:
+  ember:
+    base: dark
+    palette:
+      ink: "#1b1612"
+      flame: "#ff8a3d"
+      ash: "#a89f94"
+    colours:
+      background: ink
+      headerBackground: lighten(ink, 4%)
+      accent: flame
+      addedBackground: mix(ink, "#3fb950", 18%)
+      selection: alpha(flame, 35%)
+      syntax:
+        keyword: flame
+        comment: ash
+        type: mix(flame, ash, 50%)
+    styles:
+      syntax.keyword: bold
+      syntax.comment: italic
+    fade: 40%
+    effect:
+      name: glow
+      strength: 30%
+```
+
+## Non-goals
+- Effects that move pixels, such as CRT curvature or warping. Clicks
+  would miss what they point at.
+- Gradients, textures and background images. Widgets fill their
+  backgrounds with flat colour, so each surface would need reworking. Left
+  for later (see Later).
+- Rounded corners, borders and other shapes. Left for later.
+- Fonts per theme. Go Mono stays the one family; phase 3 adds its bold
+  and italic faces.
+- Effects you write yourself. The list is fixed, so a settings file never
+  carries shader code.
+- A colour picker. Colours stay typed, as hex or expressions; the editor's
+  swatches show what they give.
+
+## Assumptions & constraints
+- A theme reaches the window as a `themes.Theme` of resolved
+  `color.Color`s. `Live`, switching themes and the colour guard test all
+  rely on that, so expressions are resolved when the settings load and
+  the window never sees them.
+- `config` checks themes without the window library. Expressions, styles
+  and effect names are checked in `themes` and `config`. Only the shader
+  code lives in the window.
+- `goreview.sample.yaml` lists every setting. `config/sample_test.go`
+  holds it to that, so each phase updates the sample.
+- Built-in themes look exactly as they do now unless a phase says
+  otherwise. The test that keeps built-in themes whole still applies.
+- Go Mono Bold, Italic and Bold Italic come with the `gofont` package
+  already used. Phase 2 must check they have the same character width as
+  Go Mono, because the code view assumes one width.
+- Ebiten draws shaders written in its own shader language, Kage. Drawing
+  the window into an image off screen and then onto the screen through a
+  shader costs one extra full-window draw per frame, and only for themes
+  with an effect.
+
+## Phases
+1. **Derived colours.** A colour value can be hex, a name, or a function
+   call.
+   - A name is another colour of the theme (`accent`, `syntax.keyword`)
+     or an entry of the theme's own `palette`.
+   - Functions: `mix(a, b, 25%)`, `alpha(a, 40%)`, `lighten(a, 10%)`,
+     `darken(a, 10%)`. Calls can nest.
+   - Colours are resolved in dependency order. A loop is refused, naming
+     the colours in it.
+   - `base` can name one of your own themes; a chain of bases that loops
+     is refused.
+   - `fade` sets how far checked code fades towards the background. Today
+     that is fixed at 45% in `Theme.Dimmed`.
+   - Errors name the key and the reason, as today:
+     `themes.ember.colours.accent: no colour named flme`.
+2. **A theme editor.** A page of its own, like the settings page, for one
+   of your themes.
+   - **Opening it:** "Edit the theme" on the command line edits the theme
+     in use. For a built-in theme it offers to copy it first. The settings
+     page's `themes` row opens it too; the YAML box stays behind an "Edit
+     as YAML" button.
+   - **The header:** the theme's name, its `base` (picked from the themes
+     there are), and `fade`.
+   - **The rows:** one per colour, grouped by where it shows: window,
+     changes, code, notes and threads, lists, buttons, panels, groups.
+     Then the palette and the group colours. A row has a swatch of the
+     colour it gives, its name, a line saying what it colours, and its
+     expression as written. A colour the theme doesn't set shows the
+     base's, dimmed, marked "from base".
+   - **A filter field:** narrows the rows by name or by what they colour,
+     as on the settings page.
+   - **Editing a row:** Enter or a click opens the expression for typing.
+     While it is valid, the window recolours as you type; when it is not,
+     the row says why and the window keeps the last good colours. Enter
+     keeps the edit, Escape undoes it. A key, and the row's menu, clears
+     a colour back to the base's.
+   - **Palette entries:** can be added, renamed and removed. Renaming
+     updates the expressions that use the name. Removing one that is still
+     used is refused, naming its users.
+   - **Group colours:** a list; colours can be added, removed and moved.
+   - **Saving:** Save writes the theme to the file that defines it, in one
+     go, checked with every file; the file's other settings and comments
+     stay. Closing with changes not saved asks whether to save or discard
+     them. Until saved, the edits show only in this window.
+   - **The sample:** `goreview.sample.yaml` keeps its example. The editor
+     changes no setting, so it adds no settings.
+3. **More code kinds, and styles.**
+   - New kinds: `type`, `constant`, `operator`, `punctuation`, `tag`,
+     `attribute`, `decorator`.
+   - A kind a theme leaves out takes the colour of the kind it falls back
+     to (type to builtin, constant to number, operator and punctuation to
+     plain, tag, attribute and decorator to function), so every theme
+     looks the same until it sets them.
+   - Chroma's token types map onto the new kinds, and the Go and JSON
+     highlighters emit them where they can tell.
+   - `styles` gives a code kind `bold`, `italic` or `bold italic`.
+4. **Effects.**
+   - `effect.name` is one of `scanlines`, `glow`, `grain` or `vignette`,
+     with `strength` from 0 to 100%. Some effects take a colour, such as
+     the glow's tint, which can be any colour value from phase 1.
+   - A setting, `display.effects: false`, turns every effect off, for
+     speed or for comfort.
+   - Effects are never drawn in tests.
+   - Retro gets a light `scanlines` effect.
+
+## Built
+- **Phase 1:**
+  - `themes.Make` takes a `Source`: palette, colours and fade. Each colour
+    is an expression: quoted hex, a name, or `mix`, `alpha`, `lighten` or
+    `darken`, nested as deep as needed (`themes/expression.go`).
+    Expressions are worked out in the order they need each other, each
+    once; a loop is refused, naming its path, as `colours.accent: a loop:
+    accent → selection → accent`.
+  - OKLab conversion is in `themes/oklab.go`; `mix` and `lighten` round-trip
+    built-in colours exactly at 0% and 100%.
+  - `Theme` has `Fade` (built-in themes 45%, as before) and `Palette`, the
+    resolved palette, so a theme made from yours can use its names.
+    `Dimmed` uses `Fade`.
+  - `base` can name one of your themes; a loop of bases is refused, naming
+    it, and an unknown base lists your themes beside the built-in ones.
+  - Copying one of your themes writes it as written (`config.AddOwnTheme`);
+    copying a built-in one writes every colour and `fade: 45%`.
+  - A copy goes in the user file and is picked there, so it works in every
+    repository. It used to go in the private file, where its
+    `display.theme` outranked any theme picked in the user file. If a
+    file above still picks a theme, the notice says which file and that
+    it still decides.
+  - A sample comment can hold an example: comment lines indented further
+    after the `#` keep their own lines (`config.Comments`). The command
+    line shows a setting's comment only up to its first example.
+  - The sample shows a palette, expressions and fade.
+
+## Design notes
+- **What each colour is for is written once,** in `themes`, beside its
+  name: the editor's rows, and later the sample's list, come from there.
+  A test keeps every colour described and placed in a group.
+- **The editor works on a theme's source,** a `config.Theme`, not on
+  resolved colours. Each edit makes the theme again with `themes.Make`,
+  so the swatches and the window show what the file would give.
+- **The expression syntax is small on purpose:** names, quoted hex,
+  percentages, numbers and four functions. It needs its own parser in
+  `themes` rather than a general expression language. A colour that is
+  only quoted hex stays valid, so every existing theme still loads.
+- **A colour naming itself means the base's colour.**
+  `text: lighten(text, 5%)` lightens the base's text instead of being a
+  loop. Longer loops are still refused.
+- **Palette names cannot shadow colour names.** A `palette` entry named
+  `accent` is refused, so a name in an expression has only one meaning.
+- **`mix`, `lighten` and `darken` work in OKLab,** a colour space where
+  equal steps look equal: 50% looks halfway, and 10% lighter is the same
+  step for every colour. `alpha` only sets the alpha, and is mixed
+  straight. Blending on screen stays in sRGB: OKLab is used only for the
+  colours a theme works out.
+- **The copy command keeps a theme's source.** Copying one of your themes
+  writes its `base`, `palette`, expressions, `styles`, `fade` and
+  `effect` as they are, so the copy can be edited the same way. Copying a
+  built-in theme still writes every colour as hex, since built-in themes
+  are hex only.
+- **Code kinds are a list, not a fixed set of fields.** `syntax.Kind`
+  gains values, and the fallbacks are kept in one table that both
+  `ColourNames` and the theme's lookups use. That table is what keeps old
+  themes looking the same.
+- **Styles change faces, not layout.** The code view picks one of four
+  faces per span. The character width stays the same, so caret, selection
+  and column maths do not change.
+- **An effect is one shader pass over the finished frame.** It runs after
+  `app.Draw` composes everything, panels and modals included, so no
+  widget has to know about it.
+
+## Later
+- Gradients for the window, header and code backgrounds, and a faint
+  texture, each drawn with an alpha low enough to keep code readable.
+- Shape settings: corner radius, border colour and width, and change
+  marker style.
+- A different font per theme, and line spacing.
+
+## Open questions
+- None.
+
+## Decisions
+- Copying a theme of yours keeps its expressions and palette (phase 1).
+- `mix`, `lighten` and `darken` work in OKLab (phase 1).
+- `glow` blurs in two passes, sideways then up and down, on a half-size
+  image; the other effects are one pass each (phase 4).
+- Built-in Retro gets a light `scanlines` effect (phase 4). It is the one
+  built-in theme that changes look; `display.effects: false` turns it
+  off.
+
+## Revision history
+- v1 (2026-12-09): goal, phases and design.
+- v2 (2026-12-09): decided: copying keeps expressions; Retro gets
+  scanlines.
+- v3 (2026-12-09): decided: OKLab for mixing; a two-pass glow.
+- v4 (2026-12-09): phase 1 built; a colour naming itself is the base's.
+- v5 (2026-12-09): a copy goes in the user file; sample examples keep
+  their lines. A theme editor is the new phase 2; code kinds and effects
+  move to 3 and 4.

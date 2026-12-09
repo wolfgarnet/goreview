@@ -83,6 +83,67 @@ func TestOwnThemeRefused(t *testing.T) {
 	}
 }
 
+const ember = `
+themes:
+  ember:
+    base: dark
+    palette:
+      ink: "#1b1612"
+      flame: "#ff8a3d"
+    colours:
+      background: ink
+      accent: flame
+      selection: alpha(flame, 50%)
+      addedBackground: mix(ink, "#3fb950", 20%)
+      syntax: {keyword: flame}
+    fade: 40%
+  ash:
+    base: ember
+    colours:
+      text: lighten(flame, 10%)
+display:
+  theme: ash
+`
+
+func TestOwnThemeFromAPalette(t *testing.T) {
+	folder := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(folder, "config.yaml"), []byte(ember), 0o644))
+	loaded, _, err := Load(own(filepath.Join(folder, "config")))
+	require.NoError(t, err)
+
+	theme, err := loaded.Theme()
+	require.NoError(t, err)
+	flame := color.NRGBA{0xff, 0x8a, 0x3d, 0xff}
+	assert.Equal(t, color.NRGBA{0x1b, 0x16, 0x12, 0xff}, theme.Background, "from its base, one of ours")
+	assert.Equal(t, flame, theme.Accent)
+	assert.Equal(t, color.NRGBA{0xff, 0x8a, 0x3d, 0x80}, theme.Selection)
+	assert.Equal(t, flame, theme.Syntax[syntax.Keyword])
+	assert.NotEqual(t, flame, theme.Text, "lightened")
+	assert.InDelta(t, 0.4, theme.Fade, 1e-9, "the base's fade")
+	assert.InDelta(t, 0.45, themes.Dark.Fade, 1e-9, "built-in themes fade as before")
+}
+
+func TestOwnThemeBasesRefused(t *testing.T) {
+	tests := []struct {
+		name    string
+		themes  string
+		problem string
+	}{
+		{"a loop of bases", `{a: {base: b}, b: {base: a}}`, "themes.b.base: a loop of bases: a → b → a"},
+		{"its own base", `{a: {base: a}}`, "themes.a.base: a loop of bases: a → a"},
+		{"an unknown base names ours", `{a: {base: c}, b: {base: dark}}`, `themes.a.base is "c"; use dark, light, retro, salary or b`},
+		{"a base's mistake", `{a: {base: b}, b: {colours: {text: flme}}}`, `themes.b.colours.text: "flme" is not a colour`},
+		{"a palette clash", `{a: {palette: {accent: "#000000"}}}`, "themes.a.palette.accent: a colour of the theme has that name"},
+		{"a fade not a percentage", `{a: {fade: 0.4}}`, "themes.a.fade: write an amount as a percentage"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			_, err := Default().With("themes", test.themes)
+			assert.ErrorContains(t, err, test.problem)
+		})
+	}
+}
+
 func TestOwnThemesMergeByName(t *testing.T) {
 	folder := t.TempDir()
 	files := map[string]string{
@@ -138,6 +199,30 @@ func TestAddTheme(t *testing.T) {
 	assert.Contains(t, string(written), "# mine", "comments stay")
 	assert.Contains(t, string(written), "background: \"#1a0f2e\"", "quoted, in the order of the names")
 	assert.Less(t, strings.Index(string(written), "background:"), strings.Index(string(written), "headerBackground:"))
+}
+
+func TestAddOwnTheme(t *testing.T) {
+	folder := t.TempDir()
+	layers := []Layer{{Name: "user", Base: filepath.Join(folder, "user")}, {Name: "private", Base: filepath.Join(folder, "private")}}
+	require.NoError(t, os.WriteFile(layers[0].Base+".yaml", []byte(ember), 0o644))
+	loaded, _, err := Load(own(layers[0].Base, layers[1].Base))
+	require.NoError(t, err)
+
+	require.NoError(t, AddOwnTheme(layers, 1, "ember-copy", loaded.Themes["ember"]))
+	loaded, _, err = Load(own(layers[0].Base, layers[1].Base))
+	require.NoError(t, err)
+	assert.Equal(t, "ember-copy", loaded.Display.Theme, "picked")
+	assert.Equal(t, loaded.Themes["ember"], loaded.Themes["ember-copy"], "copied as written")
+	original, err := loaded.makeTheme("ember", nil)
+	require.NoError(t, err)
+	copied, err := loaded.Theme()
+	require.NoError(t, err)
+	assert.Equal(t, original, copied, "and looks the same")
+
+	written, err := os.ReadFile(layers[1].Base + ".yaml")
+	require.NoError(t, err)
+	assert.Contains(t, string(written), "selection: alpha(flame, 50%)", "expressions kept")
+	assert.Contains(t, string(written), "ink: '#1b1612'", "hex quoted, as # starts a comment")
 }
 
 func rgbaOf(colour color.Color) [4]uint32 {

@@ -1,0 +1,110 @@
+package themes
+
+import (
+	"image/color"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/wolfgarnet/goreview/syntax"
+)
+
+func TestExpressions(t *testing.T) {
+	tests := []struct {
+		name       string
+		expression string
+		want       color.NRGBA
+	}{
+		{"hex", "#102030", color.NRGBA{0x10, 0x20, 0x30, 0xff}},
+		{"hex with alpha", "#10203040", color.NRGBA{0x10, 0x20, 0x30, 0x40}},
+		{"a colour of the base", "background", nrgba(Dark.Background)},
+		{"a code colour of the base", "syntax.keyword", nrgba(Dark.Syntax[syntax.Keyword])},
+		{"a palette entry", "ink", color.NRGBA{0x20, 0x20, 0x20, 0xff}},
+		{"alpha", "alpha(ink, 40%)", color.NRGBA{0x20, 0x20, 0x20, 0x66}},
+		{"mix none of the way", "mix(ink, #ffffff, 0%)", color.NRGBA{0x20, 0x20, 0x20, 0xff}},
+		{"mix all the way", `mix(ink, "#ffffff", 100%)`, color.NRGBA{0xff, 0xff, 0xff, 0xff}},
+		{"mix black and white halfway, in OKLab", "mix(#000000, #ffffff, 50%)", color.NRGBA{0x63, 0x63, 0x63, 0xff}},
+		{"mix alpha straight", "mix(#00000000, #000000ff, 50%)", color.NRGBA{0, 0, 0, 0x80}},
+		{"lighten nothing", "lighten(ink, 0%)", color.NRGBA{0x20, 0x20, 0x20, 0xff}},
+		{"lighten to the top", "lighten(ink, 100%)", color.NRGBA{0xff, 0xff, 0xff, 0xff}},
+		{"darken to the bottom", "darken(ink, 100%)", color.NRGBA{0, 0, 0, 0xff}},
+		{"lighten keeps alpha", "lighten(#20202080, 100%)", color.NRGBA{0xff, 0xff, 0xff, 0x80}},
+		{"nested, with spaces", " alpha( mix( ink , ink , 30% ) , 50% ) ", color.NRGBA{0x20, 0x20, 0x20, 0x80}},
+		{"a fraction", "alpha(ink, 50.5%)", color.NRGBA{0x20, 0x20, 0x20, 0x81}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			made, err := Make(Dark, Source{
+				Palette: map[string]any{"ink": "#202020", "probe": test.expression},
+			})
+			require.NoError(t, err)
+			assert.Equal(t, test.want, made.Palette["probe"])
+		})
+	}
+}
+
+func TestOklabRoundTrip(t *testing.T) {
+	for _, colour := range []color.NRGBA{{0, 0, 0, 0xff}, {0xff, 0xff, 0xff, 0xff}, {0x0d, 0x11, 0x17, 0xff}, {0xff, 0x2a, 0x9d, 0x55}, {0x3f, 0xb9, 0x50, 0xff}} {
+		assert.Equal(t, colour, fromOklab(toOklab(colour), colour.A))
+	}
+}
+
+func TestMakeInOrder(t *testing.T) {
+	made, err := Make(Dark, Source{
+		Palette: map[string]any{"flame": "#ff8a3d", "ember": "darken(flame, 20%)"},
+		Colours: map[string]any{
+			"accent":    "ember",
+			"selection": "alpha(accent, 50%)",
+			"syntax":    map[string]any{"keyword": "accent", "string": "syntax.keyword"},
+			"groups":    []any{"flame", "text"},
+		},
+		Fade: "30%",
+	})
+	require.NoError(t, err)
+	ember := lightenColour(color.NRGBA{0xff, 0x8a, 0x3d, 0xff}, -0.2)
+	assert.Equal(t, ember, made.Accent, "a palette entry built on another")
+	assert.Equal(t, color.NRGBA{ember.R, ember.G, ember.B, 0x80}, made.Selection, "a colour built on another, whatever the order")
+	assert.Equal(t, ember, made.Syntax[syntax.String], "code colours by their names")
+	assert.Equal(t, []color.Color{color.NRGBA{0xff, 0x8a, 0x3d, 0xff}, nrgba(Dark.Text)}, made.Groups)
+	assert.InDelta(t, 0.3, made.Fade, 1e-9)
+	assert.Equal(t, ember, made.Palette["ember"], "the palette kept, for themes made from this one")
+
+	child, err := Make(made, Source{Colours: map[string]any{"text": "ember", "accent": "lighten(accent, 0%)"}})
+	require.NoError(t, err)
+	assert.Equal(t, ember, child.Text, "the base's palette names a colour")
+	assert.Equal(t, ember, child.Accent, "a colour naming itself is the base's")
+	assert.InDelta(t, 0.3, child.Fade, 1e-9, "the base's fade where left out")
+}
+
+func TestMakeRefused(t *testing.T) {
+	tests := []struct {
+		name    string
+		source  Source
+		problem string
+	}{
+		{"a loop", Source{Colours: map[string]any{"accent": "selection", "selection": "alpha(accent, 50%)"}},
+			"colours.accent: a loop: accent → selection → accent"},
+		{"a loop through the palette", Source{Palette: map[string]any{"ink": "text"}, Colours: map[string]any{"text": "ink"}},
+			"a loop: "},
+		{"an unknown name", Source{Colours: map[string]any{"accent": "mix(flme, text, 50%)"}}, `colours.accent: "flme" is not a colour, nor the name of one`},
+		{"an unknown name deep down", Source{Palette: map[string]any{"ink": "flme"}, Colours: map[string]any{"text": "ink"}}, `palette.ink: "flme" is not a colour`},
+		{"an unknown call", Source{Colours: map[string]any{"text": "blend(text, dim, 50%)"}}, "there is no blend(…)"},
+		{"too few arguments", Source{Colours: map[string]any{"text": "mix(dim, dim)"}}, "mix takes 3 arguments"},
+		{"no percent", Source{Colours: map[string]any{"text": "alpha(dim, 0.5)"}}, "as a percentage"},
+		{"over 100%", Source{Colours: map[string]any{"text": "alpha(dim, 120%)"}}, "as a percentage"},
+		{"left over", Source{Colours: map[string]any{"text": "dim dim"}}, `"dim dim": "dim" after the colour is not understood`},
+		{"bad hex", Source{Colours: map[string]any{"text": "#12345"}}, `"#12345" is not a colour`},
+		{"an open quote", Source{Colours: map[string]any{"text": `mix("#000000, text, 5%)`}}, "a quote is not closed"},
+		{"a palette name of a colour", Source{Palette: map[string]any{"accent": "#000000"}}, "palette.accent: a colour of the theme has that name"},
+		{"a palette name with a dot", Source{Palette: map[string]any{"my.ink": "#000000"}}, "palette.my.ink: a palette name starts with a letter and has no dots"},
+		{"a palette name with a space", Source{Palette: map[string]any{"my ink": "#000000"}}, "letters, digits, - and _ only"},
+		{"a fade not a percentage", Source{Fade: "0.4"}, "fade: write an amount as a percentage"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			_, err := Make(Dark, test.source)
+			assert.ErrorContains(t, err, test.problem)
+		})
+	}
+}

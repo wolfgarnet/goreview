@@ -42,7 +42,11 @@ func TestBuiltinThemesAreWhole(t *testing.T) {
 			require.True(t, ok)
 			value := reflect.ValueOf(theme)
 			for index := range value.NumField() {
-				assert.False(t, value.Field(index).IsZero(), "%s has no %s", name, value.Type().Field(index).Name)
+				field := value.Type().Field(index).Name
+				if field == "Palette" {
+					continue // a theme's own names, for expressions
+				}
+				assert.False(t, value.Field(index).IsZero(), "%s has no %s", name, field)
 			}
 			assert.Len(t, theme.Syntax, len(kindNames), "every kind of code")
 			assert.NotEmpty(t, theme.Groups)
@@ -126,12 +130,12 @@ func mustParse(t *testing.T, text string) color.NRGBA {
 }
 
 func TestMake(t *testing.T) {
-	made, err := Make(Dark, map[string]any{
+	made, err := Make(Dark, Source{Colours: map[string]any{
 		"background": "#101418",
 		"accent":     "#e0a04080",
 		"syntax":     map[string]any{"keyword": "#ff8080"},
 		"groups":     []any{"#e0a040", "#80c0ff"},
-	})
+	}})
 	require.NoError(t, err)
 	assert.Equal(t, color.NRGBA{0x10, 0x14, 0x18, 0xff}, made.Background)
 	assert.Equal(t, color.NRGBA{0xe0, 0xa0, 0x40, 0x80}, made.Accent)
@@ -143,7 +147,7 @@ func TestMake(t *testing.T) {
 	assert.Equal(t, hex(0xff7b72), Dark.Syntax[syntax.Keyword], "its code colours too")
 	assert.Len(t, Dark.Groups, 6)
 
-	same, err := Make(Light, nil)
+	same, err := Make(Light, Source{})
 	require.NoError(t, err)
 	assert.Equal(t, Light.Background, same.Background, "no colours: the base")
 
@@ -164,7 +168,7 @@ func TestMake(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			_, err := Make(Dark, test.colours)
+			_, err := Make(Dark, Source{Colours: test.colours})
 			assert.ErrorContains(t, err, test.problem)
 		})
 	}

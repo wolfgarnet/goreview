@@ -81,14 +81,22 @@ type Theme struct {
 	// said to be.
 	Groups  []color.Color
 	Flagged color.Color
+
+	// Fade is how far code in a checked change fades towards the
+	// background, from 0 to 1.
+	Fade float64
+	// Palette are a theme's own colours by name, for its expressions and
+	// those of a theme made from it. Built-in themes have none.
+	Palette map[string]color.Color
 }
 
-// Dimmed fades a text colour, for code in a change already checked off.
+// Dimmed fades a text colour by Fade, for code in a change already checked
+// off.
 func (theme Theme) Dimmed(colour color.Color) color.Color {
 	red, green, blue, _ := colour.RGBA()
 	background := color.NRGBAModel.Convert(theme.Background).(color.NRGBA)
 	mix := func(value uint32, base uint8) uint8 {
-		return uint8((float64(value>>8)*0.55 + float64(base)*0.45))
+		return uint8((float64(value>>8)*(1-theme.Fade) + float64(base)*theme.Fade))
 	}
 	return color.NRGBA{mix(red, background.R), mix(green, background.G), mix(blue, background.B), 0xff}
 }
@@ -100,7 +108,8 @@ func hex(value uint32) color.NRGBA {
 // Live is a theme whose colours read theme's each time they are used, so
 // what is made with it follows when theme changes in place, as when the
 // reviewer picks another: text drawn, and with the window library,
-// backgrounds made from colours.
+// backgrounds made from colours. It holds colours only: Fade and Palette
+// are left out, so dim with the theme itself.
 func (theme *Theme) Live() Theme {
 	var live Theme
 	source := reflect.ValueOf(theme).Elem()
@@ -203,6 +212,7 @@ var Dark = Theme{
 		hex(0xf778ba),
 	},
 	Flagged: hex(0xf85149),
+	Fade:    0.45,
 	Syntax: map[syntax.Kind]color.Color{
 		syntax.Plain:    hex(0xe6edf3),
 		syntax.Keyword:  hex(0xff7b72),
@@ -286,6 +296,7 @@ var Light = Theme{
 		hex(0xbf3989),
 	},
 	Flagged: hex(0xcf222e),
+	Fade:    0.45,
 }
 
 // Salary is light text on near-black green, in an older web palette:
@@ -361,6 +372,7 @@ var Salary = Theme{
 		hex(0x9aafc4),
 	},
 	Flagged: hex(0xd73435),
+	Fade:    0.45,
 }
 
 // Retro is neon on an eighties night: deep purple, hot pink, cyan and
@@ -434,4 +446,5 @@ var Retro = Theme{
 		hex(0x39ff14),
 	},
 	Flagged: hex(0xff3864),
+	Fade:    0.45,
 }
