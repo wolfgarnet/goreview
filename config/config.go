@@ -113,7 +113,7 @@ type Config struct {
 
 	// Generated are file-name patterns of files a tool makes, marked as
 	// generated besides those that say so in their first lines or in
-	// .gitattributes (linguist-generated).
+	// .gitattributes (linguist-generated), and lock files.
 	Generated []string `yaml:"generated"`
 
 	// FileTypes maps a file-name pattern to how its code units are found,

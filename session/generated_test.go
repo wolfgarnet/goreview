@@ -58,11 +58,14 @@ func TestGeneratedFiles(t *testing.T) {
 	}
 	repository := t.TempDir()
 	git(t, repository, "init", "-q")
-	writeLines(t, filepath.Join(repository, ".gitattributes"), "api/*.json linguist-generated", "api/keep.json -linguist-generated")
+	writeLines(t, filepath.Join(repository, ".gitattributes"), "api/*.json linguist-generated", "api/keep.json -linguist-generated", "vendor/go.sum -linguist-generated")
 	writeLines(t, filepath.Join(repository, "base.txt"), "base")
 	git(t, repository, "add", ".")
 	git(t, repository, "commit", "-qm", "base")
-	require.NoError(t, exec.Command("mkdir", filepath.Join(repository, "api"), filepath.Join(repository, "gen")).Run())
+	require.NoError(t, exec.Command("mkdir", filepath.Join(repository, "api"), filepath.Join(repository, "gen"), filepath.Join(repository, "web"), filepath.Join(repository, "vendor")).Run())
+	writeLines(t, filepath.Join(repository, "web", "pnpm-lock.yaml"), "lockfileVersion: '9.0'")
+	writeLines(t, filepath.Join(repository, "go.sum"), "example.com/a v1.0.0 h1:x")
+	writeLines(t, filepath.Join(repository, "vendor", "go.sum"), "example.com/b v1.0.0 h1:y")
 	writeLines(t, filepath.Join(repository, "api", "spec.json"), "{}")
 	writeLines(t, filepath.Join(repository, "api", "keep.json"), "{}")
 	writeLines(t, filepath.Join(repository, "gen", "client.go"), "package gen")
@@ -78,10 +81,13 @@ func TestGeneratedFiles(t *testing.T) {
 		got[file.Diff.Path()] = file.Generated
 	}
 	assert.Equal(t, map[string]string{
-		"api/spec.json": "generated",
-		"api/keep.json": "",
-		"gen/client.go": "generated",
-		"models.go":     "go-swagger",
-		"main.go":       "",
-	}, got)
+		"api/spec.json":      "generated",
+		"api/keep.json":      "",
+		"gen/client.go":      "generated",
+		"models.go":          "go-swagger",
+		"main.go":            "",
+		"web/pnpm-lock.yaml": "pnpm",
+		"go.sum":             "go",
+		"vendor/go.sum":      "",
+	}, got, "lock files by their tool, unless .gitattributes says otherwise")
 }

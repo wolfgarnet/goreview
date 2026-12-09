@@ -93,7 +93,9 @@ github:
 generated: []         # file-name patterns of files a tool makes, marked "gen".
                       # Files are also marked when .gitattributes says
                       # linguist-generated, or their first lines say so
-                      # ("Code generated ... DO NOT EDIT.", "@generated").
+                      # ("Code generated ... DO NOT EDIT.", "@generated"),
+                      # and lock files always (pnpm-lock.yaml, go.sum, …)
+                      # unless .gitattributes says -linguist-generated.
                       # Example: ["api/*.yaml", "*.pb.go"]
 
 fileTypes: {}         # how code units are found per file: go, json, indentation
