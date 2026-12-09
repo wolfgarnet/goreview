@@ -229,3 +229,33 @@ func rgbaOf(colour color.Color) [4]uint32 {
 	red, green, blue, alpha := colour.RGBA()
 	return [4]uint32{red, green, blue, alpha}
 }
+
+func TestSaveTheme(t *testing.T) {
+	folder := t.TempDir()
+	layers := []Layer{{Name: "user", Base: filepath.Join(folder, "user")}, {Name: "private", Base: filepath.Join(folder, "private")}}
+	require.NoError(t, os.WriteFile(layers[0].Base+".yaml", []byte("# mine\n"+strings.TrimPrefix(ember, "\n")), 0o644))
+	read := []LayerValues{layers[0].Read(), layers[1].Read()}
+	assert.Equal(t, 0, ThemeLayer(read, "ember"))
+	assert.Equal(t, -1, ThemeLayer(read, "dusk"))
+
+	loaded, _, err := Load(own(layers[0].Base, layers[1].Base))
+	require.NoError(t, err)
+	changed := loaded.Themes["ember"]
+	changed.Palette = map[string]any{"ink": "#000000", "flame": "#ff8a3d"}
+	require.NoError(t, SaveTheme(layers, 0, "ember", changed))
+
+	loaded, _, err = Load(own(layers[0].Base, layers[1].Base))
+	require.NoError(t, err)
+	assert.Equal(t, "#000000", loaded.Themes["ember"].Palette["ink"])
+	assert.Equal(t, "ash", loaded.Display.Theme, "nothing picked")
+	theme, err := loaded.ThemeNamed("ember")
+	require.NoError(t, err)
+	assert.Equal(t, color.NRGBA{0, 0, 0, 0xff}, theme.Background)
+	written, err := os.ReadFile(layers[0].Base + ".yaml")
+	require.NoError(t, err)
+	assert.Contains(t, string(written), "# mine", "comments stay")
+
+	broken := changed
+	broken.Colours = map[string]any{"text": "flme"}
+	assert.ErrorContains(t, SaveTheme(layers, 0, "ember", broken), "flme", "checked before it is written")
+}

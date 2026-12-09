@@ -168,6 +168,45 @@ themes:
     line shows a setting's comment only up to its first example.
   - The sample shows a palette, expressions and fade.
 
+- **Phase 2:**
+  - The theme editor is a page over the window (`cmd/goreview/themeeditor.go`)
+    with a model of its own (`themeedit.go`). The model works on the theme's
+    source and makes the theme with each edit; tests cover it without the
+    window.
+  - It opens from "Edit the theme" on the command line, which reads "Edit
+    the theme, as a copy" for a built-in theme, and from the settings
+    page's `themes` row. "Edit as YAML" goes to the YAML box, once the
+    edits are saved.
+  - The rows are: base and fade; the palette, then a row to add an entry;
+    every colour, grouped by where it shows; the group colours, then a row
+    to add one. A row shows a swatch (see-through colours over the
+    panel's background), its name and its value as written. A colour the
+    theme doesn't set says "from the base", with the base's hex.
+  - Buttons, one per theme of yours, switch which theme is edited, once
+    the edits are saved.
+  - One line under the list edits the selected row. While what is typed
+    makes a theme, the window shows it; a mistake says why in the status
+    line, and the window keeps the last good colours. Palette rows are
+    edited as `name: colour`, so a rename is typing a new name: every
+    expression using it follows. An empty value clears the row.
+  - Clear (Ctrl+Delete) puts a colour back to the base's, removes a palette
+    entry unless something uses it ("ink is used by accent, selection"),
+    or removes a group colour, keeping one at least. Alt+↑ and Alt+↓ move
+    a group colour.
+  - Save (Ctrl+S) writes the theme to the last file that defines it, as
+    `config.SaveTheme`, checked with every file; the file's comments stay.
+    Escape or Close with edits not saved warns; a second press discards
+    them and puts the saved theme back.
+  - `themes.ColourGroups` says what each colour colours and where it
+    shows; a test keeps it whole. `themes.References` and `themes.Rename`
+    find and rename the names in an expression; `themes.Over` blends a
+    see-through colour for its swatch.
+  - The help lists the editor's keys.
+  - Found on the way: `TestSelectingACheckExpandsIt` left two selections
+    queued in ebitenui's shared event queue. The first test to update a
+    UI after it looped for ever. It now runs the queue after each
+    selection, as a tick would.
+
 ## Design notes
 - **What each colour is for is written once,** in `themes`, beside its
   name: the editor's rows, and later the sample's list, come from there.
@@ -233,3 +272,6 @@ themes:
 - v5 (2026-12-09): a copy goes in the user file; sample examples keep
   their lines. A theme editor is the new phase 2; code kinds and effects
   move to 3 and 4.
+- v6 (2026-12-09): phase 2 built. Clearing is a button and Ctrl+Delete,
+  not a row menu; closing with edits not saved is a second press, not a
+  question.

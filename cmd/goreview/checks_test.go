@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ebitenui/ebitenui/event"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -71,12 +72,16 @@ func TestSelectingACheckExpandsIt(t *testing.T) {
 
 	lint := application.discussion.entries[5].(*discussionEntry)
 	application.selectDiscussion(lint)
+	// The list tells of its selection after the update, as in the window:
+	// left queued, the two selections would undo each other for ever.
+	event.ExecuteDeferred()
 	require.Len(t, application.discussion.entries, 9)
 	assert.NotNil(t, application.discussion.entries[6].(*discussionEntry).message, "lint's message under it")
 	assert.Same(t, lint.check, application.discussion.list.SelectedEntry().(*discussionEntry).check, "still selected")
 	assert.Contains(t, application.discussion.area.GetText(), "lint")
 
 	application.selectDiscussion(application.discussion.entries[4].(*discussionEntry))
+	event.ExecuteDeferred()
 	require.Len(t, application.discussion.entries, 9)
 	assert.NotNil(t, application.discussion.entries[5].(*discussionEntry).message, "test's message now; lint's folded")
 	assert.NotNil(t, application.discussion.entries[7].(*discussionEntry).check)

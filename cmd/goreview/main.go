@@ -282,6 +282,8 @@ type app struct {
 	layers       []config.Layer
 	runSettings  map[string]string
 	settingsPage *settingsPage
+	// themeEditor edits a theme of the reviewer's own.
+	themeEditor *themeEditor
 	// settingModal edits a setting over the page, nil when closed.
 	settingModal *settingModal
 	// helpPage lists every key, over the window.
@@ -350,6 +352,7 @@ func newApp(reviewed *review.Review, codeFace *text.GoTextFace, listFace *text.F
 	result.right.AddChild(result.banner, result.view)
 	result.runSettings = map[string]string{}
 	result.newSettingsPage(listFace)
+	result.newThemeEditor(listFace)
 	result.newHelpPage(listFace)
 	result.editor = result.newNoteEditor(listFace, notePlaceholder, func(note string) { result.finishNote(note, true) })
 	result.view.OnEditNote = result.editNote
@@ -716,9 +719,11 @@ func (app *app) Update() error {
 		app.pollGroups()
 		return nil
 	}
-	if app.settingModalOpen() || app.settingsPageOpen() || app.helpPageOpen() {
+	if app.themeEditorOpen() || app.settingModalOpen() || app.settingsPageOpen() || app.helpPageOpen() {
 		// Modal: the window waits, but reads still land.
 		switch {
+		case app.themeEditorOpen():
+			app.updateThemeEditor()
 		case app.settingModalOpen():
 			app.updateSettingModal()
 		case app.settingsPageOpen():
@@ -782,6 +787,7 @@ func (app *app) Update() error {
 func (app *app) Draw(screen *ebiten.Image) {
 	app.ui.Draw(screen)
 	app.drawSettingsPage(screen)
+	app.drawThemeEditor(screen)
 	app.drawSettingModal(screen)
 	app.drawHelpPage(screen)
 	app.drawCommandLine(screen)

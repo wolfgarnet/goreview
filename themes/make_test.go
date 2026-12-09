@@ -108,3 +108,45 @@ func TestMakeRefused(t *testing.T) {
 		})
 	}
 }
+
+func TestReferencesAndRename(t *testing.T) {
+	tests := []struct {
+		expression string
+		references []string
+		renamed    string
+	}{
+		{"ink", []string{"ink"}, "paper"},
+		{`mix(ink, "#ink000", 20%)`, []string{"ink"}, `mix(paper, "#ink000", 20%)`},
+		{"mix(inky, ink , 2%)", []string{"inky", "ink"}, "mix(inky, paper , 2%)"},
+		{"alpha (ink, 5%)", []string{"ink"}, "alpha (paper, 5%)"},
+		{"lighten(syntax.keyword, 5%)", []string{"syntax.keyword"}, "lighten(syntax.keyword, 5%)"},
+		{"#abcdef", nil, "#abcdef"},
+		{"mix(ink, ", []string{"ink"}, "mix(paper, "},
+	}
+	for _, test := range tests {
+		t.Run(test.expression, func(t *testing.T) {
+			assert.Equal(t, test.references, References(test.expression))
+			assert.Equal(t, test.renamed, Rename(test.expression, "ink", "paper"))
+		})
+	}
+}
+
+func TestColourGroupsPlaceEveryColourOnce(t *testing.T) {
+	placed := map[string]int{}
+	for _, group := range ColourGroups {
+		assert.NotEmpty(t, group.Name)
+		for _, colour := range group.Colours {
+			placed[colour.Name]++
+			assert.NotEmpty(t, colour.Does, colour.Name)
+		}
+	}
+	for _, name := range ColourNames() {
+		assert.Equal(t, 1, placed[name], "%s placed once", name)
+	}
+	assert.Len(t, placed, len(ColourNames()), "no name that isn't a colour")
+}
+
+func TestOver(t *testing.T) {
+	assert.Equal(t, color.NRGBA{0x80, 0x80, 0x80, 0xff}, Over(color.NRGBA{0xff, 0xff, 0xff, 0x80}, color.NRGBA{0, 0, 0, 0xff}))
+	assert.Equal(t, color.NRGBA{0x12, 0x34, 0x56, 0xff}, Over(color.NRGBA{0x12, 0x34, 0x56, 0xff}, color.NRGBA{0, 0, 0, 0xff}))
+}

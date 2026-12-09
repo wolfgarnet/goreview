@@ -187,4 +187,3 @@ func TestCopyTheThemeUnderAFileThatPicksOne(t *testing.T) {
 	assert.Equal(t, "light", application.settings.Display.Theme, "private still picks")
 	assert.Contains(t, application.settings.Themes, "light-copy", "the copy is there to pick")
 }
-

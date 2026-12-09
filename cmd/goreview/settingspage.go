@@ -89,7 +89,7 @@ func (app *app) newSettingsPage(face *text.Face) {
 		}),
 		widget.TextInputOpts.SubmitHandler(func(args *widget.TextInputChangedEventArgs) {
 			if key := app.selectedSetting(); key != "" {
-				app.openSettingModal(key)
+				app.editPageSetting(key)
 			}
 		}),
 	)
@@ -160,6 +160,16 @@ func (app *app) closeSettingsPage() {
 	page.open = false
 }
 
+// editPageSetting edits a setting from the page: themes in the theme editor,
+// the rest in the modal.
+func (app *app) editPageSetting(key string) {
+	if key == "themes" && app.layerIndex("user") >= 0 {
+		app.openThemeEditor()
+		return
+	}
+	app.openSettingModal(key)
+}
+
 func (app *app) settingsPageOpen() bool {
 	return app.settingsPage != nil && app.settingsPage.open
 }
@@ -224,11 +234,11 @@ func (app *app) updateSettingsPage() {
 	if inpututil.IsMouseButtonJustReleased(ebiten.MouseButtonLeft) && page.pressed != nil {
 		released, _ := page.list.EntryAt(cursor.X, cursor.Y)
 		if released == page.pressed {
-			app.openSettingModal(released.(*settingRow).key)
+			app.editPageSetting(released.(*settingRow).key)
 		}
 		page.pressed = nil
 	}
-	if app.settingModalOpen() {
+	if app.settingModalOpen() || app.themeEditorOpen() {
 		return // a click opened the editor: it takes the keys from now
 	}
 	page.ui.Update()

@@ -87,3 +87,13 @@ func lightenColour(colour color.NRGBA, amount float64) color.NRGBA {
 	point.lightness = max(0, min(1, point.lightness+amount))
 	return fromOklab(point, colour.A)
 }
+
+// Over is a colour as it shows over a background: a see-through colour's
+// swatch shows what it does, not its colour alone.
+func Over(colour color.Color, background color.Color) color.Color {
+	top, under := nrgba(colour), nrgba(background)
+	blend := func(value uint8, base uint8) uint8 {
+		return uint8((int(value)*int(top.A) + int(base)*(255-int(top.A)) + 127) / 255)
+	}
+	return color.NRGBA{blend(top.R, under.R), blend(top.G, under.G), blend(top.B, under.B), 0xff}
+}

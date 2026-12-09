@@ -218,3 +218,70 @@ func isNameCharacter(character byte) bool {
 	return isDigit(character) || character == '_' || character == '-' || character == '.' ||
 		(character >= 'a' && character <= 'z') || (character >= 'A' && character <= 'Z')
 }
+
+// nameSpan is where a name an expression refers to sits in it.
+type nameSpan struct {
+	start, end int
+}
+
+// nameSpans finds the names an expression refers to: not the functions it
+// calls, nor what is inside quotes or hex. It reads any text, valid or not.
+func nameSpans(text string) []nameSpan {
+	var spans []nameSpan
+	for position := 0; position < len(text); {
+		character := text[position]
+		switch {
+		case character == '"':
+			end := strings.IndexByte(text[position+1:], '"')
+			if end < 0 {
+				return spans
+			}
+			position += end + 2
+		case character == '#':
+			position++
+			for position < len(text) && isHexDigit(text[position]) {
+				position++
+			}
+		case isDigit(character):
+			for position < len(text) && (isDigit(text[position]) || text[position] == '.') {
+				position++
+			}
+		case isNameCharacter(character):
+			start := position
+			for position < len(text) && isNameCharacter(text[position]) {
+				position++
+			}
+			after := position
+			for after < len(text) && unicode.IsSpace(rune(text[after])) {
+				after++
+			}
+			if after >= len(text) || text[after] != '(' {
+				spans = append(spans, nameSpan{start, position})
+			}
+		default:
+			position++
+		}
+	}
+	return spans
+}
+
+// References are the names an expression refers to, in order.
+func References(text string) []string {
+	var names []string
+	for _, span := range nameSpans(text) {
+		names = append(names, text[span.start:span.end])
+	}
+	return names
+}
+
+// Rename writes an expression with every reference to old made to new.
+func Rename(text string, old string, new string) string {
+	spans := nameSpans(text)
+	for index := len(spans) - 1; index >= 0; index-- {
+		span := spans[index]
+		if text[span.start:span.end] == old {
+			text = text[:span.start] + new + text[span.end:]
+		}
+	}
+	return text
+}

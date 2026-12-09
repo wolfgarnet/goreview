@@ -91,6 +91,16 @@ var keySections = []keySection{
 		{"enter", "run it"},
 		{":40, rows.go:40", "go to a line of the file shown, or of a file"},
 	}},
+	{"Theme editor", []keyHelp{
+		{"type", "filter the colours"},
+		{"↑ ↓", "pick a row"},
+		{"enter or click", "edit it; the window follows as you type"},
+		{"enter / esc", "in the line: keep / undo"},
+		{"ctrl+delete", "clear the row: back to the base's, or take it out"},
+		{"alt+↑ alt+↓", "move a group colour"},
+		{"ctrl+s", "save the theme to its file"},
+		{"esc esc", "close, dropping what isn't saved"},
+	}},
 	{"Settings page", []keyHelp{
 		{"type", "filter the settings"},
 		{"↑ ↓", "pick a setting"},

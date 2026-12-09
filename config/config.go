@@ -186,6 +186,17 @@ func (config Config) Theme() (themes.Theme, error) {
 	return config.makeTheme(name, nil)
 }
 
+// ThemeNamed is a theme by name, built-in or one of the reviewer's own.
+func (config Config) ThemeNamed(name string) (themes.Theme, error) {
+	if theme, ok := themes.Builtin[name]; ok {
+		return theme, nil
+	}
+	if _, ok := config.Themes[name]; !ok {
+		return themes.Theme{}, fmt.Errorf("there is no theme %q", name)
+	}
+	return config.makeTheme(name, nil)
+}
+
 // makeTheme is one of the reviewer's own themes, made from its base and
 // source. made are the themes being made, those built on it, to refuse a
 // loop of bases.

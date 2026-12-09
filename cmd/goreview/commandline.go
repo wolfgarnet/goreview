@@ -418,6 +418,11 @@ func (app *app) actions() []codeview.Action {
 		actions = append(actions, codeview.Action{Name: "Settings page", Key: "ctrl+,", Run: app.openSettingsPage})
 		if app.layerIndex("user") >= 0 {
 			actions = append(actions, codeview.Action{Name: "Copy the theme to the settings", Run: app.copyTheme})
+			name := "Edit the theme"
+			if _, own := app.settings.Themes[app.settings.Display.Theme]; !own {
+				name = "Edit the theme, as a copy"
+			}
+			actions = append(actions, codeview.Action{Name: name, Run: app.openThemeEditor})
 		}
 	}
 	file, change := app.view.File(), app.view.Current()

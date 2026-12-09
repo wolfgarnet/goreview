@@ -2,6 +2,7 @@ package config
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"image/color"
 	"os"
@@ -204,6 +205,35 @@ func AddOwnTheme(layers []Layer, index int, name string, own Theme) error {
 		return fmt.Errorf("writing theme %s: %w", name, err)
 	}
 	return pickTheme(layers, index, name, value)
+}
+
+// SaveTheme writes one of the reviewer's own themes into the file of
+// layers[index] as own holds it, in place of what the file had under its
+// name, and picks nothing. Checked with every file before it is written.
+func SaveTheme(layers []Layer, index int, name string, own Theme) error {
+	value := &yaml.Node{}
+	if err := value.Encode(own); err != nil {
+		return fmt.Errorf("writing theme %s: %w", name, err)
+	}
+	return rewrite(layers, index, func(root *yaml.Node) {
+		setNode(root, []string{"themes", name}, value)
+	})
+}
+
+// ThemeLayer is the file that decides one of the reviewer's own themes:
+// the last that defines it, as an index of layers, from what each holds;
+// -1 when none does.
+func ThemeLayer(read []LayerValues, name string) int {
+	for index := len(read) - 1; index >= 0; index-- {
+		var defined map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(read[index].Values["themes"]), &defined); err != nil {
+			continue
+		}
+		if _, ok := defined[name]; ok {
+			return index
+		}
+	}
+	return -1
 }
 
 // pickTheme writes a theme under name and picks it with display.theme.
