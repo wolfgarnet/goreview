@@ -96,9 +96,8 @@ type CodeView struct {
 	Suspended bool
 
 	noteColumns int // the width notes are wrapped to, in characters
-	// notePressed is set when c goes down while the view has the keys; the
-	// editor opens when it comes up. See handleNoteKey.
-	notePressed bool
+	// noteKey opens the note editor when c comes up. See handleNoteKey.
+	noteKey releaseTrigger
 
 	// selection is the text selected by dragging in the code; selecting is
 	// set while the drag is under way.
@@ -170,11 +169,9 @@ type CodeView struct {
 	// OnAsk fires when the reviewer asks the AI about the change in focus
 	// (a), with the selected text if any.
 	OnAsk func(file *review.File, change int, selection string)
-	// askPressed is set when a goes down while the view has the keys; the
-	// question opens when it comes up, as the note editor does.
-	askPressed bool
-	// pullListPressed is the same for p.
-	pullListPressed bool
+	// askKey and pullListKey open the question on a and the pull request
+	// list on p when the key comes up, as noteKey does.
+	askKey, pullListKey releaseTrigger
 	// OnStepCommit fires on < and > to review the previous or next commit
 	// of the range.
 	OnStepCommit func(direction int)
@@ -769,37 +766,14 @@ func (view *CodeView) Update(updateObject *widget.UpdateObject) {
 	if view.noticeTicks > 0 {
 		view.noticeTicks--
 	}
-	if !view.Suspended && inpututil.IsKeyJustPressed(ebiten.KeyR) && view.OnReload != nil {
-		view.OnReload()
-	}
-	if !view.Suspended && inpututil.IsKeyJustPressed(ebiten.KeyI) && !controlPressed() && view.OnDescription != nil {
-		view.OnDescription()
-	}
-	if !view.Suspended && inpututil.IsKeyJustPressed(ebiten.KeyD) && !controlPressed() && view.OnDiscussion != nil {
-		view.OnDiscussion()
-	}
-	if !view.Suspended && view.OnStepThread != nil {
-		switch {
-		case typed('.'):
-			view.OnStepThread(1)
-		case typed(','):
-			view.OnStepThread(-1)
-		}
-	}
-	// < and > step commits here, before the check for a file: a commit
-	// with nothing to show must not trap the reviewer in it.
-	if !view.Suspended && view.OnStepCommit != nil {
-		if typed('<') {
-			view.OnStepCommit(-1)
-			return
-		}
-		if typed('>') {
-			view.OnStepCommit(1)
-			return
-		}
-	}
 	if view.handleMenu() {
+		view.noteKey.cancel()
+		view.askKey.cancel()
+		view.pullListKey.cancel()
 		return // the open menu has the mouse and keys
+	}
+	if !view.Suspended && view.handleFileless() {
+		return
 	}
 	view.handlePullListKey()
 	if view.file == nil {
@@ -829,6 +803,31 @@ func (view *CodeView) Update(updateObject *widget.UpdateObject) {
 	view.scrollColumn = max(0, min(view.scrollColumn, view.maxWidth-10))
 }
 
+// handleFileless handles the keys that work with no file on show. They come
+// before the check for a file: a commit with nothing to show must not trap
+// the reviewer in it. It reports whether the commit changed.
+func (view *CodeView) handleFileless() bool {
+	switch {
+	case typed('r') && view.OnReload != nil:
+		view.OnReload()
+	case typed('i') && view.OnDescription != nil:
+		view.OnDescription()
+	case typed('d') && view.OnDiscussion != nil:
+		view.OnDiscussion()
+	case typed('.') && view.OnStepThread != nil:
+		view.OnStepThread(1)
+	case typed(',') && view.OnStepThread != nil:
+		view.OnStepThread(-1)
+	case typed('<') && view.OnStepCommit != nil:
+		view.OnStepCommit(-1)
+		return true
+	case typed('>') && view.OnStepCommit != nil:
+		view.OnStepCommit(1)
+		return true
+	}
+	return false
+}
+
 func (view *CodeView) handleKeys() {
 	shift := ebiten.IsKeyPressed(ebiten.KeyShift)
 	page := math.Max(1, view.visibleRows()-3)
@@ -845,11 +844,30 @@ func (view *CodeView) handleKeys() {
 		view.OnFind()
 		return
 	}
+	// [ and ] come before the Control check: AltGr, which types them on
+	// many layouts, reads as Control+Alt on some systems.
+	if typed(']') {
+		view.StepFile(1)
+		return
+	}
+	if typed('[') {
+		view.StepFile(-1)
+		return
+	}
 	if inpututil.IsKeyJustPressed(ebiten.KeyF3) {
 		if shift {
 			view.FindAgain(-1)
 		} else {
 			view.FindAgain(1)
+		}
+		return
+	}
+	// F7 steps changes, as diff tools do.
+	if repeating(ebiten.KeyF7) {
+		if shift {
+			view.StepChange(-1)
+		} else {
+			view.StepChange(1)
 		}
 		return
 	}
@@ -885,6 +903,8 @@ func (view *CodeView) handleKeys() {
 		return
 	}
 
+	// j k h l stay physical keys: they are kept for where they sit, not for
+	// their letters. The letters named for what they do are matched typed.
 	switch {
 	case repeating(ebiten.KeyJ), repeating(ebiten.KeyArrowDown):
 		view.scrollTarget += 2
@@ -902,38 +922,30 @@ func (view *CodeView) handleKeys() {
 		view.scrollColumn -= 4
 	case repeating(ebiten.KeyL), repeating(ebiten.KeyArrowRight):
 		view.scrollColumn += 4
-	case repeating(ebiten.KeyN):
-		if shift {
-			view.StepChange(-1)
-		} else {
-			view.StepChange(1)
-		}
-	case repeating(ebiten.KeyU):
+	case typed('n'):
+		view.StepChange(1)
+	case typed('N'):
+		view.StepChange(-1)
+	case typed('u'):
 		view.StepUnreviewed()
 	case shift && inpututil.IsKeyJustPressed(ebiten.KeySpace):
 		view.ToggleFile(view.file)
 	case inpututil.IsKeyJustPressed(ebiten.KeySpace):
 		view.ToggleCurrent()
-	case inpututil.IsKeyJustPressed(ebiten.KeyX), inpututil.IsKeyJustPressed(ebiten.KeyEnter):
+	case typed('x'), inpututil.IsKeyJustPressed(ebiten.KeyEnter):
 		view.ReviewAndNext()
-	case inpututil.IsKeyJustPressed(ebiten.KeyE):
+	case typed('e'):
 		view.ToggleAllFolds()
-	case inpututil.IsKeyJustPressed(ebiten.KeyT):
+	case typed('t'):
 		view.ToggleAllAnnotations()
-	case inpututil.IsKeyJustPressed(ebiten.KeyS):
+	case typed('s'):
 		view.SetSplit(!view.split)
-	case inpututil.IsKeyJustPressed(ebiten.KeyG):
-		if view.OnGroups != nil {
-			view.OnGroups(shift)
-		}
-	case inpututil.IsKeyJustPressed(ebiten.KeyM):
-		if view.OnExport != nil {
-			view.OnExport()
-		}
-	case repeating(ebiten.KeyBracketRight):
-		view.StepFile(1)
-	case repeating(ebiten.KeyBracketLeft):
-		view.StepFile(-1)
+	case typed('g') && view.OnGroups != nil:
+		view.OnGroups(false)
+	case typed('G') && view.OnGroups != nil:
+		view.OnGroups(true)
+	case typed('m') && view.OnExport != nil:
+		view.OnExport()
 	}
 }
 
@@ -948,18 +960,6 @@ func (view *CodeView) ChangeAt(point image.Point) (*review.File, int, bool) {
 		return nil, 0, false
 	}
 	return view.file, view.rows[index].Change, true
-}
-
-// typed reports whether character was typed this tick. Keys like / sit on
-// different physical keys per keyboard layout (Shift+7 on a Danish one), so
-// they are matched by the character they type, not by key position.
-func typed(character rune) bool {
-	for _, input := range ebiten.AppendInputChars(nil) {
-		if input == character {
-			return true
-		}
-	}
-	return false
 }
 
 // SetSearch searches the file for query, highlights every match and steps
@@ -1108,42 +1108,29 @@ func (view *CodeView) positionAt(point image.Point, geometry layout, right bool)
 	return Position{Row: row, Column: max(0, column)}
 }
 
-// handleNoteKey opens the note editor when c is released, not pressed. The
-// character a key types can reach ebitenui a tick after the key reads as
-// pressed, so opening on the press let the editor, focused by then, catch
-// the "c". By the release it has been delivered, and key repeat has stopped.
-// It only opens for a press that began while the view had the keys, so a "c"
-// typed into the editor cannot reopen it when released after Enter.
+// handleNoteKey opens the note editor when the key that typed c comes up,
+// not when it goes down. The character can reach ebitenui a tick after the
+// key reads as pressed, so opening sooner let the editor, focused by then,
+// catch the "c". By the release it has been delivered, and key repeat has
+// stopped. A "c" typed into the editor disarms it, so the editor cannot
+// reopen when that key comes up after Enter.
 func (view *CodeView) handleNoteKey() {
-	if inpututil.IsKeyJustPressed(ebiten.KeyC) {
-		view.notePressed = !view.Suspended && !controlPressed()
-	}
-	if !inpututil.IsKeyJustReleased(ebiten.KeyC) {
+	if !view.noteKey.update('c', !view.Suspended) || view.Suspended {
 		return
 	}
-	open := view.notePressed && !view.Suspended
-	view.notePressed = false
-	if open && !view.selection.Empty() && view.OnNoteSelection != nil {
+	if !view.selection.Empty() && view.OnNoteSelection != nil {
 		view.OnNoteSelection()
 		return
 	}
-	if open && view.current >= 0 && view.OnEditNote != nil {
+	if view.current >= 0 && view.OnEditNote != nil {
 		view.OnEditNote(view.file, view.current)
 	}
 }
 
-// handleAskKey opens the AI question when a is released, for the reason
+// handleAskKey opens the AI question when a comes up, for the reason
 // handleNoteKey gives.
 func (view *CodeView) handleAskKey() {
-	if inpututil.IsKeyJustPressed(ebiten.KeyA) {
-		view.askPressed = !view.Suspended && !controlPressed()
-	}
-	if !inpututil.IsKeyJustReleased(ebiten.KeyA) {
-		return
-	}
-	open := view.askPressed && !view.Suspended
-	view.askPressed = false
-	if !open || view.OnAsk == nil {
+	if !view.askKey.update('a', !view.Suspended) || view.Suspended || view.OnAsk == nil {
 		return
 	}
 	if view.current < 0 {
@@ -1153,19 +1140,11 @@ func (view *CodeView) handleAskKey() {
 	view.OnAsk(view.file, view.current, view.SelectedText())
 }
 
-// handlePullListKey lists pull requests when p is released, for the reason
+// handlePullListKey lists pull requests when p comes up, for the reason
 // handleNoteKey gives: the list's filter takes the keys. It works with no
 // file on show, as when goreview pr starts with no pull request.
 func (view *CodeView) handlePullListKey() {
-	if inpututil.IsKeyJustPressed(ebiten.KeyP) {
-		view.pullListPressed = !view.Suspended && !controlPressed()
-	}
-	if !inpututil.IsKeyJustReleased(ebiten.KeyP) {
-		return
-	}
-	open := view.pullListPressed && !view.Suspended
-	view.pullListPressed = false
-	if open && view.OnPullList != nil {
+	if view.pullListKey.update('p', !view.Suspended) && !view.Suspended && view.OnPullList != nil {
 		view.OnPullList()
 	}
 }
@@ -1830,7 +1809,7 @@ var help = []HelpKey{
 	{"n N", "change"}, {"u", "unreviewed"}, {"x", "review+next"}, {"space", "toggle+next"}, {"shift shift", "anything"}, {"?", "keys"}, {"shift+space", "file"},
 	{"right-click", "menu"}, {"a", "ask AI"}, {"c", "note"},
 	{"/", "find"}, {"< >", "commit"}, {"ctrl+click", "definition"}, {"alt+←", "back"},
-	{"g G", "groups"}, {"- +", "zoom"}, {"m", "export"}, {"e", "folds"}, {"s", "split"}, {"[ ]", "file"}, {"esc", "quit"},
+	{"g G", "groups"}, {"- +", "zoom"}, {"m", "export"}, {"e", "folds"}, {"s", "split"}, {"[ ]", "file"}, {"ctrl+q", "quit"},
 }
 
 // helpExtraAt is where ExtraHelp goes in the help line: after the review

@@ -29,13 +29,15 @@ type keySection struct {
 // keySections are every key goreview has, grouped by where they work.
 var keySections = []keySection{
 	{"Anywhere", []keyHelp{
-		{"shift shift", "find any action, file, symbol, text, note, thread or setting, and go there"},
+		{"shift shift, ctrl+p", "find any action, file, symbol, text, note, thread or setting, and go there"},
+		{"ctrl+g", "go to a line"},
 		{"? or F1", "this help"},
 		{"ctrl+,", "the settings page"},
-		{"esc", "close the first open thing; with nothing open, quit (checks and notes are already saved)"},
+		{"esc", "close the first open thing; with nothing open, press it twice to quit"},
+		{"ctrl+q", "quit (checks and notes are already saved)"},
 	}},
 	{"Reviewing", []keyHelp{
-		{"n / N", "next / previous change, across files"},
+		{"n / N, F7 / shift+F7", "next / previous change, across files"},
 		{"u", "next unreviewed change"},
 		{"x or enter", "mark the change reviewed and go to the next unreviewed one"},
 		{"space", "toggle the change in focus; checking it goes on to the next unchecked change"},

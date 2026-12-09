@@ -158,7 +158,7 @@ func TestCommandLineMoves(t *testing.T) {
 func TestQuitAction(t *testing.T) {
 	application := commandApp(t)
 	for _, action := range application.actions() {
-		if action.Key == "esc" {
+		if action.Name == "Quit goreview" {
 			action.Run()
 		}
 	}

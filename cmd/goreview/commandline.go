@@ -439,7 +439,7 @@ func (app *app) actions() []codeview.Action {
 			)
 		}
 	}
-	return append(actions, codeview.Action{Name: "Quit goreview", Key: "esc", Run: func() { app.quitting = true }})
+	return append(actions, codeview.Action{Name: "Quit goreview", Key: "ctrl+q", Run: func() { app.quitting = true }})
 }
 
 // updateCommandLine runs each tick before the UI: it opens the box on
@@ -452,6 +452,17 @@ func (app *app) updateCommandLine(typing bool) bool {
 		shift := ebiten.IsKeyPressed(ebiten.KeyShift)
 		if line.tap.update(line.tick, shift, !typing && !otherInput()) && !typing {
 			app.openCommandLine()
+		}
+		// Ctrl+P and Ctrl+Shift+P open it as editors do; Ctrl+G opens it
+		// at a line number.
+		switch {
+		case typing:
+		case controlKeyPressed(ebiten.KeyP):
+			app.openCommandLine()
+		case controlKeyPressed(ebiten.KeyG):
+			app.openCommandLine()
+			line.input.SetText(":")
+			line.input.Text().SetCaret(1, false)
 		}
 		if !line.open {
 			return false

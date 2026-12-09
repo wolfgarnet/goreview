@@ -249,6 +249,9 @@ type app struct {
 	grouper *grouper
 	// quitting ends the program at the next update.
 	quitting bool
+	// quitArmed is when Escape last found nothing to close: a second press
+	// soon after quits, so a double tap to close one thing does not.
+	quitArmed time.Time
 	// screenSize is the screen in pixels, as Layout last gave it.
 	screenSize stdimage.Point
 	// listCharacter is the width of a character in the lists' font.
@@ -382,7 +385,7 @@ func newApp(reviewed *review.Review, codeFace *text.GoTextFace, listFace *text.F
 // the note editor (dropping the edit), then the Find row, then an AI answer
 // under way (stopped), then the AI panel, then the references panel, then
 // search highlights brought back by F3, then the selection, then the tool
-// itself, reported as true. It lives here, before the UI updates, so one
+// itself, on a second press within quitWindow, reported as true. It lives here, before the UI updates, so one
 // press closes one thing: were the view to handle it too, cancelling the editor would let
 // the same press reach the view and quit. Quitting loses nothing, since
 // checks and notes are saved as they are made.
@@ -420,10 +423,19 @@ func (app *app) handleEscape() bool {
 	case app.view.HasSelection():
 		app.view.ClearSelection()
 	default:
-		return true
+		if time.Since(app.quitArmed) < quitWindow {
+			return true
+		}
+		app.quitArmed = time.Now()
+		app.view.Notify("Press esc again to quit · ctrl+q quits at once")
+		return false
 	}
+	app.quitArmed = time.Time{}
 	return false
 }
+
+// quitWindow is how soon a second Escape must follow to quit.
+const quitWindow = 2 * time.Second
 
 // copyToClipboard puts text on the clipboard and says so in the footer.
 func (app *app) copyToClipboard(text string, description string) {
@@ -739,6 +751,9 @@ func (app *app) Update() error {
 	}
 	if !typing && helpKeyPressed() {
 		app.openHelpPage()
+	}
+	if !typing && controlKeyPressed(ebiten.KeyQ) {
+		return ebiten.Termination // checks and notes are saved as made
 	}
 	if app.quitting || app.handleEscape() {
 		return ebiten.Termination

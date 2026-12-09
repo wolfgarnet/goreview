@@ -164,11 +164,16 @@ func (app *app) settingsPageOpen() bool {
 	return app.settingsPage != nil && app.settingsPage.open
 }
 
-// settingsKeyPressed is Ctrl+,: matched by physical key, since Ctrl turns
-// off typed characters.
+// settingsKeyPressed is Ctrl+,.
 func settingsKeyPressed() bool {
+	return controlKeyPressed(ebiten.KeyComma)
+}
+
+// controlKeyPressed is Control (or Command) with key, just pressed. Matched
+// by physical key, since Control turns off typed characters.
+func controlKeyPressed(key ebiten.Key) bool {
 	control := ebiten.IsKeyPressed(ebiten.KeyControl) || ebiten.IsKeyPressed(ebiten.KeyMeta)
-	return control && inpututil.IsKeyJustPressed(ebiten.KeyComma)
+	return control && inpututil.IsKeyJustPressed(key)
 }
 
 // setPageText changes a text of the page and has the page laid out again:
