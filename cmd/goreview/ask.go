@@ -14,8 +14,8 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 
 	"github.com/wolfgarnet/goreview/ask"
+	"github.com/wolfgarnet/goreview/coreframe/markdown"
 	"github.com/wolfgarnet/goreview/export"
-	"github.com/wolfgarnet/goreview/markdown"
 	"github.com/wolfgarnet/goreview/review"
 )
 

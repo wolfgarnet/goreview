@@ -15,8 +15,8 @@ import (
 
 	"github.com/wolfgarnet/goreview/ask"
 	"github.com/wolfgarnet/goreview/codeview"
+	"github.com/wolfgarnet/goreview/coreframe/markdown"
 	"github.com/wolfgarnet/goreview/github"
-	"github.com/wolfgarnet/goreview/markdown"
 	"github.com/wolfgarnet/goreview/navigate"
 	"github.com/wolfgarnet/goreview/review"
 )

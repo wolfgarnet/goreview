@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wolfgarnet/goreview/atomicfile"
+	"github.com/wolfgarnet/goreview/coreframe/atomicfile"
 	"github.com/wolfgarnet/goreview/review"
 )
 

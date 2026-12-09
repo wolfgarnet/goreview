@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"image/color"
 
-	"github.com/wolfgarnet/goreview/markdown"
+	"github.com/wolfgarnet/goreview/coreframe/markdown"
 	"github.com/wolfgarnet/goreview/syntax"
 )
 

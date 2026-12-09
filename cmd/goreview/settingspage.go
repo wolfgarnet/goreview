@@ -15,7 +15,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 
 	"github.com/wolfgarnet/goreview/config"
-	"github.com/wolfgarnet/goreview/palette"
+	"github.com/wolfgarnet/goreview/coreframe/palette"
 )
 
 // settingsPage shows every setting as it applies to the repository under

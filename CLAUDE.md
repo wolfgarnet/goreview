@@ -25,20 +25,21 @@ review/        changes, checks and notes per file
 scope/         finds the code unit around a change (Go, JSON, brackets, indentation)
 session/       loads a review; commit ranges
 store/         checks and notes in .git/goreview/
-atomicfile/    files written whole or not at all
 config/        YAML settings, user and repository
 export/        notes as Markdown
 navigate/      Go definitions and references (go/packages)
 ask/           AI agent profiles, runner and prompts
 groups/        changes grouped by what they do: prompt, answer, folders
 github/        pull requests through gh: read, fetch, worktree
-markdown/      Markdown as coloured text (BBCode) for descriptions
 syntax/        highlighting: Go and JSON our own, the rest through chroma
 themes/        colours: the built-in themes and their names in settings
-clip/          clipboard
-palette/       fuzzy matching for the command line
 sample.go      embeds goreview.sample.yaml for the settings' comments
 docs/          living specs
+coreframe/     window framework; imports nothing of goreview's
+  atomicfile/  files written whole or not at all
+  clip/        clipboard
+  palette/     fuzzy matching for the command line
+  markdown/    Markdown as coloured text (BBCode)
 ```
 
 ## Dependencies

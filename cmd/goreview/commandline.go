@@ -14,7 +14,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/vector"
 
 	"github.com/wolfgarnet/goreview/codeview"
-	"github.com/wolfgarnet/goreview/palette"
+	"github.com/wolfgarnet/goreview/coreframe/palette"
 	"github.com/wolfgarnet/goreview/store"
 	"github.com/wolfgarnet/goreview/textedit/editor"
 )

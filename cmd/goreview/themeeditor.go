@@ -16,7 +16,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 
 	"github.com/wolfgarnet/goreview/config"
-	"github.com/wolfgarnet/goreview/palette"
+	"github.com/wolfgarnet/goreview/coreframe/palette"
 	"github.com/wolfgarnet/goreview/syntax"
 	"github.com/wolfgarnet/goreview/textedit/editor"
 	"github.com/wolfgarnet/goreview/themes"

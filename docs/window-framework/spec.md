@@ -238,6 +238,20 @@ Requires phase 5: a setting is edited through the command line
 - The settings page and modal move and work on any struct.
 - The example app gets a setting.
 
+## Built
+### Phase 1 — Leaves (done)
+- `atomicfile`, `clip`, `palette` and `markdown` moved under
+  `coreframe/` with `git mv`. Importers changed their import paths only.
+- `coreframe/doc.go` holds the package comment.
+- `coreframe/standalone_test.go` parses every Go file under
+  `coreframe/` and fails on an import of the module outside
+  `coreframe/`. Checking direct imports is enough, because nothing
+  outside can be reached except through one. A probe file importing
+  `review` from `coreframe/clip` made it fail, as it should.
+- `cmd/goreview/theme_test.go` scanned `../../markdown` for hard-coded
+  colours; it now scans `../../coreframe/markdown`.
+- The layout in CLAUDE.md lists the new folders.
+
 ## Visible changes
 - **Phase 4a, polls.** An index, discussion, detection or viewed result
   can now land while the window is blocked, under the blocked screen.
@@ -400,3 +414,4 @@ becomes relevant.
   - The blocked screen is pinned on top of the overlays, and a second
     block waits in line.
   - Phase 3's example has its own small game until phase 4b.
+- 2026-12-09: Phase 1 built.

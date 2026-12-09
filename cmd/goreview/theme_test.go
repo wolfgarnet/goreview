@@ -30,7 +30,7 @@ func TestColoursComeFromTheTheme(t *testing.T) {
 		// names.go, expression.go and make.go read colours from text; oklab.go
 		// works them out; effect.go gives effects their own tints.
 		{"../../themes", map[string]bool{"themes.go": true, "names.go": true, "expression.go": true, "make.go": true, "oklab.go": true, "effect.go": true}},
-		{"../../markdown", map[string]bool{}},
+		{"../../coreframe/markdown", map[string]bool{}},
 	}
 	for _, test := range tests {
 		t.Run(test.folder, func(t *testing.T) {

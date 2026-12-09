@@ -6,8 +6,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/wolfgarnet/goreview/coreframe/palette"
 	"github.com/wolfgarnet/goreview/navigate"
-	"github.com/wolfgarnet/goreview/palette"
 	"github.com/wolfgarnet/goreview/store"
 )
 

@@ -8,7 +8,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/wolfgarnet/goreview/atomicfile"
+	"github.com/wolfgarnet/goreview/coreframe/atomicfile"
 )
 
 // maxRecent is how many entries the command line remembers.

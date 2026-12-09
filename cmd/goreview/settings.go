@@ -9,7 +9,7 @@ import (
 	"github.com/wolfgarnet/goreview/ask"
 	"github.com/wolfgarnet/goreview/codeview"
 	"github.com/wolfgarnet/goreview/config"
-	"github.com/wolfgarnet/goreview/palette"
+	"github.com/wolfgarnet/goreview/coreframe/palette"
 )
 
 // maxValueShown is how much of a value shows beside its setting.

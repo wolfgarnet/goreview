@@ -11,8 +11,8 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 
+	"github.com/wolfgarnet/goreview/coreframe/markdown"
 	"github.com/wolfgarnet/goreview/github"
-	"github.com/wolfgarnet/goreview/markdown"
 	"github.com/wolfgarnet/goreview/textedit/editor"
 	"github.com/wolfgarnet/goreview/themes"
 )
