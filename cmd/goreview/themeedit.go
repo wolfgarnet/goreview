@@ -39,6 +39,10 @@ func cloneTheme(own config.Theme) config.Theme {
 	copied.Palette = maps.Clone(own.Palette)
 	copied.Colours = maps.Clone(own.Colours)
 	copied.Styles = maps.Clone(own.Styles)
+	if own.Effect != nil {
+		effect := *own.Effect
+		copied.Effect = &effect
+	}
 	if kinds, ok := own.Colours["syntax"].(map[string]any); ok {
 		copied.Colours["syntax"] = maps.Clone(kinds)
 	}
@@ -64,6 +68,9 @@ func normalTheme(own config.Theme) config.Theme {
 	}
 	if len(own.Styles) == 0 {
 		own.Styles = nil
+	}
+	if own.Effect != nil && *own.Effect == (config.Effect{}) {
+		own.Effect = nil
 	}
 	if len(own.Colours) == 0 {
 		own.Colours = nil
@@ -102,6 +109,8 @@ const (
 	rowAddGroup
 	// rowStyle is a kind of code's style, named by its colour's name.
 	rowStyle
+	// rowEffect is a part of the effect: name, strength or tint.
+	rowEffect
 )
 
 // themeRow is a row of the editor.
@@ -118,6 +127,8 @@ type themeRow struct {
 func (edit *themeEdit) rows(made themes.Theme) []*themeRow {
 	rows := []*themeRow{
 		{kind: rowHeading, name: "Theme"}, {kind: rowBase}, {kind: rowFade},
+		{kind: rowHeading, name: "Effect"},
+		{kind: rowEffect, name: "name"}, {kind: rowEffect, name: "strength"}, {kind: rowEffect, name: "tint"},
 		{kind: rowHeading, name: "Palette"},
 	}
 	for _, name := range slices.Sorted(maps.Keys(edit.source.Palette)) {
@@ -155,6 +166,9 @@ func (edit *themeEdit) text(row *themeRow) (string, bool) {
 		return edit.source.Base, edit.source.Base != ""
 	case rowFade:
 		return edit.source.Fade, edit.source.Fade != ""
+	case rowEffect:
+		value := effectPart(edit.source.Effect, row.name)
+		return value, value != ""
 	case rowPalette:
 		return row.name + ": " + fmt.Sprint(edit.source.Palette[row.name]), true
 	case rowStyle:
@@ -204,6 +218,8 @@ func (edit *themeEdit) set(row *themeRow, typed string, made themes.Theme) error
 		source.Base = typed
 	case rowFade:
 		source.Fade = typed
+	case rowEffect:
+		setEffectPart(&source, row.name, typed)
 	case rowColour:
 		setColour(&source, row.name, typed)
 	case rowStyle:
@@ -248,6 +264,47 @@ func (edit *themeEdit) set(row *themeRow, typed string, made themes.Theme) error
 	return nil
 }
 
+// effectPart is a part of an effect as written, "" where left out.
+func effectPart(effect *config.Effect, part string) string {
+	if effect == nil {
+		return ""
+	}
+	switch part {
+	case "name":
+		return effect.Name
+	case "strength":
+		return effect.Strength
+	}
+	if effect.Tint == nil {
+		return ""
+	}
+	return fmt.Sprint(effect.Tint)
+}
+
+// setEffectPart sets a part of a source's effect; "" leaves it out, and
+// the effect goes when nothing is left.
+func setEffectPart(source *config.Theme, part string, value string) {
+	effect := config.Effect{}
+	if source.Effect != nil {
+		effect = *source.Effect
+	}
+	switch part {
+	case "name":
+		effect.Name = value
+	case "strength":
+		effect.Strength = value
+	case "tint":
+		effect.Tint = nil
+		if value != "" {
+			effect.Tint = value
+		}
+	}
+	source.Effect = &effect
+	if effect == (config.Effect{}) {
+		source.Effect = nil
+	}
+}
+
 // setColour sets a colour's expression in a source.
 func setColour(source *config.Theme, name string, value string) {
 	if source.Colours == nil {
@@ -290,6 +347,8 @@ func (edit *themeEdit) clear(row *themeRow, made themes.Theme) error {
 		source.Base = ""
 	case rowFade:
 		source.Fade = ""
+	case rowEffect:
+		setEffectPart(&source, row.name, "")
 	case rowStyle:
 		delete(source.Styles, row.name)
 	case rowColour:
@@ -359,6 +418,9 @@ func expressions(source config.Theme) map[string]string {
 			all[name] = fmt.Sprint(value)
 		}
 	}
+	if tint := effectPart(source.Effect, "tint"); tint != "" {
+		all["effect.tint"] = tint
+	}
 	return all
 }
 
@@ -392,5 +454,8 @@ func renameEverywhere(source *config.Theme, old string, new string) {
 		default:
 			source.Colours[name] = themes.Rename(fmt.Sprint(value), old, new)
 		}
+	}
+	if tint := effectPart(source.Effect, "tint"); tint != "" {
+		source.Effect.Tint = themes.Rename(tint, old, new)
 	}
 }

@@ -208,7 +208,9 @@ func main() {
 }
 
 type app struct {
-	ui      *ebitenui.UI
+	ui *ebitenui.UI
+	// effects draws the theme's effect over each frame.
+	effects effects
 	scale   float64
 	view    *codeview.CodeView
 	list    *widget.List
@@ -785,13 +787,19 @@ func (app *app) Update() error {
 }
 
 func (app *app) Draw(screen *ebiten.Image) {
-	app.ui.Draw(screen)
-	app.drawSettingsPage(screen)
-	app.drawThemeEditor(screen)
-	app.drawSettingModal(screen)
-	app.drawHelpPage(screen)
-	app.drawCommandLine(screen)
-	app.drawBlocked(screen)
+	var effect themes.Effect
+	if app.settings.Display.Effects {
+		effect = app.palette.Effect
+	}
+	frame := app.effects.target(screen, effect)
+	app.ui.Draw(frame)
+	app.drawSettingsPage(frame)
+	app.drawThemeEditor(frame)
+	app.drawSettingModal(frame)
+	app.drawHelpPage(frame)
+	app.drawCommandLine(frame)
+	app.drawBlocked(frame)
+	app.effects.finish(screen, frame, effect, app.scale)
 }
 
 func (app *app) Layout(outsideWidth int, outsideHeight int) (int, int) {

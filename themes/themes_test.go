@@ -47,7 +47,7 @@ func TestBuiltinThemesAreWhole(t *testing.T) {
 			value := reflect.ValueOf(theme)
 			for index := range value.NumField() {
 				field := value.Type().Field(index).Name
-				if field == "Palette" || field == "Styles" || field == "follows" {
+				if field == "Palette" || field == "Styles" || field == "follows" || field == "Effect" {
 					continue // own names, bold or italic code, a live theme's link: none built in
 				}
 				assert.False(t, value.Field(index).IsZero(), "%s has no %s", name, field)

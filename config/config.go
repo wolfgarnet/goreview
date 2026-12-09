@@ -67,6 +67,9 @@ type Config struct {
 		// ColourMaxKB is the size, in kilobytes, over which a file is shown
 		// without colours; 0 colours none.
 		ColourMaxKB int `yaml:"colourMaxKB"`
+		// Effects draws themes' effects, as Retro's scanlines; false
+		// turns every one off.
+		Effects bool `yaml:"effects"`
 	} `yaml:"display"`
 
 	// Themes are the reviewer's own themes by name.
@@ -161,6 +164,16 @@ type Theme struct {
 	Fade string `yaml:"fade,omitempty" json:"fade,omitempty"`
 	// Styles draw kinds of code bold or italic, by their colours' names.
 	Styles map[string]any `yaml:"styles,omitempty" json:"styles,omitempty"`
+	// Effect is a finish over the window; the base's when left out.
+	Effect *Effect `yaml:"effect,omitempty" json:"effect,omitempty"`
+}
+
+// Effect is a theme's effect as the file writes it: a name from
+// themes.EffectNames or none, a strength as "30%", a tint as a colour.
+type Effect struct {
+	Name     string `yaml:"name,omitempty" json:"name,omitempty"`
+	Strength string `yaml:"strength,omitempty" json:"strength,omitempty"`
+	Tint     any    `yaml:"tint,omitempty" json:"tint,omitempty"`
 }
 
 // ThemeNames are the themes display.theme takes: the built-in ones, then
@@ -225,7 +238,11 @@ func (config Config) makeTheme(name string, made []string) (themes.Theme, error)
 		others := slices.DeleteFunc(config.ThemeNames(), func(other string) bool { return other == name })
 		return themes.Theme{}, fmt.Errorf("themes.%s.base is %q; use %s", name, base, orList(others))
 	}
-	theme, err := themes.Make(start, themes.Source{Palette: own.Palette, Colours: own.Colours, Fade: own.Fade, Styles: own.Styles})
+	source := themes.Source{Palette: own.Palette, Colours: own.Colours, Fade: own.Fade, Styles: own.Styles}
+	if own.Effect != nil {
+		source.Effect = &themes.EffectSource{Name: own.Effect.Name, Strength: own.Effect.Strength, Tint: own.Effect.Tint}
+	}
+	theme, err := themes.Make(start, source)
 	if err != nil {
 		return themes.Theme{}, fmt.Errorf("themes.%s.%w", name, err)
 	}
@@ -273,6 +290,7 @@ func Default() Config {
 	config.Display.Layout = "unified"
 	config.Display.Theme = "dark"
 	config.Display.ColourMaxKB = scope.DefaultSettings.ColourMaxBytes >> 10
+	config.Display.Effects = true
 	config.Themes = map[string]Theme{}
 	config.AI.Explain.Change = "Explain what this change does and why it might have been made. Point out anything that looks wrong."
 	config.AI.Explain.Unit = "Explain what this code does: its purpose, how it works, and what uses it. Point out anything surprising."

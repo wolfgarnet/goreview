@@ -322,3 +322,79 @@ func TestThemeEditStyles(t *testing.T) {
 	require.NoError(t, edit.clear(keyword, made))
 	assert.False(t, edit.dirty(), "cleared: as it was")
 }
+
+func TestThemeEditEffect(t *testing.T) {
+	edit, made := editEmber(t)
+	rows := edit.rows(made)
+	name := rowOf(t, rows, rowEffect, "name")
+	tint := rowOf(t, rows, rowEffect, "tint")
+	assert.ErrorContains(t, edit.set(tint, "flame", made), "name an effect", "a tint needs an effect")
+
+	require.NoError(t, edit.set(name, "glow", made))
+	require.NoError(t, edit.set(tint, "flame", made))
+	made, err := edit.make()
+	require.NoError(t, err)
+	assert.Equal(t, "glow", made.Effect.Name)
+	assert.Contains(t, usersOf(edit.source, "flame"), "effect.tint", "the tint uses the palette")
+
+	require.NoError(t, edit.set(rowOf(t, rows, rowPalette, "flame"), "fire: #ff8a3d", made))
+	assert.Equal(t, "fire", must(edit.text(tint)), "renamed in the tint too")
+
+	require.NoError(t, edit.clear(tint, made))
+	require.NoError(t, edit.clear(name, made))
+	assert.Nil(t, edit.source.Effect, "nothing left: no effect")
+	_, ok := themeRowColour(tint, made)
+	assert.True(t, ok, "a tint has a swatch, so it can be picked")
+}
+
+func TestThemeEditorCopiesOnceAndSavePicks(t *testing.T) {
+	application := settingsApp(t)
+	application.openSettingsPage()
+	require.True(t, application.applySetting("display.theme", "retro"))
+	application.openThemeEditor()
+	editorPage := application.themeEditor
+	require.Equal(t, "retro-copy", editorPage.edit.name)
+	assert.Equal(t, "retro", application.settings.Display.Theme, "a copy isn't picked until it is saved")
+	application.closeThemeEditor()
+
+	application.openThemeEditor()
+	assert.Equal(t, "retro-copy", editorPage.edit.name, "the unchanged copy again, not another")
+	assert.NotContains(t, application.settings.Themes, "retro-copy-2")
+
+	selectRow(t, application, rowColour, "background")
+	typeInRow(application, "#000080")
+	application.saveThemeEdit()
+	assert.Contains(t, editorPage.status.Label, "and in use")
+	assert.Equal(t, "retro-copy", application.settings.Display.Theme, "saved: picked")
+
+	application.switchEditedTheme("retro")
+	assert.Equal(t, "retro-copy-2", editorPage.edit.name, "the copy changed: a new one")
+	application.switchEditedTheme("dark")
+	assert.Equal(t, "dark-copy", editorPage.edit.name)
+	application.closeThemeEditor()
+	assert.Equal(t, rgba(color.NRGBA{0, 0, 0x80, 0xff}), rgba(application.theme.Background), "closed: the theme saved and picked")
+}
+
+func TestThemeEditorSavesTo(t *testing.T) {
+	application := settingsApp(t)
+	application.openSettingsPage()
+	application.openThemeEditor() // dark, copied to the user file
+	editorPage := application.themeEditor
+	require.Len(t, editorPage.targets, len(application.layers), "a Save to button per settings file")
+	assert.Equal(t, application.layerIndex("user"), editorPage.target, "where the copy is")
+
+	private := application.layerIndex("private")
+	application.chooseThemeTarget(private)
+	assert.Contains(t, editorPage.status.Label, "to the private file")
+	application.saveThemeEdit()
+	assert.Contains(t, fileText(t, application.layers[private].Base), "dark-copy")
+	assert.Equal(t, "dark-copy", application.settings.Display.Theme, "picked there")
+	assert.Contains(t, editorPage.status.Label, "Saved dark-copy to the private file, and in use")
+
+	application.closeThemeEditor()
+	application.openThemeEditor()
+	assert.Equal(t, private, editorPage.target, "opened again: where it is defined last")
+	application.chooseThemeTarget(application.layerIndex("user"))
+	application.saveThemeEdit()
+	assert.Contains(t, editorPage.status.Label, "the private file defines it too, and wins")
+}

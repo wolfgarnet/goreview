@@ -35,6 +35,8 @@ display:
                       # switches at once
   colourMaxKB: 256    # files larger than this, in kilobytes, show without
                       # colours; 0 colours none
+  effects: true       # draws themes' effects, as retro's scanlines; false
+                      # turns every one off
 
 themes: {}            # your own themes, each a base, built-in or yours, and
                       # the colours it changes. A colour is "#rrggbb" or
@@ -44,7 +46,9 @@ themes: {}            # your own themes, each a base, built-in or yours, and
                       # darken work in OKLab, so steps look even. A colour
                       # naming itself means the base's. fade is how far
                       # checked code fades; styles draw kinds of code bold,
-                      # italic, bold italic or plain. For example:
+                      # italic, bold italic or plain. effect is a finish
+                      # over the window: scanlines, glow, grain, vignette or
+                      # none, with a strength and a tint. For example:
                       #   dusk:
                       #     base: dark
                       #     palette: {ink: "#101418", flame: "#e0a040"}
@@ -58,6 +62,7 @@ themes: {}            # your own themes, each a base, built-in or yours, and
                       #       groups: ["#e0a040", "#80c0ff"]
                       #     fade: 45%
                       #     styles: {syntax.keyword: bold, syntax.comment: italic}
+                      #     effect: {name: glow, strength: 30%, tint: flame}
                       # The colours: background headerBackground
                       # foldBackground text dim lineNumber accent
                       # addedBackground addedChecked addedMarker addedWord

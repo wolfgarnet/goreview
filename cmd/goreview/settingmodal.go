@@ -219,8 +219,8 @@ func (app *app) openSettingModal(key string) {
 func (app *app) targetTooltip(target int) string {
 	layer := app.layers[target]
 	file := homeShort(layer.Base) + ".yaml"
-	if read := app.settingsPage.read; target < len(read) && read[target].File != "" {
-		file = homeShort(read[target].File) // the file there, .yml perhaps
+	if read := layer.Read(); read.File != "" {
+		file = homeShort(read.File) // the file there, .yml perhaps
 	}
 	whom := map[string]string{
 		"user":       "Your settings, for every repository",

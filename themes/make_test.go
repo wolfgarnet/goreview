@@ -236,3 +236,52 @@ func TestLaterKindsFallBack(t *testing.T) {
 		assert.Equal(t, style, parsed)
 	}
 }
+
+func TestEffect(t *testing.T) {
+	palette := map[string]any{"flame": "#ff8a3d"}
+	testCases := []struct {
+		name   string
+		base   Theme
+		effect EffectSource
+		want   Effect
+	}{
+		{"named, at its own strength", Dark, EffectSource{Name: "glow"}, Effect{Name: "glow", Strength: 0.35}},
+		{"a strength and a tint from the palette", Dark, EffectSource{Name: "vignette", Strength: "60%", Tint: "darken(flame, 20%)"},
+			Effect{Name: "vignette", Strength: 0.6, Tint: color.NRGBA{}}},
+		{"the base's, stronger", Retro, EffectSource{Strength: "50%"}, Effect{Name: "scanlines", Strength: 0.5}},
+		{"another effect starts afresh", Retro, EffectSource{Name: "grain"}, Effect{Name: "grain", Strength: 0.2}},
+		{"none drops the base's", Retro, EffectSource{Name: NoEffect}, Effect{}},
+	}
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			made, err := Make(testCase.base, Source{Palette: palette, Effect: &testCase.effect})
+			require.NoError(t, err)
+			if testCase.want.Tint != nil {
+				// The tint is the colour its expression gives anywhere.
+				same, err := Make(Dark, Source{Palette: palette, Colours: map[string]any{"accent": testCase.effect.Tint}})
+				require.NoError(t, err)
+				assert.Equal(t, same.Accent, made.Effect.Tint)
+				testCase.want.Tint, made.Effect.Tint = nil, nil
+			}
+			assert.Equal(t, testCase.want, made.Effect)
+		})
+	}
+	kept, err := Make(Retro, Source{})
+	require.NoError(t, err)
+	assert.Equal(t, Retro.Effect, kept.Effect, "a theme made from Retro keeps its scanlines")
+
+	for _, test := range []struct {
+		effect  EffectSource
+		problem string
+	}{
+		{EffectSource{Name: "warp"}, "effect.name: warp is not an effect"},
+		{EffectSource{Strength: "30%"}, "effect.name: name an effect"},
+		{EffectSource{Name: "glow", Strength: "lots"}, "effect.strength:"},
+		{EffectSource{Name: "glow", Tint: "smoke"}, "effect.tint:"},
+	} {
+		_, err := Make(Dark, Source{Effect: &test.effect})
+		assert.ErrorContains(t, err, test.problem)
+	}
+	assert.Equal(t, color.Black, Effect{Name: "vignette"}.Colour())
+	assert.Equal(t, color.White, Effect{Name: "glow"}.Colour(), "glow keeps each colour's own light")
+}

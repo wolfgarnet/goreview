@@ -304,12 +304,16 @@ func (app *app) selectSetting(index int) {
 }
 
 // settingSource is where a setting's value in force comes from: this run,
-// the last file that sets it, or the default.
+// the last file that sets it, or the default. The files are read by the
+// settings page; before it opens, "default".
 func (app *app) settingSource(key string) string {
 	if _, ok := app.runSettings[key]; ok {
 		return "this run"
 	}
 	page := app.settingsPage
+	if page == nil {
+		return "default"
+	}
 	for index := len(page.read) - 1; index >= 0; index-- {
 		if _, ok := page.read[index].Values[key]; ok {
 			return app.layers[index].Name

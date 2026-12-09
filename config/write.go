@@ -169,12 +169,12 @@ func removeNode(mapping *yaml.Node, parts []string) {
 }
 
 // AddTheme writes a copy of a built-in theme into the file of
-// layers[index], beside the themes there, and picks it there with
-// display.theme: every colour of theme, in the order of
+// layers[index], beside the themes there, and with pick picks it there
+// with display.theme: every colour of theme, in the order of
 // themes.ColourNames, and its fade, so each is there to edit. base is the
 // built-in theme it names as its own. Checked with every file before
 // anything is written.
-func AddTheme(layers []Layer, index int, name string, base string, theme themes.Theme) error {
+func AddTheme(layers []Layer, index int, name string, base string, theme themes.Theme, pick bool) error {
 	colours := &yaml.Node{Kind: yaml.MappingNode}
 	codeColours := &yaml.Node{Kind: yaml.MappingNode, Style: yaml.FlowStyle}
 	for _, colourName := range themes.ColourNames() {
@@ -197,6 +197,20 @@ func AddTheme(layers []Layer, index int, name string, base string, theme themes.
 	value := &yaml.Node{Kind: yaml.MappingNode, Content: []*yaml.Node{
 		scalar("base"), scalar(base), scalar("colours"), colours, scalar("fade"), scalar(themes.FormatPercent(theme.Fade)),
 	}}
+	if theme.Effect.Name != "" {
+		effect := &yaml.Node{Kind: yaml.MappingNode, Content: []*yaml.Node{
+			scalar("name"), scalar(theme.Effect.Name), scalar("strength"), scalar(themes.FormatPercent(theme.Effect.Strength)),
+		}}
+		if theme.Effect.Tint != nil {
+			effect.Content = append(effect.Content, scalar("tint"), colourNode(theme.Effect.Tint))
+		}
+		value.Content = append(value.Content, scalar("effect"), effect)
+	}
+	if !pick {
+		return rewrite(layers, index, func(root *yaml.Node) {
+			setNode(root, []string{"themes", name}, value)
+		})
+	}
 	return pickTheme(layers, index, name, value)
 }
 
@@ -213,15 +227,14 @@ func AddOwnTheme(layers []Layer, index int, name string, own Theme) error {
 
 // SaveTheme writes one of the reviewer's own themes into the file of
 // layers[index] as own holds it, in place of what the file had under its
-// name, and picks nothing. Checked with every file before it is written.
+// name, and picks it there: the theme saved is the theme used. Checked
+// with every file before it is written.
 func SaveTheme(layers []Layer, index int, name string, own Theme) error {
 	value := &yaml.Node{}
 	if err := value.Encode(own); err != nil {
 		return fmt.Errorf("writing theme %s: %w", name, err)
 	}
-	return rewrite(layers, index, func(root *yaml.Node) {
-		setNode(root, []string{"themes", name}, value)
-	})
+	return pickTheme(layers, index, name, value)
 }
 
 // ThemeLayer is the file that decides one of the reviewer's own themes:

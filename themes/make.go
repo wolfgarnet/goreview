@@ -26,6 +26,8 @@ type Source struct {
 	// Styles give code colours' kinds, as syntax.keyword, a style: bold,
 	// italic, bold italic, or plain to drop the base's.
 	Styles map[string]any
+	// Effect changes the base's effect; nil keeps it.
+	Effect *EffectSource
 }
 
 // Make is base with source laid over it. Expressions are worked out in
@@ -110,6 +112,13 @@ func Make(base Theme, source Source) (Theme, error) {
 			made.Styles = map[syntax.Kind]Style{}
 		}
 		made.Styles[kind] = style
+	}
+	if source.Effect != nil {
+		effect, err := makeEffect(base.Effect, *source.Effect, work.evaluate)
+		if err != nil {
+			return Theme{}, err
+		}
+		made.Effect = effect
 	}
 	if source.Fade != "" {
 		fade, err := Percent(source.Fade)

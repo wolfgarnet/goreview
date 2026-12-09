@@ -273,6 +273,45 @@ themes:
     the line as `bold`, `italic`, `bold italic` or `plain`.
   - Copying a built-in theme writes only the code colours it sets, since
     a later kind shows as each span's base, which one colour can't copy.
+- **Phase 5:**
+  - `themes.Effect` holds a name, a strength and a tint; `EffectSource`
+    is how a file writes one. A theme's `effect` section changes its
+    base's: a name alone starts at the effect's own light strength
+    (scanlines 25%, glow 35%, grain 20%, vignette 40%), another name
+    starts afresh, `none` drops the base's. The tint is an expression,
+    so it can name the palette. Errors start with `effect.`.
+  - Retro has scanlines at 20%. Copying it writes the effect too.
+  - `display.effects` (true) turns every effect off when false. It is on
+    the settings page and the command line, as every bool is.
+  - `cmd/goreview/effects.go` holds the shaders in Kage. When an effect is
+    on, the window draws into an image off screen, and the effect draws
+    it onto the screen. Without one, the window draws straight to the
+    screen, as before.
+    - scanlines: every other band of lines goes towards the tint, black
+      by default. The band is one pixel times the HiDPI scale.
+    - vignette: the corners go towards the tint, black by default; the
+      middle is untouched.
+    - grain: a still noise from a hash of the pixel's place, as large as
+      the HiDPI scale.
+    - glow: the frame at half size, kept only where bright, blurred
+      sideways and then up and down with nine taps, and added back
+      over the frame, tinted (white keeps each colour's own).
+  - A shader that fails to compile is not tried again, and the window
+    draws without it. A test compiles every shader; none is drawn.
+  - The editor has an "Effect" heading with rows for name, strength and
+    tint. The tint has a swatch, so it opens the picker, and renaming a
+    palette entry renames it in the tint.
+  - From trying it: the editor previewed a theme it didn't pick, so a
+    theme switched in the editor went back on closing. Now saving picks
+    the theme in the file it is saved to, and says so when a file above
+    picks another. The row of themes lists the built-in ones too; one is
+    edited by a copy you haven't changed, else a new copy, not picked
+    until saved. Opening the editor on a built-in theme does the same,
+    so copies no longer pile up.
+  - The editor has a Save to row, one button per settings file, as the
+    settings window has. It starts on the file that defines the theme
+    last; saving writes the theme there and picks it there, and says
+    when a file above defines the same theme and wins.
 
 ## Design notes
 - **What each colour is for is written once,** in `themes`, beside its
@@ -349,3 +388,8 @@ themes:
 - v9 (2026-12-09): phase 4 built; fallbacks are per span, not per kind,
   so constant falls back to builtin as true and nil were; `plain` is a
   style.
+- v10 (2026-12-09): phase 5 built; grain is still, not moving; `none`
+  drops a base's effect; the glow keeps only what is bright.
+- v11 (2026-12-09): decided: saving in the editor picks the theme; the
+  editor lists built-in themes, edited by one unchanged copy. The editor
+  saves to a file picked under Save to.

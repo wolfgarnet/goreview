@@ -41,9 +41,14 @@ type themeEditor struct {
 	picker    *colourPicker
 	// picking is set while the picker edits the row, not the line.
 	picking bool
-	status  *widget.Text
-	face    *text.Face
-	open    bool
+	// targets are the Save to buttons, one per settings file; target is
+	// the file picked, an index of the layers.
+	targets   []*widget.Button
+	target    int
+	targetRow *widget.Container
+	status    *widget.Text
+	face      *text.Face
+	open      bool
 
 	edit *themeEdit
 	// made is the theme as edited, last made without an error.
@@ -134,12 +139,17 @@ func (app *app) newThemeEditor(face *text.Face) {
 		},
 		widget.ListOpts.EntryProcessBBCode(true), // the swatches
 	)
+	targets := widget.NewContainer(widget.ContainerOpts.Layout(widget.NewRowLayout(
+		widget.RowLayoutOpts.Spacing(int(4*scale)),
+		widget.RowLayoutOpts.Padding(&widget.Insets{Left: int(10 * scale), Right: int(10 * scale), Bottom: int(4 * scale)}),
+	)))
+	editorPage.targetRow = targets
 	actions := widget.NewContainer(widget.ContainerOpts.Layout(widget.NewRowLayout(
 		widget.RowLayoutOpts.Spacing(int(4*scale)),
 		widget.RowLayoutOpts.Padding(&widget.Insets{Left: int(10 * scale), Right: int(10 * scale), Bottom: int(8 * scale)}),
 	)))
 	actions.AddChild(
-		app.newButton(face, "Save", "Write the theme to its settings file. Ctrl+S does the same.", app.saveThemeEdit),
+		app.newButton(face, "Save", "Write the theme where Save to points, and use it. Ctrl+S does the same.", app.saveThemeEdit),
 		app.newButton(face, "Pick", "Pick the selected row's colour by eye. Ctrl+P, or a click on a swatch, does the same.", app.openPicker),
 		app.newButton(face, "Clear", "Clear the selected row: a colour goes back to the base's, a palette entry or group colour goes. Ctrl+Delete does the same.", app.clearThemeRow),
 		app.newButton(face, "Move up", "Move the selected group colour up the list. Alt+↑ does the same.", func() { app.moveThemeRow(-1) }),
@@ -152,31 +162,23 @@ func (app *app) newThemeEditor(face *text.Face) {
 		widget.ContainerOpts.Layout(widget.NewGridLayout(
 			widget.GridLayoutOpts.Columns(1),
 			// Title, themes, filter, rows, the row's detail, the line,
-			// status, buttons.
-			widget.GridLayoutOpts.Stretch([]bool{true}, []bool{false, false, false, true, false, false, false, false}),
+			// status, Save to, buttons.
+			widget.GridLayoutOpts.Stretch([]bool{true}, []bool{false, false, false, true, false, false, false, false, false}),
 		)),
 	)
 	editorPage.lineField = field(editorPage.line)
 	editorPage.page.AddChild(editorPage.title, editorPage.themes, field(editorPage.input), editorPage.list,
-		editorPage.detail, editorPage.lineField, editorPage.status, actions)
+		editorPage.detail, editorPage.lineField, editorPage.status, targets, actions)
 	editorPage.ui = app.newWindowModal(editorPage.page)
 }
 
-// openThemeEditor edits one of the reviewer's own themes: the one in use,
-// else the first. A built-in theme in use is copied first, so there is one
-// to edit.
+// openThemeEditor edits the theme in use. A built-in theme is edited by a
+// copy: one not changed yet, else a new one.
 func (app *app) openThemeEditor() {
 	name := app.settings.Display.Theme
 	if _, own := app.settings.Themes[name]; !own {
-		if app.layerIndex("user") < 0 {
-			app.view.Notify("There is no user settings file for a theme of your own")
-			return
-		}
-		app.copyTheme()
-		name = app.settings.Display.Theme
-		if _, own := app.settings.Themes[name]; !own {
-			return // the copy said why it isn't in use
-		}
+		app.editBuiltin(name)
+		return
 	}
 	app.editTheme(name)
 }
@@ -196,6 +198,12 @@ func (app *app) editTheme(name string) {
 	}
 	editorPage.edit, editorPage.made = edit, made
 	editorPage.editing, editorPage.discardArmed = nil, false
+	// Saved where it is defined; a theme no file defines yet, to yours.
+	editorPage.target = config.ThemeLayer(app.readLayers(), name)
+	if editorPage.target < 0 {
+		editorPage.target = max(app.layerIndex("user"), 0)
+	}
+	app.refreshThemeTargets()
 	editorPage.open, editorPage.focusFilter = true, true
 	editorPage.line.SetText("")
 	app.buildThemeButtons()
@@ -240,13 +248,17 @@ func (app *app) previewTheme() {
 	app.switchTheme(app.themeEditor.made)
 }
 
-// buildThemeButtons makes a button per theme of the reviewer's own, the
-// one edited picked.
+// buildThemeButtons makes a button per theme: the built-in ones, edited
+// by a copy, then the reviewer's own, the one edited picked.
 func (app *app) buildThemeButtons() {
 	editorPage := app.themeEditor
 	editorPage.themes.RemoveChildren()
 	editorPage.themes.AddChild(widget.NewText(widget.TextOpts.Text("Theme", editorPage.face, app.theme.Dim),
 		widget.TextOpts.Padding(&widget.Insets{Top: int(3 * app.scale), Right: int(6 * app.scale)})))
+	for _, name := range themes.Names {
+		editorPage.themes.AddChild(app.newButton(editorPage.face, name, "Edit a copy of "+name+": one you haven't changed, else a new one.",
+			func() { app.switchEditedTheme(name) }))
+	}
 	for _, name := range slices.Sorted(maps.Keys(app.settings.Themes)) {
 		button := app.newButton(editorPage.face, name, "Edit "+name+".", func() { app.switchEditedTheme(name) })
 		if name == editorPage.edit.name {
@@ -265,6 +277,10 @@ func (app *app) switchEditedTheme(name string) {
 	}
 	if editorPage.edit.dirty() {
 		app.setThemeEditorText(editorPage.status, "Save the changes to "+editorPage.edit.name+" first, or close the editor to discard them")
+		return
+	}
+	if _, builtin := themes.Builtin[name]; builtin {
+		app.editBuiltin(name)
 		return
 	}
 	app.editTheme(name)
@@ -397,7 +413,7 @@ func (app *app) showThemeRow() {
 		return
 	}
 	value, own := editorPage.edit.text(row)
-	detail := themeRowName(row) + " — " + themeRowDoes(row)
+	detail := themeRowName(row) + " — " + themeRowDoes(row, editorPage.made)
 	if !own && row.kind != rowAddPalette && row.kind != rowAddGroup {
 		detail += " · from the base"
 	}
@@ -420,6 +436,8 @@ func themeRowName(row *themeRow) string {
 		return fmt.Sprintf("group %d", row.index+1)
 	case rowStyle:
 		return strings.TrimPrefix(row.name, "syntax.")
+	case rowEffect:
+		return "effect " + row.name
 	case rowAddGroup:
 		return "add a group colour"
 	}
@@ -427,7 +445,7 @@ func themeRowName(row *themeRow) string {
 }
 
 // themeRowDoes says what a row is for.
-func themeRowDoes(row *themeRow) string {
+func themeRowDoes(row *themeRow, made themes.Theme) string {
 	switch row.kind {
 	case rowBase:
 		return "the theme it starts from: dark, light, retro, salary, or one of yours"
@@ -443,6 +461,8 @@ func themeRowDoes(row *themeRow) string {
 		return "type a colour to add to the end of the list"
 	case rowStyle:
 		return "bold, italic, bold italic or plain, for " + themes.ColourDoes(row.name)
+	case rowEffect:
+		return effectRowDoes(row.name, made.Effect)
 	}
 	return themes.ColourDoes(row.name)
 }
@@ -479,6 +499,9 @@ func (app *app) themeRowLabel(row *themeRow) string {
 		if row.kind == rowFade {
 			shown = "from the base · " + themes.FormatPercent(theme.Fade)
 		}
+		if row.kind == rowEffect {
+			shown = "from the base · " + effectShown(row.name, theme.Effect)
+		}
 		if row.kind == rowStyle {
 			kind, _ := themes.CodeKind(row.name)
 			base, later := syntax.Fallback[kind]
@@ -505,8 +528,43 @@ func themeRowColour(row *themeRow, theme themes.Theme) (color.Color, bool) {
 		if row.index < len(theme.Groups) {
 			return theme.Groups[row.index], true
 		}
+	case rowEffect:
+		if row.name == "tint" && theme.Effect.Name != "" {
+			return theme.Effect.Colour(), true
+		}
 	}
 	return nil, false
+}
+
+// effectRowDoes says what a part of the effect is for.
+func effectRowDoes(part string, effect themes.Effect) string {
+	switch part {
+	case "name":
+		return strings.Join(themes.EffectNames, ", ") + ", or " + themes.NoEffect + " to drop the base's; turned off for all with display.effects"
+	case "strength":
+		return "how strong the effect is, as 30%"
+	}
+	if effect.Name == "" {
+		return "the effect's colour; name an effect first"
+	}
+	return effect.Name + " " + themes.EffectDoes(effect.Name)
+}
+
+// effectShown is a part of the effect as the theme has it.
+func effectShown(part string, effect themes.Effect) string {
+	if effect.Name == "" {
+		return "none"
+	}
+	switch part {
+	case "name":
+		return effect.Name
+	case "strength":
+		return themes.FormatPercent(effect.Strength)
+	}
+	if effect.Tint == nil {
+		return "its own"
+	}
+	return themes.Format(effect.Tint)
 }
 
 // startThemeEdit gives the selected row to the line, its value selected.
@@ -709,16 +767,14 @@ func (app *app) moveThemeRow(direction int) {
 func (app *app) saveThemeEdit() {
 	editorPage := app.themeEditor
 	edit := editorPage.edit
-	index := config.ThemeLayer(app.readLayers(), edit.name)
-	if index < 0 {
-		app.setThemeEditorText(editorPage.status, "No settings file defines "+edit.name+" any more")
-		return
-	}
+	index := editorPage.target
 	if err := config.SaveTheme(app.layers, index, edit.name, edit.source); err != nil {
 		app.setThemeEditorText(editorPage.status, "Not saved: "+err.Error())
 		return
 	}
-	if app.settingsPage != nil && app.settingsPageOpen() {
+	// The file picks the theme now, as it would after a save on the page.
+	delete(app.runSettings, "display.theme")
+	if app.settingsPage != nil {
 		app.readSettingsFiles()
 	}
 	if err := app.reloadSettings(); err != nil {
@@ -727,7 +783,46 @@ func (app *app) saveThemeEdit() {
 	}
 	edit.saved = cloneTheme(edit.source)
 	edit.settings = app.settings
-	app.themeChanged("Saved " + edit.name + " to the " + app.layers[index].Name + " file")
+	file := app.layers[index].Name
+	status := "Saved " + edit.name + " to the " + file + " file, and in use"
+	if defined := config.ThemeLayer(app.readLayers(), edit.name); defined > index {
+		// Themes merge by name: the file above wins.
+		status = "Saved " + edit.name + " to the " + file + " file · the " + app.layers[defined].Name + " file defines it too, and wins"
+	} else if source := app.settingSource("display.theme"); app.settingsPage != nil && source != file {
+		// A file above picks a theme too, and goes on deciding it.
+		status = "Saved " + edit.name + " to the " + file + " file · " + source + " still picks display.theme: remove it there to use it"
+	}
+	app.themeChanged(status)
+}
+
+// chooseThemeTarget picks the settings file Save writes to.
+func (app *app) chooseThemeTarget(index int) {
+	editorPage := app.themeEditor
+	editorPage.target = index
+	app.refreshThemeTargets()
+	app.setThemeEditorText(editorPage.status, "Save writes "+editorPage.edit.name+" to the "+app.layers[index].Name+" file, and uses it")
+}
+
+// refreshThemeTargets marks the Save to button picked, made first when
+// the settings files changed.
+func (app *app) refreshThemeTargets() {
+	editorPage := app.themeEditor
+	if len(editorPage.targets) != len(app.layers) {
+		row := editorPage.targetRow
+		row.RemoveChildren()
+		row.AddChild(widget.NewText(widget.TextOpts.Text("Save to", editorPage.face, app.theme.Dim),
+			widget.TextOpts.Padding(&widget.Insets{Top: int(3 * app.scale), Right: int(6 * app.scale)})))
+		editorPage.targets = nil
+		for index, name := range app.layerNames() {
+			button := app.newButton(editorPage.face, name, app.targetTooltip(index), func() { app.chooseThemeTarget(index) })
+			editorPage.targets = append(editorPage.targets, button)
+			row.AddChild(button)
+		}
+		editorPage.page.RequestRelayout()
+	}
+	for index, button := range editorPage.targets {
+		button.SetImage(app.choiceImage(index == editorPage.target))
+	}
 }
 
 // themesAsYAML leaves for the settings page's YAML box, once the edits are

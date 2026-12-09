@@ -91,6 +91,8 @@ type Theme struct {
 	// Styles are the code's kinds drawn bold or italic. Built-in themes
 	// have none.
 	Styles map[syntax.Kind]Style
+	// Effect is a finish over the window. Retro's is the one built in.
+	Effect Effect
 	// follows is the theme a live theme reads code's colours and styles
 	// from, which depend on each span's fallback.
 	follows *Theme
@@ -494,4 +496,5 @@ var Retro = Theme{
 	},
 	Flagged: hex(0xff3864),
 	Fade:    0.45,
+	Effect:  Effect{Name: "scanlines", Strength: 0.2},
 }

@@ -172,7 +172,7 @@ func TestAddTheme(t *testing.T) {
 	layers := []Layer{{Name: "user", Base: filepath.Join(folder, "user")}, {Name: "private", Base: filepath.Join(folder, "private")}}
 	require.NoError(t, os.WriteFile(layers[1].Base+".yaml", []byte("# mine\nthemes:\n  dawn: {base: light}\ndisplay:\n  layout: split\n"), 0o644))
 
-	require.NoError(t, AddTheme(layers, 1, "retro-copy", "retro", themes.Retro))
+	require.NoError(t, AddTheme(layers, 1, "retro-copy", "retro", themes.Retro, true))
 	loaded, _, err := Load(own(layers[0].Base, layers[1].Base))
 	require.NoError(t, err)
 	assert.Equal(t, "retro-copy", loaded.Display.Theme, "picked")
@@ -184,6 +184,8 @@ func TestAddTheme(t *testing.T) {
 	assert.Equal(t, rgbaOf(themes.Retro.Selection), rgbaOf(copied.Selection), "how opaque, too")
 	assert.Equal(t, rgbaOf(themes.Retro.Syntax[syntax.Keyword]), rgbaOf(copied.Syntax[syntax.Keyword]))
 	assert.Len(t, copied.Groups, len(themes.Retro.Groups))
+	assert.Equal(t, themes.Retro.Effect, copied.Effect, "its scanlines too")
+	assert.True(t, loaded.Display.Effects, "effects are on unless turned off")
 	colours := loaded.Themes["retro-copy"].Colours
 	single := 0
 	for _, name := range themes.ColourNames() {
@@ -230,6 +232,17 @@ func rgbaOf(colour color.Color) [4]uint32 {
 	return [4]uint32{red, green, blue, alpha}
 }
 
+func TestAddThemeWithoutPicking(t *testing.T) {
+	folder := t.TempDir()
+	layers := []Layer{{Name: "user", Base: filepath.Join(folder, "user")}}
+	require.NoError(t, os.WriteFile(layers[0].Base+".yaml", []byte("display:\n  theme: light\n"), 0o644))
+	require.NoError(t, AddTheme(layers, 0, "retro-copy", "retro", themes.Retro, false))
+	loaded, _, err := Load(own(layers[0].Base))
+	require.NoError(t, err)
+	assert.Contains(t, loaded.Themes, "retro-copy")
+	assert.Equal(t, "light", loaded.Display.Theme, "not picked")
+}
+
 func TestSaveTheme(t *testing.T) {
 	folder := t.TempDir()
 	layers := []Layer{{Name: "user", Base: filepath.Join(folder, "user")}, {Name: "private", Base: filepath.Join(folder, "private")}}
@@ -247,7 +260,7 @@ func TestSaveTheme(t *testing.T) {
 	loaded, _, err = Load(own(layers[0].Base, layers[1].Base))
 	require.NoError(t, err)
 	assert.Equal(t, "#000000", loaded.Themes["ember"].Palette["ink"])
-	assert.Equal(t, "ash", loaded.Display.Theme, "nothing picked")
+	assert.Equal(t, "ember", loaded.Display.Theme, "the theme saved is the theme used")
 	theme, err := loaded.ThemeNamed("ember")
 	require.NoError(t, err)
 	assert.Equal(t, color.NRGBA{0, 0, 0, 0xff}, theme.Background)

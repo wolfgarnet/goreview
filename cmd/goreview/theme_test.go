@@ -28,8 +28,8 @@ func TestColoursComeFromTheTheme(t *testing.T) {
 		{".", map[string]bool{}},
 		{"../../codeview", map[string]bool{}},
 		// names.go, expression.go and make.go read colours from text; oklab.go
-		// works them out.
-		{"../../themes", map[string]bool{"themes.go": true, "names.go": true, "expression.go": true, "make.go": true, "oklab.go": true}},
+		// works them out; effect.go gives effects their own tints.
+		{"../../themes", map[string]bool{"themes.go": true, "names.go": true, "expression.go": true, "make.go": true, "oklab.go": true, "effect.go": true}},
 		{"../../markdown", map[string]bool{}},
 	}
 	for _, test := range tests {
