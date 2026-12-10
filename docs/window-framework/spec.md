@@ -752,6 +752,77 @@ Differences from the plan:
   - **Hints are fainter**, between the dim colour and the field's
     background, so they don't read as typed.
 
+### Phase 9 — Export (done)
+- **`coreframe/export`:** `Write(format, columns, rows, places)` writes
+  rows in the order shown. `Rows(table, marked)` gives the marked rows,
+  or every row shown when none are marked or marked is false.
+- **Formats:**
+  - **CSV:** a header of the names, then the texts as shown.
+  - **JSON:** a list of objects, keys in the columns' order. Numbers
+    are JSON numbers written as shown, so a decimal keeps its digits;
+    one not written as a JSON number (as "1 234,50") is written by its
+    value; an empty number is null; the rest are strings.
+  - **Markdown:** a pipe table, numbers aligned right, | escaped and
+    line breaks made spaces.
+  - **Text:** the table as it looks: names, a rule, columns as wide as
+    their widest text, numbers aligned right.
+- **The dialog:** `NewDialog(formModal, table, Options)` asks in a form
+  for the format, the rows (marked first when there are some), and
+  where to: the clipboard, or a file. The file is the name given, or
+  the options' name, with the format's extension when it has none, in
+  the options' directory unless a full path or ~/ is given; it is
+  written whole or not at all. `Done` reports what was done, or the
+  error. The dialog starts from the last answer.
+- **The example:** Sales → Export… (Ctrl+E) exports the sales to the
+  clipboard or a file in the home directory, saying so in the status
+  bar.
+- **Tests:** every format, including quotes, pipes, line breaks, empty
+  and unusual numbers and wide letters; paths; the dialog to the
+  clipboard and to a file, marked rows first, the last answer, a file
+  that can't be written; the example's export.
+
+Differences from the plan:
+- **The dialog uses the form modal**, so it comes with the form's keys
+  and checks. An app passes the modal it already has.
+- **No file picker.** The path is typed.
+- **Choices became dropdowns** after a try in the window, so what can
+  be picked shows. A choice shows its value and ▾; a click or Space
+  opens its list under it (over it when there is no room). In the list
+  ↑ ↓ Home End and letters light an option, Enter or Space or a click
+  picks it, Tab picks it and goes on, Escape or a click elsewhere
+  closes the list and leaves the form open. With the list shut, ← →
+  and letters still pick without it.
+- **Steppers stay, beside dropdowns.** `Field.Picker` is `Dropdown`
+  (the default) or `Stepper`, "‹ value ›": Space and ← → step, a click
+  on the left half steps back and on the right half on. The export's
+  Rows and To, of two choices each, are steppers; Format a dropdown.
+- **More ways to mark, in the table**, asked for after a try:
+  - **Shift+click** marks from the anchor, the row last clicked or
+    marked, to the row clicked; the anchor stays. **Shift with ↑ ↓,
+    Page Up and Down** marks on the way.
+  - **Ctrl+click** marks or unmarks a row anywhere on it, a link
+    included, or every row of a group on its header. **Ctrl and a drag**
+    marks the rows passed, as a drag down the marks does.
+  - **The cursor on a marked row is a frame** in the accent colour, so
+    the mark shows under it as soon as it is made; before, the cursor's
+    colour hid it until the cursor moved on.
+  - **A press on a row's mark** marks it, and **dragged** on marks the
+    rows passed, or unmarks them when the first was marked.
+  - **=** marks every row whose picked cell has the cursor's value.
+  - **Space on a group's header** marks its rows, folded or not, or
+    unmarks them when all are marked.
+  - **i** inverts the marks of the rows shown; **m** shows only the
+    marked rows, or all again, said in the footer.
+  - A range runs over the rows as shown: headers and open rows' fields
+    are passed over, and rows filtered out or folded away are not in
+    it. A plain click still only picks, so marks stay until cleared.
+- **The example opened apple's details at the start**: the list says
+  a pick made in code as it says a click, a tick later, and once more as
+  it is built. The details now open only on a click or Enter.
+- **What is exported is the cells' texts as shown**, not the app's
+  values, except for numbers in JSON. Long texts are whole, not cut as
+  on screen. Open rows' details are not exported.
+
 ## Visible changes
 - **Phase 4a, polls.** An index, discussion, detection or viewed result
   can now land while the window is blocked, under the blocked screen.
@@ -977,3 +1048,4 @@ Differences from the plan:
 - 2026-12-10: Phase 6 built.
 - 2026-12-10: Phase 7 built.
 - 2026-12-10: Phase 8 built.
+- 2026-12-10: Phase 9 built.
