@@ -21,6 +21,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/vector"
 
 	"github.com/wolfgarnet/goreview/coreframe/look"
+	"github.com/wolfgarnet/goreview/coreframe/notice"
 	"github.com/wolfgarnet/goreview/diff"
 	"github.com/wolfgarnet/goreview/export"
 	"github.com/wolfgarnet/goreview/review"
@@ -67,11 +68,10 @@ type CodeView struct {
 
 	drawOptions text.DrawOptions
 
-	// problem is shown in the footer until the next check saves cleanly.
-	problem string
-	// notice is shown in the footer for noticeTicks updates.
-	notice      string
-	noticeTicks int
+	// Notices are the notice and problem the footer shows. The view sets
+	// the problem when a check doesn't save, and clears it when the next
+	// one does.
+	Notices *notice.Board
 
 	// OnFileShown fires when the view moves to another file by itself, so the
 	// host can follow it in its file list.
@@ -230,6 +230,7 @@ func New(reviewed *review.Review, face *text.GoTextFace, scale float64, settings
 		review:    reviewed,
 		fileIndex: -1,
 		current:   -1,
+		Notices:   &notice.Board{},
 	}
 	view.characterWidth = text.Advance("0", face)
 	view.lineHeight = math.Round(face.Size * 1.5)
@@ -293,9 +294,6 @@ func (view *CodeView) showFile(file *review.File) {
 // Review is the review on show.
 func (view *CodeView) Review() *review.Review { return view.review }
 
-// Notice is the message in the footer, or "".
-func (view *CodeView) Notice() string { return view.notice }
-
 // File is the file shown, or nil.
 func (view *CodeView) File() *review.File { return view.file }
 
@@ -340,15 +338,6 @@ func (view *CodeView) SetReview(reviewed *review.Review) {
 	if view.OnFileShown != nil {
 		view.OnFileShown(index)
 	}
-}
-
-// SetProblem shows an error in the footer until the next check saves.
-func (view *CodeView) SetProblem(problem string) { view.problem = problem }
-
-// Notify shows a message in the footer for a few seconds.
-func (view *CodeView) Notify(message string) {
-	view.notice = message
-	view.noticeTicks = 4 * ebiten.TPS()
 }
 
 // SetScope names the commit reviewed in the header; "" for the whole range.
@@ -698,9 +687,9 @@ func (view *CodeView) setChecked(change int, checked bool) {
 		return
 	}
 	if err := view.review.SetChecked(view.file, change, checked); err != nil {
-		view.problem = "Not saved: " + err.Error()
+		view.Notices.SetProblem("Not saved: " + err.Error())
 	} else {
-		view.problem = ""
+		view.Notices.SetProblem("")
 	}
 	if view.OnProgress != nil {
 		view.OnProgress(view.file)
@@ -710,9 +699,9 @@ func (view *CodeView) setChecked(change int, checked bool) {
 // CheckChanges checks some changes of a file, or unchecks them, with one
 // progress event at the end.
 func (view *CodeView) CheckChanges(file *review.File, changes []int, checked bool) {
-	view.problem = ""
+	view.Notices.SetProblem("")
 	if err := view.review.SetCheckedMany(file, changes, checked); err != nil {
-		view.problem = "Not saved: " + err.Error()
+		view.Notices.SetProblem("Not saved: " + err.Error())
 	}
 	if view.OnProgress != nil {
 		view.OnProgress(file)
@@ -722,13 +711,13 @@ func (view *CodeView) CheckChanges(file *review.File, changes []int, checked boo
 // CheckFile checks every change of a file, or unchecks every one, with one
 // progress event at the end.
 func (view *CodeView) CheckFile(file *review.File, checked bool) {
-	view.problem = ""
+	view.Notices.SetProblem("")
 	all := make([]int, len(file.Changes))
 	for change := range all {
 		all[change] = change
 	}
 	if err := view.review.SetCheckedMany(file, all, checked); err != nil {
-		view.problem = "Not saved: " + err.Error()
+		view.Notices.SetProblem("Not saved: " + err.Error())
 	}
 	if view.OnProgress != nil {
 		view.OnProgress(file)
@@ -766,9 +755,7 @@ func (view *CodeView) toggleAllFolds() {
 // Update is part of ebitenui's widget interface.
 func (view *CodeView) Update(updateObject *widget.UpdateObject) {
 	view.widget.Update(updateObject)
-	if view.noticeTicks > 0 {
-		view.noticeTicks--
-	}
+	view.Notices.Tick()
 	if view.handleMenu() {
 		view.noteKey.cancel()
 		view.askKey.cancel()
@@ -1137,7 +1124,7 @@ func (view *CodeView) handleAskKey() {
 		return
 	}
 	if view.current < 0 {
-		view.Notify("Put a change in focus (n) to ask about it")
+		view.Notices.Notify("Put a change in focus (n) to ask about it")
 		return
 	}
 	view.OnAsk(view.file, view.current, view.SelectedText())
@@ -1777,10 +1764,10 @@ func (view *CodeView) drawFooter(screen *ebiten.Image, geometry layout) {
 	fill(screen, footer, view.theme.HeaderBackground)
 	top := float64(footer.Min.Y) + (float64(footer.Dy())-view.lineHeight)/2
 	switch {
-	case view.problem != "":
-		view.drawText(screen, view.problem, float64(footer.Min.X)+12*view.scale, top, view.theme.Problem, text.AlignStart)
-	case view.noticeTicks > 0:
-		view.drawText(screen, view.notice, float64(footer.Min.X)+12*view.scale, top, view.theme.Notice, text.AlignStart)
+	case view.Notices.Problem() != "":
+		view.drawText(screen, view.Notices.Problem(), float64(footer.Min.X)+12*view.scale, top, view.theme.Problem, text.AlignStart)
+	case view.Notices.Fresh():
+		view.drawText(screen, view.Notices.Notice(), float64(footer.Min.X)+12*view.scale, top, view.theme.Notice, text.AlignStart)
 	default:
 		limit := float64(footer.Max.X) - 12*view.scale
 		if view.status != "" {

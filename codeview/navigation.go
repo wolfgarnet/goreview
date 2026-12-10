@@ -72,7 +72,7 @@ func (mark jumpMark) shows(line int, right bool) bool {
 func (view *CodeView) requestAt(row int, column int, right bool, references bool) (Request, bool) {
 	request, ok := view.quietRequestAt(row, column, right, references)
 	if lineIndex := view.lineAt(row, right); !ok && lineIndex >= 0 && view.file.Diff.Lines[lineIndex].Kind == diff.Removed {
-		view.Notify("Removed lines are in no file now, so they cannot be navigated from")
+		view.Notices.Notify("Removed lines are in no file now, so they cannot be navigated from")
 	}
 	return request, ok
 }

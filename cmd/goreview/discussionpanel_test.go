@@ -84,7 +84,7 @@ func TestDiscussionPanel(t *testing.T) {
 	assert.Equal(t, 0, application.view.FileIndex(), "a.go is in the review")
 
 	application.selectDiscussion(application.discussion.entries[0].(*discussionEntry))
-	assert.Contains(t, application.view.Notice(), "gone.go:9 is not in this review", "without navigation, said so")
+	assert.Contains(t, application.notices.Notice(), "gone.go:9 is not in this review", "without navigation, said so")
 
 	application.closeDiscussion()
 	assert.False(t, application.discussionOpen())

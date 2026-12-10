@@ -19,7 +19,7 @@ func (app *app) noteSelection() {
 	}
 	note, ok := review.RangeNoteOn(file.Diff, first, last, old)
 	if !ok {
-		app.view.Notify("Nothing to note: the selection has no lines on that side")
+		app.notices.Notify("Nothing to note: the selection has no lines on that side")
 		return
 	}
 	if app.pull != nil {
@@ -53,7 +53,7 @@ func (app *app) openRangeNote(file *review.File, note review.RangeNote) {
 func (app *app) saveRangeNote(note review.RangeNote, text string) {
 	note.Note = strings.TrimSpace(text)
 	if err := app.view.Review().SetRangeNote(note); err != nil {
-		app.view.SetProblem("Not saved: " + err.Error())
+		app.notices.SetProblem("Not saved: " + err.Error())
 	}
 	app.placeSourceNotes()
 	app.refreshOtherNotes()
@@ -81,7 +81,7 @@ func (app *app) editOldNote(file *review.File, index int) {
 // saveOldNote keeps a note whose change is gone; "" deletes it.
 func (app *app) saveOldNote(note review.OldNote, text string) {
 	if err := app.view.Review().SetOldNote(note, strings.TrimSpace(text)); err != nil {
-		app.view.SetProblem("Not saved: " + err.Error())
+		app.notices.SetProblem("Not saved: " + err.Error())
 	}
 	app.view.Refresh()
 }
@@ -168,7 +168,7 @@ func (app *app) showOtherNotes(other *otherNotes) {
 	notes := other.notes
 	navigator := app.navigator
 	if navigator == nil || navigator.panel == nil {
-		app.view.Notify("Notes in other files: " + strings.Join(otherWheres(notes), ", ") + " (m exports them)")
+		app.notices.Notify("Notes in other files: " + strings.Join(otherWheres(notes), ", ") + " (m exports them)")
 		return
 	}
 	navigator.panelTitle.Label = other.label() + " — click one to go there, Escape closes"

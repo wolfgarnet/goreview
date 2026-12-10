@@ -4,31 +4,97 @@ import (
 	"fmt"
 	"image/color"
 	"math"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2/inpututil"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 	"github.com/hajimehoshi/ebiten/v2/vector"
 )
 
-// block stops the window taking input while something loads, saying what.
-// Escape cancels it.
-func (app *app) block(message string) {
-	app.blocked, app.blockedAt, app.blockedFixed = message, time.Now(), false
+// block is the window waiting on work: no input reaches it while any block
+// is up. Blocks wait in line, the oldest on show; each is ended by its own
+// handle, so work can only end the block it started.
+type block struct {
+	message string
+	started time.Time
+	options blockOptions
 }
 
-func (app *app) unblock() {
-	app.blocked = ""
-	app.blockedCancel, app.blockedAside, app.blockedDetail = nil, nil, nil
+// blockOptions say what Escape and Enter do while a block is on show, and
+// how the work goes. Each is nil for none.
+type blockOptions struct {
+	// cancel is what Escape does. Nil: the work can't be cancelled, as
+	// with a send that may already be on GitHub.
+	cancel func()
+	// aside is what Enter does, letting the work go on behind the window.
+	aside func()
+	// detail, asked each frame, says how the work goes.
+	detail func() string
 }
 
-// blockWhile blocks the window while work runs that may go on behind it:
-// Escape runs cancel, Enter runs aside and gives the window back, and
-// detail, asked each frame, says how the work goes.
-func (app *app) blockWhile(message string, cancel func(), aside func(), detail func() string) {
-	app.blocked, app.blockedAt, app.blockedFixed = message, time.Now(), false
-	app.blockedCancel, app.blockedAside, app.blockedDetail = cancel, aside, detail
+// startBlock blocks the window while work runs, saying message. A block
+// already up stays on show; this one waits in line behind it, its work
+// running meanwhile.
+func (app *app) startBlock(message string, options blockOptions) *block {
+	started := &block{message: message, started: time.Now(), options: options}
+	app.blocks = append(app.blocks, started)
+	return started
+}
+
+// endBlock takes a block down. One already down, or nil, is no matter.
+func (app *app) endBlock(ended *block) {
+	app.blocks = slices.DeleteFunc(app.blocks, func(up *block) bool { return up == ended })
+}
+
+// shownBlock is the block on show, the oldest, or nil.
+func (app *app) shownBlock() *block {
+	if len(app.blocks) == 0 {
+		return nil
+	}
+	return app.blocks[0]
+}
+
+// blockedMessage is what the block on show says, or "".
+func (app *app) blockedMessage() string {
+	if shown := app.shownBlock(); shown != nil {
+		return shown.message
+	}
+	return ""
+}
+
+// updateBlocked runs instead of the window's update while blocked: Escape
+// cancels the block on show and Enter sets its work aside, where it allows.
+func (app *app) updateBlocked() {
+	switch {
+	case inpututil.IsKeyJustPressed(ebiten.KeyEscape):
+		app.cancelBlock()
+	case inpututil.IsKeyJustPressed(ebiten.KeyEnter) || inpututil.IsKeyJustPressed(ebiten.KeyNumpadEnter):
+		app.asideBlock()
+	}
+}
+
+// cancelBlock ends the block on show and cancels its work, if it can be.
+func (app *app) cancelBlock() {
+	shown := app.shownBlock()
+	if shown == nil || shown.options.cancel == nil {
+		return
+	}
+	app.endBlock(shown)
+	shown.options.cancel()
+}
+
+// asideBlock ends the block on show and lets its work go on behind the
+// window, if it can.
+func (app *app) asideBlock() {
+	shown := app.shownBlock()
+	if shown == nil || shown.options.aside == nil {
+		return
+	}
+	app.endBlock(shown)
+	shown.options.aside()
 }
 
 // work is something run in the background with the window blocked, and
@@ -36,19 +102,20 @@ func (app *app) blockWhile(message string, cancel func(), aside func(), detail f
 type work struct {
 	result chan error
 	done   func(err error)
+	block  *block
 }
 
 // runBlocked runs task in the background, blocking the window and saying
 // message, then done with its error. It can't be cancelled: what it sends
-// may already be on GitHub.
+// may already be on GitHub. Only the reviewer starts work, so a second
+// while one runs is turned down rather than put in line.
 func (app *app) runBlocked(message string, task func() error, done func(err error)) {
 	if app.working != nil {
-		app.view.Notify("Still busy")
+		app.notices.Notify("Still busy")
 		return
 	}
 	result := make(chan error, 1)
-	app.working = &work{result: result, done: done}
-	app.blocked, app.blockedAt, app.blockedFixed = message, time.Now(), true
+	app.working = &work{result: result, done: done, block: app.startBlock(message, blockOptions{})}
 	go func() { result <- task() }()
 }
 
@@ -61,7 +128,7 @@ func (app *app) pollWork() {
 	select {
 	case err := <-current.result:
 		app.working = nil
-		app.unblock()
+		app.endBlock(current.block)
 		current.done(err)
 	default:
 	}
@@ -70,24 +137,25 @@ func (app *app) pollWork() {
 // drawBlocked dims the window and says what is going on, for how long, how
 // it goes, and what Escape and Enter do, the creature looking on.
 func (app *app) drawBlocked(screen *ebiten.Image) {
-	if app.blocked == "" || app.face == nil {
+	shown := app.shownBlock()
+	if shown == nil || app.face == nil {
 		return
 	}
 	theme := app.theme
 	bounds := screen.Bounds()
 	vector.DrawFilledRect(screen, 0, 0, float32(bounds.Dx()), float32(bounds.Dy()), theme.Overlay, false)
 
-	elapsed := time.Since(app.blockedAt)
+	elapsed := time.Since(shown.started)
 	seconds := int(elapsed.Seconds())
-	message := app.blocked + "…"
+	message := shown.message + "…"
 	if seconds > 0 {
 		message += fmt.Sprintf(" %d:%02d", seconds/60, seconds%60)
 	}
 	lines := []string{message}
 	switch {
-	case app.blockedDetail != nil:
-		lines = append(lines, strings.Split(app.blockedDetail(), "\n")...)
-	case !app.blockedFixed:
+	case shown.options.detail != nil:
+		lines = append(lines, strings.Split(shown.options.detail(), "\n")...)
+	case shown.options.cancel != nil:
 		lines = append(lines, "Escape cancels")
 	}
 	face := *app.face

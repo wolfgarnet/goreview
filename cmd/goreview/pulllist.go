@@ -119,7 +119,7 @@ func (app *app) pullLabel(listed github.Listed, now time.Time) string {
 // filter. It reads the pull requests again each time it opens.
 func (app *app) openPullList() {
 	if app.pull == nil {
-		app.view.Notify("p lists pull requests in goreview pr")
+		app.notices.Notify("p lists pull requests in goreview pr")
 		return
 	}
 	panel := app.pull.list

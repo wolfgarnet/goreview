@@ -73,7 +73,7 @@ func (app *app) pollDiscussion() {
 			// Threads and checks are extra: the review goes on without them.
 			log.Printf("reading threads and checks of #%d: %s", result.number, result.err.Error())
 			if !pull.detected {
-				app.view.Notify("Threads and checks not read: " + result.err.Error())
+				app.notices.Notify("Threads and checks not read: " + result.err.Error())
 			}
 			return
 		}

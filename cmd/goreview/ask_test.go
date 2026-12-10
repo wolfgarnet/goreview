@@ -53,6 +53,7 @@ func askApp(t *testing.T, agent ask.Agent) *app {
 	result := &app{scale: 1, title: "HEAD"}
 	result.startTheme(themes.Dark)
 	result.view = codeview.New(reviewed, face.(*text.GoTextFace), 1, codeview.DefaultSettings)
+	result.notices = result.view.Notices
 	result.view.ShowFile(0)
 	result.right = widget.NewContainer()
 	result.loader = &session.Loader{Directory: t.TempDir()}
@@ -253,7 +254,7 @@ func TestNavigationSaysItWaits(t *testing.T) {
 	application.pollIndex()
 	assert.Equal(t, navigationWaits, application.view.Status())
 	application.navigate(codeview.Request{})
-	assert.Contains(t, application.view.Notice(), navigationWaits, "a click is told too")
+	assert.Contains(t, application.notices.Notice(), navigationWaits, "a click is told too")
 
 	waiting = false
 	application.pollIndex()
@@ -267,5 +268,5 @@ func TestNavigationSaysItWaits(t *testing.T) {
 	application.pollIndex()
 	assert.Equal(t, "indexing Go code…", application.view.Status(), "no worktree to wait for")
 	application.navigate(codeview.Request{})
-	assert.NotContains(t, application.view.Notice(), navigationWaits)
+	assert.NotContains(t, application.notices.Notice(), navigationWaits)
 }

@@ -42,7 +42,6 @@ import (
 	"github.com/ebitenui/ebitenui/image"
 	"github.com/ebitenui/ebitenui/widget"
 	"github.com/hajimehoshi/ebiten/v2"
-	"github.com/hajimehoshi/ebiten/v2/inpututil"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 
 	"github.com/wolfgarnet/goreview/ask"
@@ -53,6 +52,7 @@ import (
 	"github.com/wolfgarnet/goreview/coreframe/keys"
 	"github.com/wolfgarnet/goreview/coreframe/look"
 	"github.com/wolfgarnet/goreview/coreframe/markdown"
+	"github.com/wolfgarnet/goreview/coreframe/notice"
 	"github.com/wolfgarnet/goreview/coreframe/widgets"
 	"github.com/wolfgarnet/goreview/export"
 	"github.com/wolfgarnet/goreview/github"
@@ -198,7 +198,7 @@ func main() {
 
 	app.applyChoice()
 	if len(report.Warnings) > 0 {
-		app.view.SetProblem(strings.Join(report.Warnings, " · "))
+		app.notices.SetProblem(strings.Join(report.Warnings, " · "))
 	}
 	ebiten.SetWindowSize(1600, 1000)
 	ebiten.SetWindowResizingMode(ebiten.WindowResizingModeEnabled)
@@ -227,28 +227,29 @@ type app struct {
 	asker *askPanel
 	// banner is the row above the code: the pull request's header, or empty.
 	banner *widget.Container
-	// blocked says what is loading while the window takes no input, since
-	// blockedAt; "" when it takes input. face draws it.
-	blocked   string
-	blockedAt time.Time
-	// blockedFixed says Escape can't cancel it; working is the work it
-	// waits for, when it isn't a fetch.
-	blockedFixed bool
-	working      *work
+	// blocks are the window waiting on work, oldest first: no input
+	// reaches it while any is up. working is the work runBlocked waits
+	// for.
+	blocks  []*block
+	working *work
+	// notices are the footer's notice and problem; the code view draws
+	// them.
+	notices *notice.Board
+	// overlays are drawn over the window, lowest first; escapes close
+	// things on Escape, first taker first; keyTakers are the panels that
+	// take typing; polls take what background work finished, each tick.
+	overlays  []overlay
+	escapes   []escapeHandler
+	keyTakers []func() bool
+	polls     []func()
 	// palette is the theme in use; theme reads it, colour by colour, each
 	// time a colour is used, so the window follows a switch. The view
 	// keeps its own copy.
 	palette themes.Theme
 	theme   themes.Theme
 	// kit makes widgets in the house style, coloured by theme.
-	kit widgets.Kit
-	// blockedCancel is what Escape does, instead of cancelling a fetch;
-	// blockedAside is what Enter does, letting the work go on behind the
-	// window; blockedDetail says how the work goes. Each nil for none.
-	blockedCancel func()
-	blockedAside  func()
-	blockedDetail func() string
-	face          *text.Face
+	kit  widgets.Kit
+	face *text.Face
 	// commands is the command line Shift Shift opens.
 	commands *commandLine
 	// grouper shows the changes by group.
@@ -325,6 +326,7 @@ func newApp(reviewed *review.Review, codeFace *text.GoTextFace, listFace *text.F
 	)
 
 	result.view = codeview.New(reviewed, codeFace, scale, viewSettings)
+	result.notices = result.view.Notices
 	result.list = result.newFileList(listFace)
 
 	result.setEntries(reviewed)
@@ -382,6 +384,10 @@ func newApp(reviewed *review.Review, codeFace *text.GoTextFace, listFace *text.F
 	// Tab is the text editors' own (it types a tab), not a move between
 	// widgets: nothing in the window is reached by Tab.
 	result.ui = &ebitenui.UI{Container: root, DisableDefaultFocus: true}
+	result.registerOverlays()
+	result.registerEscapes()
+	result.registerKeyTakers()
+	result.registerPolls()
 
 	if len(result.entries) > 0 {
 		result.list.SetSelectedEntry(result.entries[0])
@@ -390,69 +396,13 @@ func newApp(reviewed *review.Review, codeFace *text.GoTextFace, listFace *text.F
 	return result
 }
 
-// handleEscape gives Escape to the first thing it closes: the context menu,
-// the note editor (dropping the edit), then the Find row, then an AI answer
-// under way (stopped), then the AI panel, then the references panel, then
-// search highlights brought back by F3, then the selection, then the tool
-// itself, on a second press within quitWindow, reported as true. It lives here, before the UI updates, so one
-// press closes one thing: were the view to handle it too, cancelling the editor would let
-// the same press reach the view and quit. Quitting loses nothing, since
-// checks and notes are saved as they are made.
-func (app *app) handleEscape() bool {
-	if !inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
-		return false
-	}
-	switch {
-	case app.view.MenuOpen():
-		app.view.CloseMenu()
-	case app.editor.isOpen():
-		app.finishNote("", false)
-	case app.replyOpen():
-		app.finishReply("", false)
-	case app.search.open:
-		app.closeSearch()
-	case app.asker.running:
-		app.stopAsk()
-	case app.grouper != nil && app.grouper.running:
-		app.stopGrouping()
-	case app.asker.open:
-		app.closeAsk()
-	case app.pullListOpen():
-		app.closePullList()
-	case app.sendOpen():
-		app.closeSend()
-	case app.descriptionOpen():
-		app.closeDescription()
-	case app.discussionOpen():
-		app.closeDiscussion()
-	case app.navigator.panelOpen:
-		app.closeReferences()
-	case app.view.SearchActive():
-		app.view.SetSearch("") // highlights brought back by F3
-	case app.view.HasSelection():
-		app.view.ClearSelection()
-	default:
-		if time.Since(app.quitArmed) < quitWindow {
-			return true
-		}
-		app.quitArmed = time.Now()
-		app.view.Notify("Press esc again to quit · ctrl+q quits at once")
-		return false
-	}
-	app.quitArmed = time.Time{}
-	return false
-}
-
-// quitWindow is how soon a second Escape must follow to quit.
-const quitWindow = 2 * time.Second
-
 // copyToClipboard puts text on the clipboard and says so in the footer.
 func (app *app) copyToClipboard(text string, description string) {
 	if err := app.clipboard.Write(text); err != nil {
-		app.view.SetProblem(err.Error())
+		app.notices.SetProblem(err.Error())
 		return
 	}
-	app.view.Notify("Copied " + description)
+	app.notices.Notify("Copied " + description)
 }
 
 // setEntries fills the file list from a review.
@@ -476,7 +426,7 @@ func (app *app) reload() {
 	pull := app.pull
 	switch {
 	case pull != nil && pull.opened.Pull.Number == 0:
-		app.view.Notify("No pull request open: p lists them")
+		app.notices.Notify("No pull request open: p lists them")
 	case pull != nil && !pull.detected:
 		app.refreshPull() // reloads once fetched
 	case pull != nil:
@@ -492,7 +442,7 @@ func (app *app) reload() {
 func (app *app) reloadReview(moved string) {
 	commitRange, err := session.Commits(app.loader.Directory, app.loader.Arguments)
 	if err != nil {
-		app.view.SetProblem("Reload failed: " + err.Error())
+		app.notices.SetProblem("Reload failed: " + err.Error())
 		return
 	}
 	changed := app.setRange(app.withSince(commitRange))
@@ -503,10 +453,10 @@ func (app *app) reloadReview(moved string) {
 	}
 	reviewed, summary, err := app.loader.Load(previous)
 	if err != nil {
-		app.view.SetProblem("Reload failed: " + err.Error())
+		app.notices.SetProblem("Reload failed: " + err.Error())
 		return
 	}
-	app.view.SetProblem("")
+	app.notices.SetProblem("")
 	app.showReview(reviewed)
 	message := summary.String()
 	if changed {
@@ -515,7 +465,7 @@ func (app *app) reloadReview(moved string) {
 	if moved != "" {
 		message = moved + " · " + message
 	}
-	app.view.Notify(message)
+	app.notices.Notify(message)
 }
 
 // showReview puts a freshly loaded review on show, keeping the reviewer's
@@ -638,62 +588,46 @@ func plain(text string) string {
 	return text
 }
 
+// registerPolls lists what takes background work's results, on the UI's
+// goroutine. Every poll runs every tick, whatever the window is doing: a
+// result can land under an overlay or the blocked screen, and work that
+// ends a block always gets to end it.
+func (app *app) registerPolls() {
+	app.polls = []func(){
+		app.pollIndex,
+		app.pollPull,
+		app.pollDiscussion,
+		app.pollDetect,
+		app.pollViewed,
+		app.pollGroups,
+		app.pollAsk,
+		app.pollWork,
+	}
+}
+
 func (app *app) Update() error {
-	if app.blocked != "" {
+	// Blocked when the tick began: a key pressed then was pressed at the
+	// blocked screen, even when a poll ends the block now.
+	blocked := app.shownBlock() != nil
+	for _, poll := range app.polls {
+		poll()
+	}
+	if blocked || app.shownBlock() != nil {
 		// Loading: the window takes no input, so nothing the reviewer does
-		// meanwhile lands when it is done. Escape cancels.
-		switch {
-		case !app.blockedFixed && inpututil.IsKeyJustPressed(ebiten.KeyEscape):
-			cancel := app.blockedCancel
-			app.unblock()
-			if cancel != nil {
-				cancel()
-			} else {
-				app.cancelFetch()
-				app.view.Notify("Cancelled")
-			}
-		case app.blockedAside != nil && (inpututil.IsKeyJustPressed(ebiten.KeyEnter) || inpututil.IsKeyJustPressed(ebiten.KeyNumpadEnter)):
-			aside := app.blockedAside
-			app.unblock()
-			aside()
-		}
-		app.pollPull()
-		app.pollWork()
-		app.pollGroups()
+		// meanwhile lands when it is done.
+		app.updateBlocked()
 		return nil
 	}
-	if app.themeEditorOpen() || app.settingModalOpen() || app.settingsPageOpen() || app.helpPageOpen() {
-		// Modal: the window waits, but reads still land.
-		switch {
-		case app.themeEditorOpen():
-			app.updateThemeEditor()
-		case app.settingModalOpen():
-			app.updateSettingModal()
-		case app.settingsPageOpen():
-			app.updateSettingsPage()
-		default:
-			app.updateHelpPage()
-		}
+	if app.commands != nil && app.topOverlay() == nil {
+		app.watchCommandKeys(app.takesKeys())
+	}
+	if top := app.topOverlay(); top != nil {
+		// The window waits, but the polls ran.
+		top.update()
 		app.updateTextCursor()
-		app.pollIndex()
-		app.pollPull()
-		app.pollDiscussion()
-		app.pollDetect()
-		app.pollViewed()
-		app.pollGroups()
 		return nil
 	}
-	typing := app.editor.isOpen() || app.searchHasKeys() || app.askHasKeys() || app.pullListHasKeys() || app.sendHasKeys() || app.replyHasKeys()
-	if app.commands != nil && app.updateCommandLine(typing) {
-		// The box is modal: the window waits, but reads still land.
-		app.pollIndex()
-		app.pollPull()
-		app.pollDiscussion()
-		app.pollDetect()
-		app.pollViewed()
-		app.pollGroups()
-		return nil
-	}
+	typing := app.takesKeys()
 	if settingsKeyPressed() {
 		app.openSettingsPage()
 	}
@@ -706,12 +640,6 @@ func (app *app) Update() error {
 	if app.quitting || app.handleEscape() {
 		return ebiten.Termination
 	}
-	app.pollIndex()
-	app.pollPull()
-	app.pollDiscussion()
-	app.pollDetect()
-	app.pollViewed()
-	app.pollGroups()
 	app.updatePullList()
 	app.updateSend()
 	app.updateReply()
@@ -734,11 +662,9 @@ func (app *app) Draw(screen *ebiten.Image) {
 	}
 	frame := app.effects.target(screen, effect)
 	app.ui.Draw(frame)
-	app.drawSettingsPage(frame)
-	app.drawThemeEditor(frame)
-	app.drawSettingModal(frame)
-	app.drawHelpPage(frame)
-	app.drawCommandLine(frame)
+	app.drawOverlays(frame)
+	// Pinned over the overlays: one opened while blocked shows when the
+	// block ends.
 	app.drawBlocked(frame)
 	app.effects.finish(screen, frame, effect, app.scale)
 }

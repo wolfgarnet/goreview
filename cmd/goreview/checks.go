@@ -155,11 +155,11 @@ func (app *app) goToMessage(message *github.Annotation) {
 			return
 		}
 		app.view.ShowReviewIndex(index, 0)
-		app.view.Notify(place + " is not in the diff: its message shows at the top of the file")
+		app.notices.Notify(place + " is not in the diff: its message shows at the top of the file")
 		return
 	}
 	if app.navigator == nil || app.navigator.root == "" {
-		app.view.Notify(place + " is not in this review")
+		app.notices.Notify(place + " is not in this review")
 		return
 	}
 	app.jump(navigate.Location{Path: message.Path, Line: max(message.Line, 1), Column: 1})

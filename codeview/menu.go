@@ -185,7 +185,7 @@ func (view *CodeView) handleMenuOpening() {
 	shift := ebiten.IsKeyPressed(ebiten.KeyShift)
 	if inpututil.IsKeyJustPressed(ebiten.KeyContextMenu) || (shift && inpututil.IsKeyJustPressed(ebiten.KeyF10)) {
 		if view.current < 0 {
-			view.Notify("Put a change in focus (n) for its menu")
+			view.Notices.Notify("Put a change in focus (n) for its menu")
 			return
 		}
 		row := view.changeRow[view.current]

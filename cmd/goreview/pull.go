@@ -38,9 +38,11 @@ type pullRequest struct {
 	seen string
 	// places is the file shown in each pull request left this session.
 	places map[int]string
-	// fetching delivers a pull request being opened in the background.
+	// fetching delivers a pull request being opened in the background,
+	// with the window blocked by fetchBlock.
 	fetching       chan fetchResult
 	fetchingNumber int
+	fetchBlock     *block
 	// detected says the pull request was found for the branch reviewed
 	// with plain goreview (github.detect): it adds its header, threads and
 	// checks, and leaves the diff, navigation and last review alone.
@@ -276,7 +278,7 @@ func (app *app) markSeen() {
 		return
 	}
 	if err := github.MarkSeen(pull.client.Directory, pull.opened.Pull.Number, pull.opened.Head); err != nil {
-		app.view.SetProblem("Not saved: " + err.Error())
+		app.notices.SetProblem("Not saved: " + err.Error())
 		return
 	}
 	pull.seen = pull.opened.Head
@@ -287,7 +289,7 @@ func (app *app) markSeen() {
 func (app *app) refreshPull() {
 	pull := app.pull
 	if pull.fetching != nil {
-		app.view.Notify(fmt.Sprintf("Still fetching #%d", pull.fetchingNumber))
+		app.notices.Notify(fmt.Sprintf("Still fetching #%d", pull.fetchingNumber))
 		return
 	}
 	app.fetchPull(pull.opened.Pull.Number, true)
@@ -299,7 +301,10 @@ func (app *app) fetchPull(number int, reload bool) {
 	pull := app.pull
 	results := make(chan fetchResult, 1)
 	pull.fetching, pull.fetchingNumber = results, number
-	app.block(fmt.Sprintf("Fetching #%d", number))
+	pull.fetchBlock = app.startBlock(fmt.Sprintf("Fetching #%d", number), blockOptions{cancel: func() {
+		app.cancelFetch()
+		app.notices.Notify("Cancelled")
+	}})
 	client := pull.client
 	go func() {
 		opened, err := github.Open(client, strconv.Itoa(number))
@@ -312,7 +317,7 @@ func (app *app) fetchPull(number int, reload bool) {
 func (app *app) finishRefresh(result fetchResult) {
 	pull := app.pull
 	if result.err != nil {
-		app.view.SetProblem("Reload failed: " + result.err.Error())
+		app.notices.SetProblem("Reload failed: " + result.err.Error())
 		return
 	}
 	moved := ""
@@ -336,12 +341,12 @@ func (app *app) cancelFetch() {
 func (app *app) switchPull(number int) {
 	pull := app.pull
 	if pull.fetching != nil {
-		app.view.Notify(fmt.Sprintf("Still fetching #%d", pull.fetchingNumber))
+		app.notices.Notify(fmt.Sprintf("Still fetching #%d", pull.fetchingNumber))
 		return
 	}
 	if number == pull.opened.Pull.Number {
 		// Not closed here: this may run inside the UI's update.
-		app.view.Notify(fmt.Sprintf("#%d is the one open", number))
+		app.notices.Notify(fmt.Sprintf("#%d is the one open", number))
 		return
 	}
 	app.fetchPull(number, false)
@@ -357,13 +362,13 @@ func (app *app) pollPull() {
 	select {
 	case result := <-pull.fetching:
 		pull.fetching = nil
-		app.unblock()
+		app.endBlock(pull.fetchBlock)
 		if result.reload {
 			app.finishRefresh(result)
 			return
 		}
 		if result.err != nil {
-			app.view.SetProblem(fmt.Sprintf("Opening #%d failed: %s", pull.fetchingNumber, result.err.Error()))
+			app.notices.SetProblem(fmt.Sprintf("Opening #%d failed: %s", pull.fetchingNumber, result.err.Error()))
 			return
 		}
 		app.applyPull(result.opened)
@@ -378,14 +383,14 @@ func (app *app) applyPull(opened github.Opened) {
 	arguments := opened.Arguments()
 	commitRange, err := session.Commits(app.loader.Directory, arguments)
 	if err != nil {
-		app.view.SetProblem(fmt.Sprintf("Opening #%d failed: %s", opened.Pull.Number, err.Error()))
+		app.notices.SetProblem(fmt.Sprintf("Opening #%d failed: %s", opened.Pull.Number, err.Error()))
 		return
 	}
 	next := *app.loader
 	next.Arguments, next.Selected = arguments, nil
 	reviewed, _, err := next.Load(nil)
 	if err != nil {
-		app.view.SetProblem(fmt.Sprintf("Opening #%d failed: %s", opened.Pull.Number, err.Error()))
+		app.notices.SetProblem(fmt.Sprintf("Opening #%d failed: %s", opened.Pull.Number, err.Error()))
 		return
 	}
 
@@ -406,7 +411,7 @@ func (app *app) applyPull(opened github.Opened) {
 	if pull.open {
 		app.closeDescription()
 	}
-	app.view.SetProblem("")
+	app.notices.SetProblem("")
 	app.showPull()
 	app.picker.choice = 0
 	app.setRange(app.withSince(commitRange))
@@ -420,7 +425,7 @@ func (app *app) applyPull(opened github.Opened) {
 		}
 		app.view.ShowFile(target)
 	}
-	app.view.Notify("Reviewing " + opened.Pull.Name())
+	app.notices.Notify("Reviewing " + opened.Pull.Name())
 }
 
 func shortCommit(commit string) string {

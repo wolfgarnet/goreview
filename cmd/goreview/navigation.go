@@ -193,13 +193,13 @@ func (app *app) navigate(request codeview.Request) {
 		default:
 			message = "Still indexing Go code — try again in a moment"
 		}
-		app.view.Notify(message)
+		app.notices.Notify(message)
 		return
 	}
 	if request.References {
 		references, name, ok := navigator.index.References(request.Path, request.Line, request.Column)
 		if !ok {
-			app.view.Notify("No Go identifier there")
+			app.notices.Notify("No Go identifier there")
 			return
 		}
 		app.showReferences(name, references)
@@ -207,11 +207,11 @@ func (app *app) navigate(request codeview.Request) {
 	}
 	location, name, ok := navigator.index.Definition(request.Path, request.Line, request.Column)
 	if !ok {
-		app.view.Notify("No definition in source there")
+		app.notices.Notify("No definition in source there")
 		return
 	}
 	if app.jump(location) {
-		app.view.Notify("Definition of " + name)
+		app.notices.Notify("Definition of " + name)
 	}
 }
 
@@ -241,7 +241,7 @@ func (app *app) jump(location navigate.Location) bool {
 	}
 	source, err := navigator.source(location.Path)
 	if err != nil {
-		app.view.Notify("Cannot open " + location.Path + ": " + err.Error())
+		app.notices.Notify("Cannot open " + location.Path + ": " + err.Error())
 		return false
 	}
 	app.pushPlace(place)
@@ -274,7 +274,7 @@ func (navigator *navigator) source(path string) (*review.File, error) {
 func (app *app) goBack() {
 	place, ok := app.navigator.history.Back(app.view.Place())
 	if !ok {
-		app.view.Notify("Nothing to go back to")
+		app.notices.Notify("Nothing to go back to")
 		return
 	}
 	app.view.Restore(place)
@@ -285,7 +285,7 @@ func (app *app) goBack() {
 func (app *app) goForward() {
 	place, ok := app.navigator.history.Forward(app.view.Place())
 	if !ok {
-		app.view.Notify("Nothing to go forward to")
+		app.notices.Notify("Nothing to go forward to")
 		return
 	}
 	app.view.Restore(place)

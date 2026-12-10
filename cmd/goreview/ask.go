@@ -224,7 +224,7 @@ func (app *app) startAsk(file *review.File, change int, selection string) {
 func (app *app) startAskAbout(target askTarget) {
 	panel := app.asker
 	if panel.agentErr != nil {
-		app.view.Notify(panel.agentErr.Error())
+		app.notices.Notify(panel.agentErr.Error())
 		return
 	}
 	if panel.target.key != target.key || len(panel.turns) == 0 && !panel.running {
@@ -250,7 +250,7 @@ func (app *app) submitQuestion(question string) {
 		return
 	}
 	if panel.running {
-		app.view.Notify("Still answering — Escape stops it")
+		app.notices.Notify("Still answering — Escape stops it")
 		return
 	}
 	var prompt string
@@ -465,12 +465,12 @@ func (app *app) saveAnswerAsNote() {
 	panel := app.asker
 	answer := app.lastAnswer()
 	if answer == "" || panel.target.key == "" {
-		app.view.Notify("No answer to save yet")
+		app.notices.Notify("No answer to save yet")
 		return
 	}
 	file, change := panel.target.file, panel.target.change
 	if change < 0 {
-		app.view.Notify("Notes belong to changes; this answer is about " + panel.target.about + ". Copy answer copies it")
+		app.notices.Notify("Notes belong to changes; this answer is about " + panel.target.about + ". Copy answer copies it")
 		return
 	}
 	note := answer
@@ -478,17 +478,17 @@ func (app *app) saveAnswerAsNote() {
 		note = existing + "\n\n" + answer
 	}
 	if err := app.view.Review().SetNote(file, change, note); err != nil {
-		app.view.SetProblem("Not saved: " + err.Error())
+		app.notices.SetProblem("Not saved: " + err.Error())
 		return
 	}
 	app.view.Refresh()
-	app.view.Notify("Saved the answer in the change's note")
+	app.notices.Notify("Saved the answer in the change's note")
 }
 
 func (app *app) copyAnswer() {
 	answer := app.lastAnswer()
 	if answer == "" {
-		app.view.Notify("No answer to copy yet")
+		app.notices.Notify("No answer to copy yet")
 		return
 	}
 	app.copyToClipboard(answer, "the answer")
@@ -499,7 +499,6 @@ func (app *app) copyAnswer() {
 // so the view gets its keys back with the conversation still on show.
 func (app *app) updateAsk() {
 	panel := app.asker
-	app.pollAsk()
 	if !panel.open {
 		return
 	}

@@ -67,7 +67,7 @@ func TestStepThread(t *testing.T) {
 	assert.Equal(t, []string{"package", "x", "b", "gone", "package"}, visited, "wraps round")
 	application.stepThread(-1)
 	assert.Equal(t, "gone", application.pull.stepped)
-	assert.Contains(t, application.view.Notice(), "gone.go:9", "outside the review, without navigation, said so")
+	assert.Contains(t, application.notices.Notice(), "gone.go:9", "outside the review, without navigation, said so")
 
 	application.pull.stepped = ""
 	application.stepThread(-1)
@@ -75,7 +75,7 @@ func TestStepThread(t *testing.T) {
 
 	application.pull.stepped = ""
 	application.stepThread(1)
-	assert.Equal(t, "Unresolved thread 1 of 4 · a.go:1", application.view.Notice())
+	assert.Equal(t, "Unresolved thread 1 of 4 · a.go:1", application.notices.Notice())
 	assert.Equal(t, 0, application.view.FileIndex())
 }
 
@@ -101,11 +101,11 @@ func TestStepThreadWithNone(t *testing.T) {
 	}
 	application.placeDiscussion()
 	application.stepThread(1)
-	assert.Equal(t, "No unresolved threads", application.view.Notice())
+	assert.Equal(t, "No unresolved threads", application.notices.Notice())
 
 	application.pull = nil
 	application.stepThread(1)
-	assert.Contains(t, application.view.Notice(), "No pull request")
+	assert.Contains(t, application.notices.Notice(), "No pull request")
 }
 
 func TestDiscussionFilters(t *testing.T) {

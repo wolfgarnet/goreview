@@ -131,10 +131,10 @@ func TestGoToMessage(t *testing.T) {
 
 	application.goToMessage(entries[1].message)
 	require.Equal(t, 0, application.view.FileIndex())
-	assert.Empty(t, application.view.Notice(), "its line is in the diff")
+	assert.Empty(t, application.notices.Notice(), "its line is in the diff")
 
 	application.goToMessage(lint[2].message)
-	assert.Contains(t, application.view.Notice(), "b.go:9 is not in this review")
+	assert.Contains(t, application.notices.Notice(), "b.go:9 is not in this review")
 }
 
 func TestDuration(t *testing.T) {

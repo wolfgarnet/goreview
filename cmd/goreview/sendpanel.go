@@ -97,23 +97,23 @@ func (app *app) openSend() {
 	pull := app.pull
 	switch {
 	case pull == nil || pull.opened.Pull.Number == 0:
-		app.view.Notify("Ctrl+S sends a review in goreview pr")
+		app.notices.Notify("Ctrl+S sends a review in goreview pr")
 		return
 	case pull.detected:
-		app.view.Notify(fmt.Sprintf("Open it with goreview pr %d to send a review: this diff is local", pull.opened.Pull.Number))
+		app.notices.Notify(fmt.Sprintf("Open it with goreview pr %d to send a review: this diff is local", pull.opened.Pull.Number))
 		return
 	}
 	panel := app.sender
 	posted, err := github.ReadPosted(pull.folder, pull.opened.Pull.Number)
 	if err != nil {
-		app.view.SetProblem(err.Error())
+		app.notices.SetProblem(err.Error())
 		return
 	}
 	whole := *app.loader
 	whole.Arguments, whole.Selected = pull.opened.Arguments(), nil
 	full, _, err := whole.Load(nil)
 	if err != nil {
-		app.view.SetProblem("Planning the review failed: " + err.Error())
+		app.notices.SetProblem("Planning the review failed: " + err.Error())
 		return
 	}
 	panel.plan = planReview(full, app.view.Review(), posted)
@@ -200,7 +200,7 @@ func (app *app) sendReview(message string) {
 	panel, pull := app.sender, app.pull
 	kind := kinds[panel.kind]
 	if refusal := panel.plan.refusal(kind, message); refusal != "" {
-		app.view.Notify(refusal)
+		app.notices.Notify(refusal)
 		return
 	}
 	if kind != github.KindComment && (panel.armed == nil || *panel.armed != message) {
@@ -219,14 +219,14 @@ func (app *app) sendReview(message string) {
 		func() error { return client.SendReview(opened.Pull, sent) },
 		func(err error) {
 			if err != nil {
-				app.view.SetProblem("Sending failed: " + err.Error())
+				app.notices.SetProblem("Sending failed: " + err.Error())
 				return
 			}
 			if err := github.AddPosted(folder, opened.Pull.Number, plan.sentNotes()); err != nil {
-				app.view.SetProblem("Sent, but not remembered as sent: " + err.Error())
+				app.notices.SetProblem("Sent, but not remembered as sent: " + err.Error())
 			}
 			app.closeSend()
-			app.view.Notify(fmt.Sprintf("Review sent to #%d as %s, with %d comments", opened.Pull.Number, kind.Label(), len(sent.Comments)))
+			app.notices.Notify(fmt.Sprintf("Review sent to #%d as %s, with %d comments", opened.Pull.Number, kind.Label(), len(sent.Comments)))
 			app.readDiscussion()
 		})
 }

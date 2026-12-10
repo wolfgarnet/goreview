@@ -72,9 +72,9 @@ type grouper struct {
 	// fresh counts changes the agent's groups don't name: new since they
 	// were made, as after a push.
 	fresh int
-	// blocking says the window waits for the grouping, until it ends or
-	// the reviewer sets it aside.
-	blocking bool
+	// block is the window waiting for the grouping, until it ends or the
+	// reviewer sets it aside; nil when it doesn't wait.
+	block *block
 
 	face   *text.Face
 	toggle *widget.Container
@@ -534,17 +534,17 @@ func (app *app) startGrouping() {
 	panel := app.asker
 	switch {
 	case panel.agentErr != nil:
-		app.view.Notify(panel.agentErr.Error())
+		app.notices.Notify(panel.agentErr.Error())
 		return
 	case grouper.running:
-		app.view.Notify("Already grouping — Escape stops it")
+		app.notices.Notify("Already grouping — Escape stops it")
 		return
 	}
 	reviewed := app.view.Review()
 	request := app.groupsRequest()
 	prompt, refs := groups.Prompt(reviewed, request)
 	if len(refs) == 0 {
-		app.view.Notify("No changes to group")
+		app.notices.Notify("No changes to group")
 		return
 	}
 	grouper.batches, grouper.batch, grouper.descriptions = nil, 0, map[string]string{}
@@ -558,12 +558,15 @@ func (app *app) startGrouping() {
 	app.runGroupsAgent(prompt)
 	app.showByGroup(true)
 	app.refreshToggle()
-	grouper.blocking = true
-	app.blockWhile("Grouping the changes with "+app.asker.agent.Name, app.stopGrouping, func() {
-		grouper.blocking = false
-		app.view.Notify("Grouping goes on: the line above the list says how far it is · Escape stops it")
-	}, func() string {
-		return app.groupingActivity() + "\nEnter keeps reviewing while it works · Escape stops it"
+	grouper.block = app.startBlock("Grouping the changes with "+app.asker.agent.Name, blockOptions{
+		cancel: app.stopGrouping,
+		aside: func() {
+			grouper.block = nil
+			app.notices.Notify("Grouping goes on: the line above the list says how far it is · Escape stops it")
+		},
+		detail: func() string {
+			return app.groupingActivity() + "\nEnter keeps reviewing while it works · Escape stops it"
+		},
 	})
 }
 
@@ -688,9 +691,9 @@ func (app *app) pollGroups() {
 		}
 	}
 	app.followFocus()
-	if grouper.blocking && !grouper.running {
-		grouper.blocking = false // done, failed or stopped
-		app.unblock()
+	if grouper.block != nil && !grouper.running {
+		app.endBlock(grouper.block) // done, failed or stopped
+		grouper.block = nil
 	}
 	if !grouper.running {
 		return
@@ -828,7 +831,7 @@ func (app *app) stepInGroup(direction int, unchecked bool) bool {
 	// Every change in the group is checked: on to the next group.
 	next, ok := app.nextUnchecked(group)
 	if !ok {
-		app.view.Notify(group.Group.Title + " done · every change is checked")
+		app.notices.Notify(group.Group.Title + " done · every change is checked")
 		return true
 	}
 	owner := app.shownOwner(next)
@@ -839,7 +842,7 @@ func (app *app) stepInGroup(direction int, unchecked bool) bool {
 	app.setGroupRows()
 	app.showGroupHeader()
 	app.focusGroupChange(next)
-	app.view.Notify(group.Group.Title + " done · on to " + owner.Group.Title)
+	app.notices.Notify(group.Group.Title + " done · on to " + owner.Group.Title)
 	return true
 }
 
@@ -967,9 +970,9 @@ func (app *app) toggleApproveGroup() {
 		app.view.CheckChanges(file, byFile[file], approve)
 	}
 	if approve {
-		app.view.Notify(fmt.Sprintf("Approved %s: %d changes checked", node.Group.Title, total))
+		app.notices.Notify(fmt.Sprintf("Approved %s: %d changes checked", node.Group.Title, total))
 	} else {
-		app.view.Notify(fmt.Sprintf("Unapproved %s: %d changes unchecked", node.Group.Title, total))
+		app.notices.Notify(fmt.Sprintf("Unapproved %s: %d changes unchecked", node.Group.Title, total))
 	}
 }
 
@@ -1054,7 +1057,7 @@ func (app *app) zoomGroups(direction int) {
 	deepest := deepestGroup(grouper.nodes)
 	level := min(max(grouper.level+direction, 1), deepest)
 	if level == grouper.level {
-		app.view.Notify(map[bool]string{true: "The broadest groups already", false: "The finest groups already"}[direction < 0])
+		app.notices.Notify(map[bool]string{true: "The broadest groups already", false: "The finest groups already"}[direction < 0])
 		return
 	}
 	grouper.level = level
@@ -1074,7 +1077,7 @@ func (app *app) zoomGroups(direction int) {
 		app.showGroupHeader()
 	}
 	app.refreshToggle()
-	app.view.Notify(fmt.Sprintf("Groups at level %d of %d", level, deepest))
+	app.notices.Notify(fmt.Sprintf("Groups at level %d of %d", level, deepest))
 }
 
 // within says node is group or a group in it.

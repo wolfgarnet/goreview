@@ -137,11 +137,12 @@ func TestSendAReview(t *testing.T) {
 	assert.Contains(t, application.sender.title.Label, "Enter again to approve #7")
 	application.updateSend() // Enter let go
 	application.sendReview("Looks good")
-	assert.Equal(t, "Sending the review to #7", application.blocked)
-	assert.True(t, application.blockedFixed, "a send can't be cancelled")
+	assert.Equal(t, "Sending the review to #7", application.blockedMessage())
+	application.cancelBlock() // Escape
+	assert.Equal(t, "Sending the review to #7", application.blockedMessage(), "a send can't be cancelled")
 	waitForWork(t, application)
 
-	assert.Empty(t, application.blocked)
+	assert.Empty(t, application.blockedMessage())
 	assert.False(t, application.sendOpen(), "closed once sent")
 	called, input := reviewCall(t, calls)
 	assert.Contains(t, called, "repos/owner/repo/pulls/7/reviews")
@@ -271,7 +272,7 @@ func TestReplyToAThread(t *testing.T) {
 
 	application.finishReply("Fixed.", true)
 	assert.False(t, application.replyOpen())
-	assert.Equal(t, "Sending the reply", application.blocked)
+	assert.Equal(t, "Sending the reply", application.blockedMessage())
 	waitForWork(t, application)
 	assert.True(t, calledWith(t, calls, "addPullRequestReviewThreadReply"))
 	assert.True(t, calledWith(t, calls, "body=Fixed."))

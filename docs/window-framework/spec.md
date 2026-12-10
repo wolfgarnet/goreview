@@ -473,11 +473,66 @@ Differences from the plan:
 - **The example shows its count in a text, not on the button.** A
   button's label isn't there until the button is first laid out.
 
+### Phase 4a — Reshape in place (done)
+- **Overlays** (`overlay.go`): the settings page, theme editor, setting
+  modal, help page and command line are each an `overlay` with `open`,
+  `update`, `draw` and `textBox`. They are listed in draw order, and the
+  top one open takes the input. `Update`'s `if` and `switch` over them
+  are gone; so is `cursor.go`, whose switch asks the top overlay now.
+- **The command line split in two:** `watchCommandKeys` opens it on
+  Shift Shift, Ctrl+P or Ctrl+G while the window takes input, and
+  `updateCommandLine` is its overlay update.
+- **Escape** (`escape.go`): `registerEscapes` lists the handlers in
+  today's order, each made by `closes(open, close)`. `handleEscape` runs
+  them until one takes the press, else arms or does the quit.
+- **Takes keys:** `takesKeys` asks the top overlay and the panels in
+  `registerKeyTakers` (note editor, search, AI question, pull list,
+  send, reply).
+- **Polls:** `registerPolls` lists eight, run at the start of every
+  tick in every state. Input is skipped for a tick that began blocked,
+  even when a poll ends the block in it.
+- **Blocks** (`block.go`): `startBlock(message, blockOptions)` returns a
+  handle, and `endBlock` takes it. `blockOptions` are `cancel`, `aside`
+  and `detail`. Blocks wait in line; the oldest shows, and Escape and
+  Enter act on it through `cancelBlock` and `asideBlock`. The fetch
+  passes its own `cancel`, which says "Cancelled". `runBlocked` keeps
+  "Still busy". The blocked screen is drawn after the overlays.
+- **Notices:** `coreframe/notice.Board` holds the notice, the problem and
+  the notice's time. The code view has it as `Notices`, ticks it in its
+  update and draws it in its footer. The app's 100 calls go to
+  `app.notices`; the code view's own go to `view.Notices`.
+- **Tests:** Escape's order, a question stopped rather than closed, the
+  queue of blocks, a block ended only by its handle, polls in every
+  state, the top overlay, the notice's time.
+
+Differences from the plan:
+- **`notice` went straight into `coreframe/`** instead of waiting for
+  4b. It is new code, not a move, and the code view had to import it
+  from somewhere; a package in `codeview` would only have moved again.
+- **The overlays' order is fixed, not the order they opened in.** No
+  overlay opens over one that lies above it: the setting modal and the
+  theme editor open from the settings page, and help and the command
+  line only from the window. So a fixed order gives the same result
+  without tracking opens and closes in every overlay.
+- **Eight polls, not seven.** `pollAsk` ran inside `updateAsk`, so only
+  while the window took input. It is in the registry now. The command
+  line's `pollCommandSearch` stays inside the command line: it decides
+  whether the open list is built again.
+- **The text cursor now follows the theme editor and the command
+  line.** The old switch left out the theme editor, and wasn't called
+  while the command line was open.
+
 ## Visible changes
 - **Phase 4a, polls.** An index, discussion, detection or viewed result
   can now land while the window is blocked, under the blocked screen.
-  Today it waits until the block ends. To check: block on a fetch while
-  indexing, and see that the window is right when the block ends.
+  It used to wait until the block ended. To check: block on a fetch
+  while indexing, and see that the window is right when the block ends.
+- **Phase 4a, the AI answer.** An answer under way keeps streaming
+  under an overlay or the blocked screen, instead of pausing until they
+  close. To check: ask a question, open the settings page (Ctrl+,)
+  while it answers, close it, and see the answer is whole.
+- **Phase 4a, the text cursor.** It shows over the theme editor's text
+  boxes and the command line's input, as it already did elsewhere.
 
 ## Design notes
 - **Overlays stack; panels don't.** Overlays are their own widget trees
@@ -686,3 +741,4 @@ Differences from the plan:
 - 2026-12-10: Expanded rows show label and value pairs; groups fold.
   Nested tables move to Later.
 - 2026-12-10: "Second app" confirmed; the gate is passed.
+- 2026-12-10: Phase 4a built.

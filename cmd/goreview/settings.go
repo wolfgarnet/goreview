@@ -132,7 +132,7 @@ func (app *app) settingEntries(query string) []*commandEntry {
 		case fixedSettings[key] != "" || onThePage(kind) != "":
 			reason := fixedSettings[key] + onThePage(kind)
 			entry.detail += " (" + reason + ")"
-			entry.run = func() { app.view.Notify(chosen + ": " + reason) }
+			entry.run = func() { app.notices.Notify(chosen + ": " + reason) }
 			entry.stay = false
 		case kind == "bool":
 			// Flipped and done: the box closes, as for an action.
@@ -236,7 +236,7 @@ func (app *app) applySetting(key string, text string) bool {
 		if app.commands != nil && app.commands.editing != nil {
 			app.commands.editing.problem = err.Error()
 		}
-		app.view.Notify(err.Error())
+		app.notices.Notify(err.Error())
 		return false
 	}
 	value, _ := changed.Get(key)
@@ -244,7 +244,7 @@ func (app *app) applySetting(key string, text string) bool {
 		app.runSettings[key] = value
 	}
 	app.useSettings(changed)
-	app.view.Notify(key + " is " + shownValue(value) + " until goreview exits")
+	app.notices.Notify(key + " is " + shownValue(value) + " until goreview exits")
 	return true
 }
 
@@ -256,7 +256,7 @@ func (app *app) reloadSettings() error {
 		return err
 	}
 	if len(report.Warnings) > 0 {
-		app.view.SetProblem(strings.Join(report.Warnings, " · "))
+		app.notices.SetProblem(strings.Join(report.Warnings, " · "))
 	}
 	for key, text := range app.runSettings {
 		if changed, err := loaded.With(key, text); err == nil {

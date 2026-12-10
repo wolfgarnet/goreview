@@ -41,6 +41,7 @@ coreframe/     window framework; imports nothing of goreview's
   palette/     fuzzy matching for the command line
   markdown/    Markdown as coloured text (BBCode)
   look/        window colours: theme, names, expressions, picker, effects
+  notice/      the window's notice and problem, and how long a notice shows
   fonts/       Go Mono in its four styles
   keys/        shortcuts by physical key, characters as typed
   widgets/     house-style lists, buttons, tooltips, modal, resizable panes

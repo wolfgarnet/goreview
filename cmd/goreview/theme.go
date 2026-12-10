@@ -70,7 +70,7 @@ func (app *app) pickerList() *widget.List {
 func (app *app) copyTheme() {
 	index := app.layerIndex("user")
 	if index < 0 {
-		app.view.Notify("There is no user settings file to copy the theme to")
+		app.notices.Notify("There is no user settings file to copy the theme to")
 		return
 	}
 	current := app.settings.Display.Theme
@@ -84,7 +84,7 @@ func (app *app) copyTheme() {
 		err = config.AddTheme(app.layers, index, name, current, app.palette, true)
 	}
 	if err != nil {
-		app.view.Notify("Copying the theme failed: " + err.Error())
+		app.notices.Notify("Copying the theme failed: " + err.Error())
 		return
 	}
 	// The file decides again, as after a save on the page.
@@ -93,7 +93,7 @@ func (app *app) copyTheme() {
 		app.readSettingsFiles()
 	}
 	if err := app.reloadSettings(); err != nil {
-		app.view.Notify("Copied the theme, but the settings don't load: " + err.Error())
+		app.notices.Notify("Copied the theme, but the settings don't load: " + err.Error())
 		return
 	}
 	if app.settingsPageOpen() {
@@ -106,7 +106,7 @@ func (app *app) copyTheme() {
 		// A file above picks a theme too, and goes on deciding it.
 		notice = "Copied " + current + " to " + name + " in the user file · " + source + " still picks display.theme: remove it there to use the copy"
 	}
-	app.view.Notify(notice)
+	app.notices.Notify(notice)
 }
 
 // freeCopyName is a name for a copy of a theme that no theme has yet.
@@ -201,5 +201,5 @@ func (app *app) themeEditorNotice(text string) {
 		app.setThemeEditorText(app.themeEditor.status, text)
 		return
 	}
-	app.view.Notify(text)
+	app.notices.Notify(text)
 }

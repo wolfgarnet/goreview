@@ -54,7 +54,7 @@ func TestSettingNumber(t *testing.T) {
 	assert.Equal(t, 8, application.tabWidth)
 	assert.False(t, line.open, "set and done")
 	assert.Nil(t, line.editing)
-	assert.Contains(t, application.view.Notice(), "display.tabWidth is 8 until goreview exits")
+	assert.Contains(t, application.notices.Notice(), "display.tabWidth is 8 until goreview exits")
 
 	application.openCommandLine()
 	assert.Equal(t, "tabw", line.input.GetText(), "the query typed for it, not the value")
@@ -89,7 +89,7 @@ func TestSettingFixed(t *testing.T) {
 	entry := pickSetting(t, application, "fontsize", "display.fontSize")
 	assert.Contains(t, entry.detail, "-fontsize")
 	application.runCommand()
-	assert.Contains(t, application.view.Notice(), "the font is made at start")
+	assert.Contains(t, application.notices.Notice(), "the font is made at start")
 	assert.Equal(t, config.Default().Display.FontSize, application.settings.Display.FontSize)
 }
 

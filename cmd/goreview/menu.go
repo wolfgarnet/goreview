@@ -296,11 +296,11 @@ func (app *app) askNow(file *review.File, change int, selection string, question
 func (app *app) askNowAbout(target askTarget, question string) {
 	panel := app.asker
 	if panel.running {
-		app.view.Notify("Still answering — Escape stops it")
+		app.notices.Notify("Still answering — Escape stops it")
 		return
 	}
 	if panel.agentErr != nil {
-		app.view.Notify(panel.agentErr.Error())
+		app.notices.Notify(panel.agentErr.Error())
 		return
 	}
 	app.resetAsk()

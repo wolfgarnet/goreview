@@ -130,11 +130,11 @@ func (app *app) toggleDiscussion() {
 	}
 	pull := app.pull
 	if pull == nil || pull.opened.Pull.Number == 0 {
-		app.view.Notify("No pull request open: p lists them")
+		app.notices.Notify("No pull request open: p lists them")
 		return
 	}
 	if !pull.hasDiscussion {
-		app.view.Notify("The discussion isn't read yet")
+		app.notices.Notify("The discussion isn't read yet")
 		return
 	}
 	app.fillDiscussion()
@@ -383,7 +383,7 @@ func (app *app) goToThread(thread *github.Thread) {
 		}
 		app.pushPlace(app.view.Place())
 		app.view.ShowReviewIndex(index, 0)
-		app.view.Notify("Its line is no longer in the diff: it shows at the top of the file")
+		app.notices.Notify("Its line is no longer in the diff: it shows at the top of the file")
 		return
 	}
 	line := thread.Line
@@ -391,7 +391,7 @@ func (app *app) goToThread(thread *github.Thread) {
 		line = thread.OriginalLine
 	}
 	if app.navigator == nil || app.navigator.root == "" {
-		app.view.Notify(threadPlace(thread) + " is not in this review")
+		app.notices.Notify(threadPlace(thread) + " is not in this review")
 		return
 	}
 	app.jump(navigate.Location{Path: thread.Path, Line: max(line, 1), Column: 1})

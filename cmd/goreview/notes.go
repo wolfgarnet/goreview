@@ -134,7 +134,7 @@ func (app *app) finishNote(note string, save bool) {
 		app.saveOldNote(*app.editor.oldNote, note)
 	case save:
 		if err := app.view.Review().SetNote(app.editor.file, app.editor.change, note); err != nil {
-			app.view.SetProblem("Not saved: " + err.Error())
+			app.notices.SetProblem("Not saved: " + err.Error())
 		}
 		app.view.Refresh()
 	}
@@ -184,7 +184,7 @@ func (app *app) editorShortcuts(input *widget.TextInput) {
 			return
 		}
 		if err := app.clipboard.Write(selected); err != nil {
-			app.view.SetProblem(err.Error())
+			app.notices.SetProblem(err.Error())
 			return
 		}
 		if inpututil.IsKeyJustPressed(ebiten.KeyX) {
@@ -193,7 +193,7 @@ func (app *app) editorShortcuts(input *widget.TextInput) {
 	case inpututil.IsKeyJustPressed(ebiten.KeyV):
 		pasted, err := app.clipboard.Read()
 		if err != nil {
-			app.view.SetProblem(err.Error())
+			app.notices.SetProblem(err.Error())
 			return
 		}
 		pasted = strings.Join(strings.Fields(strings.ReplaceAll(pasted, "\r", "")), " ")
@@ -218,14 +218,14 @@ func (app *app) clickKeepsEditor(cursor stdimage.Point) bool {
 func (app *app) exportNotes() {
 	markdown := export.Markdown(app.view.Review(), app.title)
 	if err := atomicfile.Write(app.exportPath, []byte(markdown), 0o644); err != nil {
-		app.view.SetProblem("Export failed: " + err.Error())
+		app.notices.SetProblem("Export failed: " + err.Error())
 		return
 	}
 	if err := app.clipboard.Write(markdown); err != nil {
-		app.view.Notify("Notes written to " + app.exportPath + " (" + err.Error() + ")")
+		app.notices.Notify("Notes written to " + app.exportPath + " (" + err.Error() + ")")
 		return
 	}
-	app.view.Notify("Notes copied, and written to " + app.exportPath)
+	app.notices.Notify("Notes copied, and written to " + app.exportPath)
 }
 
 // copyText puts text on the clipboard for an editor, saying when it can't.
@@ -234,7 +234,7 @@ func (app *app) copyText(value string) {
 		return
 	}
 	if err := app.clipboard.Write(value); err != nil {
-		app.view.SetProblem(err.Error())
+		app.notices.SetProblem(err.Error())
 	}
 }
 
@@ -245,7 +245,7 @@ func (app *app) pasteText() string {
 	}
 	pasted, err := app.clipboard.Read()
 	if err != nil {
-		app.view.SetProblem(err.Error())
+		app.notices.SetProblem(err.Error())
 		return ""
 	}
 	return pasted

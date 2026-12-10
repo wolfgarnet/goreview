@@ -42,7 +42,7 @@ func TestRequestAt(t *testing.T) {
 
 	_, ok = view.requestAt(view.rowOfLine(0), 0, false, false)
 	assert.False(t, ok, "a removed line is in no file on disk")
-	assert.NotEmpty(t, view.notice, "and the view says so")
+	assert.NotEmpty(t, view.Notices.Notice(), "and the view says so")
 
 	_, ok = view.requestAt(-1, 0, false, false)
 	assert.False(t, ok)
@@ -138,7 +138,7 @@ func TestHoverAsksOncePerPlace(t *testing.T) {
 	view.hoverAt(view.rowOfLine(1), 0, false, false)
 	assert.False(t, view.Hovering(), "a removed line marks nothing")
 	assert.Equal(t, 3, asked, "and asks nothing")
-	assert.Empty(t, view.notice, "hovering never shows the removed-line message")
+	assert.Empty(t, view.Notices.Notice(), "hovering never shows the removed-line message")
 }
 
 func TestPlaceRemembersTheClickedIdentifier(t *testing.T) {

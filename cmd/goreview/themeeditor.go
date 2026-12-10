@@ -191,12 +191,12 @@ func (app *app) editTheme(name string) {
 	editorPage := app.themeEditor
 	edit, err := newThemeEdit(app.settings, name)
 	if err != nil {
-		app.view.Notify(err.Error())
+		app.notices.Notify(err.Error())
 		return
 	}
 	made, err := edit.make()
 	if err != nil {
-		app.view.Notify("The theme doesn't load: " + err.Error())
+		app.notices.Notify("The theme doesn't load: " + err.Error())
 		return
 	}
 	editorPage.edit, editorPage.made = edit, made

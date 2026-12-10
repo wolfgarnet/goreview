@@ -7,6 +7,7 @@ import (
 	"math"
 	"sort"
 
+	"github.com/ebitenui/ebitenui/input"
 	"github.com/ebitenui/ebitenui/widget"
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
@@ -105,7 +106,7 @@ func (app *app) newCommandLine(face *text.Face, recentPath string) {
 	if recentPath != "" {
 		recent, err := store.ReadRecent(recentPath)
 		if err != nil {
-			app.view.SetProblem(err.Error())
+			app.notices.SetProblem(err.Error())
 		}
 		line.recent = recent
 	}
@@ -405,7 +406,7 @@ func (app *app) rememberCommand(entry store.Recent) {
 		return
 	}
 	if err := store.WriteRecent(line.recentPath, line.recent); err != nil {
-		app.view.SetProblem(err.Error())
+		app.notices.SetProblem(err.Error())
 	}
 }
 
@@ -448,51 +449,59 @@ func (app *app) actions() []codeview.Action {
 	return append(actions, codeview.Action{Name: "Quit goreview", Key: "ctrl+q", Run: func() { app.quitting = true }})
 }
 
-// updateCommandLine runs each tick before the UI: it opens the box on
-// Shift Shift and, while it is open, has every key and click. It reports
-// whether the box is open, so the rest of the window waits.
-func (app *app) updateCommandLine(typing bool) bool {
+// commandLineOpen says whether the box is open.
+func (app *app) commandLineOpen() bool {
+	return app.commands != nil && app.commands.open
+}
+
+// watchCommandKeys runs each tick the window takes input, before its UI:
+// it opens the box on Shift Shift, Ctrl+P or Ctrl+G, unless typing goes
+// elsewhere.
+func (app *app) watchCommandKeys(typing bool) {
 	line := app.commands
 	line.tick++
-	if !line.open {
-		shift := ebiten.IsKeyPressed(ebiten.KeyShift)
-		if line.tap.update(line.tick, shift, !typing && !otherInput()) && !typing {
-			app.openCommandLine()
-		}
-		// Ctrl+P and Ctrl+Shift+P open it as editors do; Ctrl+G opens it
-		// at a line number.
-		switch {
-		case typing:
-		case keys.ControlPressed(ebiten.KeyP):
-			app.openCommandLine()
-		case keys.ControlPressed(ebiten.KeyG):
-			app.openCommandLine()
-			line.input.SetText(":")
-			line.input.Text().SetCaret(1, false)
-		}
-		if !line.open {
-			return false
-		}
+	shift := ebiten.IsKeyPressed(ebiten.KeyShift)
+	if line.tap.update(line.tick, shift, !typing && !otherInput()) && !typing {
+		app.openCommandLine()
 	}
+	// Ctrl+P and Ctrl+Shift+P open it as editors do; Ctrl+G opens it at a
+	// line number.
+	switch {
+	case typing:
+	case keys.ControlPressed(ebiten.KeyP):
+		app.openCommandLine()
+	case keys.ControlPressed(ebiten.KeyG):
+		app.openCommandLine()
+		line.input.SetText(":")
+		line.input.Text().SetCaret(1, false)
+	}
+}
+
+// updateCommandLine runs instead of the window's update while the box is
+// open: it has every key and click.
+func (app *app) updateCommandLine() {
+	line := app.commands
+	line.tick++
+	// The window's UI waits meanwhile, so nothing else puts the arrow back.
+	input.SetCursorShape(input.CURSOR_DEFAULT)
 	if inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
 		if line.editing != nil {
 			app.stopEditing() // back to the settings, not out
 		} else {
 			app.closeCommandLine()
 		}
-		return true
+		return
 	}
 	geometry := app.commandGeometry()
 	line.input.SetLocation(geometry.input)
 	line.input.Update(&widget.UpdateObject{})
 	if !line.open {
-		return true // Enter ran an entry
+		return // Enter ran an entry
 	}
 	if line.input.GetText() != line.query || app.pollCommandSearch() {
 		app.buildCommands()
 	}
 	app.commandMouse(geometry)
-	return true
 }
 
 // otherInput says whether a key other than Shift, or a mouse button, is

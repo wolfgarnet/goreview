@@ -122,7 +122,7 @@ func TestNotesInOtherFilesAreListed(t *testing.T) {
 
 	application.list.SetSelectedEntry(listed) // the list compares entries: this panicked once
 	application.showOtherNotes(listed)
-	assert.Contains(t, application.view.Notice(), "other.go:4-5", "without navigation, said in the footer")
+	assert.Contains(t, application.notices.Notice(), "other.go:4-5", "without navigation, said in the footer")
 
 	application.saveRangeNote(note, "")
 	assert.Len(t, application.entries, 1, "gone once deleted")

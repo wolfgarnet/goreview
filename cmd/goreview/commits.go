@@ -229,12 +229,12 @@ func (app *app) pickCommit(index int) {
 	if err != nil {
 		picker.choice = previous
 		app.loader.Selected = app.selectedArguments()
-		app.view.SetProblem("Loading the commit failed: " + err.Error())
+		app.notices.SetProblem("Loading the commit failed: " + err.Error())
 		return
 	}
-	app.view.SetProblem("")
+	app.notices.SetProblem("")
 	app.showReview(reviewed)
-	app.view.Notify("Reviewing " + picker.entries[index].(*pickerEntry).title)
+	app.notices.Notify("Reviewing " + picker.entries[index].(*pickerEntry).title)
 }
 
 // stepCommit picks the next (1) or previous (-1) picker entry, wrapping.
@@ -242,7 +242,7 @@ func (app *app) stepCommit(direction int) {
 	picker := app.picker
 	count := len(picker.entries)
 	if count == 0 {
-		app.view.Notify("The range has a single commit to review")
+		app.notices.Notify("The range has a single commit to review")
 		return
 	}
 	index := (picker.choice + direction + count) % count

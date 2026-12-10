@@ -95,7 +95,7 @@ func (app *app) pollViewed() {
 		marks.sending = ""
 		if err != nil {
 			marks.want[path] = marks.sent[path]
-			app.view.Notify("Marking viewed on GitHub failed: " + err.Error())
+			app.notices.Notify("Marking viewed on GitHub failed: " + err.Error())
 		} else {
 			marks.sent[path] = marks.sendingMark
 			if marks.want[path] != marks.sent[path] {

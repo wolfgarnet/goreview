@@ -321,12 +321,12 @@ func TestSteppingInAGroup(t *testing.T) {
 	view.ToggleCurrent()
 	assert.Equal(t, "a.go#1", focus(), "the group done: on to the next")
 	assert.Equal(t, "Other", grouper.selected.Group.Title)
-	assert.Equal(t, "Mixed done · on to Other", view.Notice())
+	assert.Equal(t, "Mixed done · on to Other", view.Notices.Notice())
 	assert.Equal(t, grouper.rows[1], application.list.SelectedEntry())
 
 	view.ReviewAndNext()
 	assert.Equal(t, "a.go#1", focus(), "nothing left: it stays")
-	assert.Equal(t, "Other done · every change is checked", view.Notice())
+	assert.Equal(t, "Other done · every change is checked", view.Notices.Notice())
 
 	application.showByGroup(false)
 	view.StepChange(-1)
@@ -390,7 +390,7 @@ func TestApprovingAGroup(t *testing.T) {
 	application.toggleApproveGroup()
 	assert.Equal(t, []bool{true, false}, reviewed.Files[0].Checked)
 	assert.Equal(t, []bool{true}, reviewed.Files[1].Checked)
-	assert.Equal(t, "Approved Mixed: 2 changes checked", application.view.Notice())
+	assert.Equal(t, "Approved Mixed: 2 changes checked", application.notices.Notice())
 	assert.Equal(t, "[x] 2/2       Mixed", rowLabels(application)[0])
 	assert.Contains(t, actionNames(application), "Unapprove this group")
 
@@ -470,13 +470,13 @@ func TestZoomingGroups(t *testing.T) {
 	assert.Equal(t, []string{"  All"}, rowTitles(application))
 	assert.Equal(t, "All", grouper.selected.Group.Title)
 	application.zoomGroups(-1)
-	assert.Equal(t, "The broadest groups already", view.Notice())
+	assert.Equal(t, "The broadest groups already", view.Notices.Notice())
 
 	application.zoomGroups(1)
 	assert.Equal(t, "B", grouper.selected.Group.Title, "finer: the group holding the change in focus")
 	application.zoomGroups(1)
 	application.zoomGroups(1)
-	assert.Equal(t, "The finest groups already", view.Notice())
+	assert.Equal(t, "The finest groups already", view.Notices.Notice())
 }
 
 func TestZoomingFollowsTheFocus(t *testing.T) {
@@ -552,12 +552,13 @@ func TestGroupingBlocksTheWindow(t *testing.T) {
 	folder := t.TempDir()
 	application := groupsApp(t, folder, fakeAgent(t, folder, groupsAnswer))
 	application.startGrouping()
-	assert.Equal(t, "Grouping the changes with fake", application.blocked, "the window waits")
-	require.NotNil(t, application.blockedDetail)
-	assert.Equal(t, "Thinking\nEnter keeps reviewing while it works · Escape stops it", application.blockedDetail())
+	assert.Equal(t, "Grouping the changes with fake", application.blockedMessage(), "the window waits")
+	detail := application.shownBlock().options.detail
+	require.NotNil(t, detail)
+	assert.Equal(t, "Thinking\nEnter keeps reviewing while it works · Escape stops it", detail())
 	waitForGroups(t, application)
 	application.pollGroups()
-	assert.Equal(t, "", application.blocked, "done: the window back")
+	assert.Equal(t, "", application.blockedMessage(), "done: the window back")
 	assert.Equal(t, "Grouped by fake · 1 change placed in Ungrouped", application.groupStatus())
 }
 
@@ -566,26 +567,23 @@ func TestGroupingSetAside(t *testing.T) {
 	application := groupsApp(t, folder, sequenceAgent(t, folder, `{"files": {"a.go": "Raises."}}`, `{"files": {"lib/b.go": "Adds B."}}`, groupsAnswer))
 	application.settings.AI.Groups.MaxPrompt = 1
 	application.startGrouping()
-	assert.Equal(t, "Describing files, 1 of 2 · thinking", strings.Split(application.blockedDetail(), "\n")[0])
+	assert.Equal(t, "Describing files, 1 of 2 · thinking", strings.Split(application.shownBlock().options.detail(), "\n")[0])
 
-	aside := application.blockedAside
-	application.unblock()
-	aside()
-	assert.Equal(t, "", application.blocked)
+	application.asideBlock() // Enter
+	assert.Equal(t, "", application.blockedMessage())
 	assert.True(t, application.grouper.running, "it goes on behind")
 	assert.Contains(t, application.groupStatus(), "Grouping…", "the line above the list says how far")
 	waitForGroups(t, application)
-	assert.Equal(t, "", application.blocked, "and the window isn't blocked when it ends")
+	assert.Equal(t, "", application.blockedMessage(), "and the window isn't blocked when it ends")
 }
 
 func TestGroupingStoppedFromTheModal(t *testing.T) {
 	folder := t.TempDir()
 	application := groupsApp(t, folder, ask.Agent{Name: "slow", Arguments: func(string) []string { return []string{"sh", "-c", "sleep 5"} }})
 	application.startGrouping()
-	cancel := application.blockedCancel
-	require.NotNil(t, cancel)
-	application.unblock()
-	cancel()
+	require.NotNil(t, application.shownBlock().options.cancel)
+	application.cancelBlock() // Escape
+	assert.Empty(t, application.blockedMessage())
 	assert.False(t, application.grouper.running)
 	assert.Equal(t, "Grouping stopped", application.groupStatus())
 }

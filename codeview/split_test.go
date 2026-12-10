@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/wolfgarnet/goreview/coreframe/notice"
 	"github.com/wolfgarnet/goreview/diff"
 )
 
@@ -140,13 +141,13 @@ func TestSplitRequestAtEachPane(t *testing.T) {
 
 	_, ok = view.requestAt(row, 0, false, false)
 	assert.False(t, ok, "the left pane shows the removed line")
-	assert.NotEmpty(t, view.notice)
+	assert.NotEmpty(t, view.Notices.Notice())
 
-	view.notice = ""
+	view.Notices = &notice.Board{}
 	request, ok = view.requestAt(view.rowOfLine(0), 0, false, false)
 	require.True(t, ok, "an unchanged line navigates from the left pane too")
 	assert.Equal(t, 1, request.Line)
-	assert.Empty(t, view.notice)
+	assert.Empty(t, view.Notices.Notice())
 }
 
 func TestSplitMarksShowInTheirPane(t *testing.T) {

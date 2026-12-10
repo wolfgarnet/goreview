@@ -110,7 +110,7 @@ func (view *CodeView) toggleAnnotation(row Row) {
 func (view *CodeView) toggleAllAnnotations() {
 	annotations := view.annotations[view.file]
 	if len(annotations) == 0 {
-		view.Notify("No threads or check messages in this file")
+		view.Notices.Notify("No threads or check messages in this file")
 		return
 	}
 	allOpen := true

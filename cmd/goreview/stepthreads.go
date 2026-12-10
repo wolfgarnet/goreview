@@ -74,12 +74,12 @@ func (app *app) unresolvedThreads() []github.Thread {
 func (app *app) stepThread(direction int) {
 	pull := app.pull
 	if pull == nil || !pull.hasDiscussion {
-		app.view.Notify("No pull request discussion to step through")
+		app.notices.Notify("No pull request discussion to step through")
 		return
 	}
 	threads := app.unresolvedThreads()
 	if len(threads) == 0 {
-		app.view.Notify("No unresolved threads")
+		app.notices.Notify("No unresolved threads")
 		return
 	}
 	at := -1
@@ -98,7 +98,7 @@ func (app *app) stepThread(direction int) {
 	}
 	thread := threads[at]
 	pull.stepped = thread.ID
-	app.view.Notify(fmt.Sprintf("Unresolved thread %d of %d · %s", at+1, len(threads), threadPlace(&thread)))
+	app.notices.Notify(fmt.Sprintf("Unresolved thread %d of %d · %s", at+1, len(threads), threadPlace(&thread)))
 	app.goToThread(&thread)
 	if app.discussionOpen() {
 		app.selectStepped(thread.ID)

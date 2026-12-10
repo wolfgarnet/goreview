@@ -95,10 +95,10 @@ func (app *app) finishReply(reply string, send bool) {
 		func() error { return client.Reply(thread.ID, reply) },
 		func(err error) {
 			if err != nil {
-				app.view.SetProblem("Reply not sent: " + err.Error())
+				app.notices.SetProblem("Reply not sent: " + err.Error())
 				return
 			}
-			app.view.Notify("Reply sent")
+			app.notices.Notify("Reply sent")
 			app.readDiscussion()
 		})
 }
@@ -144,10 +144,10 @@ func (app *app) resolveThread(thread github.Thread, resolved bool) {
 		func() error { return client.Resolve(thread.ID, resolved) },
 		func(err error) {
 			if err != nil {
-				app.view.SetProblem(message + " failed: " + err.Error())
+				app.notices.SetProblem(message + " failed: " + err.Error())
 				return
 			}
-			app.view.Notify(done)
+			app.notices.Notify(done)
 			app.readDiscussion()
 		})
 }
