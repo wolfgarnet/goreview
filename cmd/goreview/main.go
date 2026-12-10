@@ -600,9 +600,6 @@ func (app *app) updateWindow(typing bool) {
 	if settingsKeyPressed() {
 		app.openSettingsPage()
 	}
-	if !typing && help.KeyPressed() {
-		app.helpPage.Open()
-	}
 	app.updatePullList()
 	app.updateSend()
 	app.updateReply()

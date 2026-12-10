@@ -567,8 +567,10 @@ Differences from the plan:
   `codeview.Action`. The code view's `Actions` and goreview's command
   line use it.
 - **`coreframe/help`:** the page, its filter and `Text`, from
-  goreview's. The app gives it `[]help.Section`; `Overlay` registers it,
-  and `KeyPressed` is ? or F1. goreview keeps only its sections. The
+  goreview's. The app gives it `[]help.Section`; `Register` adds it as
+  an overlay and ? and F1 as an opener, so every app gets the keys. The
+  page ignores its keys on the tick it opens, which the key that opened
+  it is still in. goreview keeps only its sections. The
   bracket escape moved to `markdown.KeepBrackets`, which the theme editor
   uses too.
 - **`coreframe/menu`:** `Bar`, a widget for the top of the layout, with
@@ -591,8 +593,9 @@ Differences from the plan:
 - **`coreframe/status`:** `Bar`, a widget for the bottom, with `Left`,
   `Right` and optional `Notices`: a problem, then a fresh notice, take
   the left's place. The bar ticks the notices it shows.
-- **The example** has both bars: File (Press, Work, Quit) and View
-  (About, and a Fruit submenu that picks from the list), and a status
+- **The example** has both bars: File (Press, Work, Quit), View
+  (About, and a Fruit submenu that picks from the list) and Help (Keys),
+  and a help page of its keys, and a status
   bar with the fruit picked and the window's notices.
 - **Tests:** the help's text, filter and columns; the menu's letters,
   picking past separators, keys, mouse, a resting mouse, registering as
