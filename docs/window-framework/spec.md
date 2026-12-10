@@ -18,8 +18,14 @@ The framework gives an app, out of the box:
   while work runs, with cancelling made explicit.
 - Notices and problems: their state and timing. The app decides where
   they are drawn.
-- Commands: actions with a name and a key, a command line (Shift
-  Shift) that finds them, and a help page that lists their keys.
+- Commands: actions with a name and a key, a menu bar that shows them,
+  a command line (Shift Shift) that finds them, and a help page that
+  lists their keys.
+- A status bar along the bottom, for what the app always shows.
+- Links that open a modal about what they point to, one on another.
+- A table of typed columns: sorting, expanding rows, marks, filter,
+  group totals, links. Forms of typed fields. Export as JSON, CSV,
+  Markdown or text.
 - Settings: a struct of the app's, read from layered YAML files, a
   settings page and modal to change them, the sample's comments, and a
   theme picked by name.
@@ -72,6 +78,68 @@ From a read of the code as of 696f19f.
 | `codeview/` notice and problem | their state and timing | the code view draws them in its footer, as today |
 | everything else | — | stays |
 
+## Second app
+A development monitor for a payroll backend. It starts as a prototype
+that replaces, step by step, a command-line tool the backend has today.
+It is defined as it goes; this section covers its first iteration.
+
+**Where it lives.** In the backend's repository, on a long-lived branch,
+until it is split into a project of its own. It imports this module,
+pinned by commit, with a local `replace` while both change together.
+Nothing is shared before the owner says so. So `coreframe` needs no
+module of its own yet.
+
+**First iteration: investigating.** Reading data, not changing it:
+an employee's transactions, pay calculations, payslips, payrolls,
+workflows and shipments.
+
+- A menu bar along the top, with submenus. A menu item runs a query.
+- A form for a query's parameters: employee, dates, a period, account
+  names with wildcards.
+- Results in a table: dates, text, integers, decimals, floats and IDs.
+  Sort by any column, both ways. Expand a row for more about it. Filter
+  rows. Totals per group, as the tool sums each account today.
+- IDs as links: an employee, employment, company, payroll, workflow or
+  shipment ID opens a modal about it. A link in that modal opens another
+  on top, and Escape goes back one. Pages may come later.
+- Mark rows, or all of them, and export them as JSON, CSV, Markdown or
+  text. Copy a cell or a row.
+- Results of thousands of rows.
+- Slow queries block the window, with Cancel.
+- Themes and fonts as goreview has them.
+
+**The app's own work, not the framework's.**
+- **Modules give data.** The backend's modules become data providers
+  rather than one-off commands: each describes its parameters, runs a
+  query and returns typed data. The command-line tool and the app both
+  render that data. The parameters give the tool its flags and the app
+  its forms.
+- **Which database.** The app always shows the environment it is
+  connected to, and that it only reads, in the framework's status bar.
+- **Masking** of personal numbers and names, as the tool does today,
+  exports included.
+- **Refresh and history:** run a query again, and go back to recent
+  ones.
+
+**Next iterations.** Commands that change data (terminating, rehiring,
+restarting, resending), with a confirmation before each. Possibly the
+command line to jump to an ID.
+
+**What it needs from the framework,** phase by phase:
+
+| Need | Phase |
+|---|---|
+| Overlays, Escape, polls, blocking with Cancel | 4a, 4b |
+| Menu bar, status bar, actions, help page | 5 |
+| Links that open a modal, modals on modals | 6 |
+| Table | 7 |
+| Forms | 8 |
+| Export | 9 |
+| Command line | 10, later |
+| Settings | 11, decided after the first versions |
+| Themes, fonts, keys, widgets | done |
+| Code view, syntax highlighting, theme editor | not needed |
+
 ## Phases
 Each phase leaves goreview building and passing. The reviewer sees no
 change unless the phase says so.
@@ -101,7 +169,7 @@ This phase is the split only. The built-ins stay Go literals.
   method, `Chrome() *look.Theme`. Through embedding, the app's
   pointer type has that method too. The constraint is
   `interface{ *T; Chrome() *look.Theme }`. This shapes every
-  signature in phases 2 and 6. Expressions cross the boundary: an app
+  signature in phases 2 and 11. Expressions cross the boundary: an app
   colour can be `mix(background, …)`, and a chrome role can point at an
   app colour.
 - **A hook for app fields that aren't colours.** `Live` treats `Syntax`
@@ -146,9 +214,8 @@ list and a button in the house style. A test builds it; it is never run.
 phase after this one.
 
 ### Gate — what does the second app need?
-**Work stops here until the second app makes it relevant.** Phases 1–3
-pay off whatever the second app is. Phases 4–6 build an API, and that
-API should have a real second user in view.
+Phases 1–3 pay off whatever the second app is. The phases after them
+build an API, and that API should have a real second user in view.
 
 To pass the gate:
 - add a "Second app" section to this spec, listing what that app needs
@@ -156,7 +223,11 @@ To pass the gate:
 - have the list confirmed;
 - drop or defer the phases it doesn't need.
 
-Phases 4a–6 below are the plan as it stands. They are not scheduled.
+**Status: passed** on 2026-12-10. The second app is described in
+"Second app" above, for its first iteration, and the section is
+confirmed. The
+app is defined as it goes, so the section and the phases after 4b are
+revised with each iteration.
 
 ### Phase 4a — Reshape in place
 Inside `cmd/goreview`, with nothing moved yet:
@@ -214,14 +285,73 @@ handlers, poll registry, blocking work, creature, effects and notices.
 Renames and import paths only. The example app gets an overlay and a
 blocking task.
 
-### Phase 5 — Commands
-Actions (`Name`, `Key`, `Run`) move from `codeview` to the framework. The
-command line's box, scoring and recent list, and the help page, become
-the framework's; goreview gives them its actions, sections and extra
-sources (files, symbols, settings). The example app gets a command.
+### Phase 5 — Actions, menu bar and status bar
+Actions (`Name`, `Key`, `Run`) move from `codeview` to the framework,
+with the help page that lists their keys.
 
-### Phase 6 — Settings
-Requires phase 5: a setting is edited through the command line
+- **Menu bar** along the top of the window. It shows actions in menus
+  and submenus, with their keys beside them. It opens with the mouse,
+  with Alt and a menu's underlined letter, or with F10. The arrow keys
+  move through it, Enter runs an item, and Escape closes it.
+- **Status bar** along the bottom. The app puts text in it, left and
+  right, in the theme's colours; the second app shows its environment
+  there. Notices and problems (phase 4a) can show there too, for an app
+  that has no footer of its own.
+
+goreview gets neither bar: it gives the help page its actions and
+sections, as today, and its code view keeps its footer. The example app
+gets a menu and a status bar.
+
+### Phase 6 — Detail modals
+A link opens a modal about what it points to. The app gives the
+modal's content, as label and value pairs, tables or both. A link in a
+modal opens another on top of it, and Escape closes the top one, so
+following links and coming back works without pages. The example app's
+rows open a modal.
+
+### Phase 7 — Table
+A table drawn by hand, as the code view is, so that thousands of rows
+cost only the ones on screen. Results run to thousands of rows, so sort
+and filter run on every key press over the whole result, in memory.
+
+- **Typed columns:** date, time, text, integer, decimal, float and ID.
+  Each kind has its own sorting and alignment.
+- **Sorting** by a click on the header, ascending then descending.
+- **Rows that expand** to show more about them: label and value pairs
+  under the row, given by the app when it opens. A value can be a link.
+  Sorting, marks and export see the row as before. A row that needs a
+  table of its own links to a modal instead (phase 6).
+- **Marks:** mark rows by click or key, mark all, clear marks.
+- **Links:** an ID cell names what it points to. A click asks the app
+  to open it in a modal (phase 6).
+- **Filter** by text, across the table or in one column.
+- **Groups with sums:** rows grouped by a column, under a header with
+  a total per group in the number columns. A group folds open and shut,
+  so an account's transactions sit under its sum.
+- **Copy** a cell or a row.
+
+The example app shows a table of made-up data.
+
+### Phase 8 — Forms
+A form of typed fields: text, date, ID, number and a choice. A field
+checks what was typed and says what is wrong. A form opens as a modal,
+and its result runs a query. The app describes the fields; the
+framework draws and checks them. The example app's table gets a form
+that filters it.
+
+### Phase 9 — Export
+A table's rows, marked or all, written as JSON, CSV, Markdown or plain
+text, to a file or the clipboard. Markdown is a table in Markdown's pipe
+syntax. Text is the table as it looks, in aligned columns. Exporting works on the table's model, so it needs no app code.
+The example app exports its table.
+
+### Phase 10 — Command line
+The command line's box, scoring and recent list become the framework's.
+goreview gives them its actions and its extra sources (files, symbols,
+settings). The second app doesn't need it in its first iteration.
+
+### Phase 11 — Settings
+Requires phase 10: a setting is edited through the command line
 (`settingEntries` returns command-line entries).
 
 - `coreframe/settings`: `Load[T]`, `Get`, `With`, `Set`, `Remove`,
@@ -401,11 +531,23 @@ Differences from the plan:
   polls, notices, theme and settings. goreview's panels hold the
   window and their own state.
 - **Generic over the app's types.** Themes (phase 2) and settings
-  (phase 6) both work on the app's struct, by reflection over visible
+  (phase 11) both work on the app's struct, by reflection over visible
   fields, with the type as a type parameter.
 - **Moves and reshapes in separate phases.** Phases 1, 3 and 4b are
-  moves. Phases 2, 4a, 5 and 6 reshape. Reshaping 4a in place means the
-  API comes from goreview's real code, not a guess.
+  moves. Phases 2, 4a, 5, 10 and 11 reshape; 6 to 9 are new. Reshaping
+  4a in place means the API comes from goreview's real code, not a
+  guess.
+- **Views, not data.** The framework gives a set of views: the menu
+  bar, the status bar, detail modals, the table, forms and export.
+  They define what an app can show without drawing its own widgets.
+  The framework never sees an app's types. The app turns its data into
+  the views' terms: columns of a kind, rows of values, fields of a
+  form, links that name what they point to. A view the framework lacks,
+  the app draws itself, as goreview draws its code view. When a second
+  app wants the same view, it moves into the framework.
+- **Values carry their own sorting.** A decimal from the app's own
+  number type reaches the table as its text and a value to sort by, so
+  the framework needs no decimal library.
 - **The example app keeps the framework honest.** It grows each phase, from
   phase 3 on, so a missing piece shows while that phase is still open.
 
@@ -446,10 +588,20 @@ Differences from the plan:
 - **Syntax highlighting.** If the second app shows code, `syntax/` and
   its colours move into the framework.
 - **A module of its own**, once a second app uses the framework.
+- **Pages** with back and forward, for when modals on modals are not
+  enough. A page replaces the window's content, where an overlay is
+  drawn over it.
+- **Nested tables** in an expanded row, with their own columns, sorting
+  and marks. Groups that fold and links to a modal cover the first
+  iteration.
+- **Excel export.** It needs a library; the app can add it rather than
+  the framework.
 
 ## Open questions
-None. What the second app needs is for the gate to settle, when it
-becomes relevant.
+1. **Settings in the first iteration:** does the app need its own
+   settings file (theme, scale, last environment), or does the
+   backend's configuration cover it? Decided after the first versions;
+   if it does, phase 11 moves up.
 
 ## Decisions
 1. **Name: `coreframe`.** It doesn't shadow ebiten's `frame` locals,
@@ -467,6 +619,21 @@ becomes relevant.
    is relevant, the work stops after phase 3.
 5. **Polls run in every state** (phase 4a), with no "runs while
    blocked" flag. See Polls under Design notes.
+6. **The second app lives on a branch** of its backend's repository and
+   imports this module by commit until it is split out. `coreframe`
+   stays in this module for now.
+7. **The framework defines the views; the app gives the data.** See
+   Views, not data under Design notes.
+8. **Modals before pages.** A link opens a modal, and modals stack.
+   Pages wait until modals prove too little (see Later).
+9. **Export as Markdown too**, beside JSON, CSV and text.
+10. **Thousands of rows**, sorted and filtered in memory.
+11. **The status bar is the framework's**, beside the menu bar.
+12. **The menu works by keyboard** from the start: Alt and a letter,
+    F10, the arrows.
+13. **Expanded rows show label and value pairs,** and groups fold.
+    Nested tables wait until the first versions show a need (see
+    Later).
 
 ## Revision history
 - 2026-12-09: First draft, from a read of the code.
@@ -508,3 +675,14 @@ becomes relevant.
 - 2026-12-09: Phase 1 built.
 - 2026-12-09: Phase 2 built.
 - 2026-12-09: Phase 3 built. Work now waits at the gate.
+- 2026-12-10: The second app's first iteration is described. New phases
+  for the menu bar, pages, the table, forms and export. Commands split:
+  actions and the menu bar come first, the command line later. Settings
+  become phase 11.
+- 2026-12-10: Answers. Links open modals, and pages move to Later.
+  Export adds Markdown. Thousands of rows. The status bar is the
+  framework's, in phase 5 with the menu bar, which works by keyboard.
+  Settings wait for the first versions.
+- 2026-12-10: Expanded rows show label and value pairs; groups fold.
+  Nested tables move to Later.
+- 2026-12-10: "Second app" confirmed; the gate is passed.
