@@ -91,7 +91,7 @@ func (app *app) finishReply(reply string, send bool) {
 		return
 	}
 	client := app.pull.client
-	app.runBlocked("Sending the reply",
+	app.window.RunBlocked("Sending the reply",
 		func() error { return client.Reply(thread.ID, reply) },
 		func(err error) {
 			if err != nil {
@@ -140,7 +140,7 @@ func (app *app) resolveThread(thread github.Thread, resolved bool) {
 	if !resolved {
 		message, done = "Unresolving the thread", "Thread unresolved"
 	}
-	app.runBlocked(message,
+	app.window.RunBlocked(message,
 		func() error { return client.Resolve(thread.ID, resolved) },
 		func(err error) {
 			if err != nil {

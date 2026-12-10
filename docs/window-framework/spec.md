@@ -522,6 +522,46 @@ Differences from the plan:
   line.** The old switch left out the theme editor, and wasn't called
   while the command line was open.
 
+### Phase 4b — Move (done)
+- **`coreframe.Window`** is the ebiten game. The app sets `UI`, `Theme`,
+  `Face`, `Scale`, `Effect` and `OnUpdate`, and adds its parts with
+  `AddOverlay`, `AddEscape` (handlers made by `Closes`), `AddKeyTaker`,
+  `AddOpener` and `AddPoll`. `Notices` is a field; goreview's code view
+  points at it.
+- **Each tick:** the polls, then the work `RunBlocked` started, then the
+  blocked screen, the openers, the top overlay, Ctrl+Q and Escape, the
+  app's `OnUpdate(typing)`, the UI, and the text cursor.
+- **Blocks:** `Block`, `EndBlock`, `ShownBlock`, `BlockedMessage`,
+  `CancelBlock`, `AsideBlock`, `RunBlocked`, `Working`, with
+  `BlockOptions{Cancel, Aside, Detail}`.
+- **Also moved:** the effects, the creature, and the blocked screen's
+  drawing, with their tests. `Bounds` replaces goreview's `screenSize`,
+  and `Quit` its `quitting`.
+- **goreview** keeps `updateWindow` (the settings and help keys, its
+  panels, and pausing the view's keys), and registers its overlays,
+  Escape handlers, key takers and polls on the window. The command
+  line's keys are an opener.
+- **The example app** runs on `Window`. It gains an About overlay that
+  Escape closes, and a Work button that blocks the window for three
+  seconds, with Escape cancelling it through a poll.
+- **Tests:** the window's own, with fake overlays: the queue of blocks,
+  ending by handle, aside, `RunBlocked` and "Still busy", polls in every
+  state, the top overlay, openers, Escape's order, quitting. goreview
+  keeps its Escape tests on the real panels. The example's test opens
+  the overlay and cancels the work.
+
+Differences from the plan:
+- **The window is in the `coreframe` package itself**, as Decision 1's
+  `coreframe.Window` has it, not in a folder of its own.
+- **Ctrl+Q and Escape now come before the settings and help keys.**
+  Those are goreview's and run in `OnUpdate`, after the window's own
+  keys. Only a press of Escape and Ctrl+, in the same tick could tell.
+- **`AddOpener` is new.** The command line opens on keys while the
+  window takes input, and must take the input that same tick, so its
+  keys can't wait for `OnUpdate`, which runs after the overlays.
+- **`Quitting` and `Working` were added for tests**, which check that
+  the quit action and sends work without running the loop.
+
 ## Visible changes
 - **Phase 4a, polls.** An index, discussion, detection or viewed result
   can now land while the window is blocked, under the blocked screen.
@@ -742,3 +782,4 @@ Differences from the plan:
   Nested tables move to Later.
 - 2026-12-10: "Second app" confirmed; the gate is passed.
 - 2026-12-10: Phase 4a built.
+- 2026-12-10: Phase 4b built.

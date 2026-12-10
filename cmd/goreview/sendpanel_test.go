@@ -111,9 +111,9 @@ func reviewCall(t *testing.T, calls string) (string, []byte) {
 func waitForWork(t *testing.T, application *app) {
 	t.Helper()
 	deadline := time.Now().Add(10 * time.Second)
-	for application.working != nil {
+	for application.window.Working() {
 		require.True(t, time.Now().Before(deadline), "the work did not finish")
-		application.pollWork()
+		require.NoError(t, application.window.Update()) // a tick: the polls run
 		time.Sleep(5 * time.Millisecond)
 	}
 }
@@ -133,16 +133,16 @@ func TestSendAReview(t *testing.T) {
 	application.sender.kind = 1 // approve
 	application.sender.input.SetText("Looks good")
 	application.sendReview("Looks good")
-	assert.Nil(t, application.working, "a verdict waits for Enter again")
+	assert.False(t, application.window.Working(), "a verdict waits for Enter again")
 	assert.Contains(t, application.sender.title.Label, "Enter again to approve #7")
 	application.updateSend() // Enter let go
 	application.sendReview("Looks good")
-	assert.Equal(t, "Sending the review to #7", application.blockedMessage())
-	application.cancelBlock() // Escape
-	assert.Equal(t, "Sending the review to #7", application.blockedMessage(), "a send can't be cancelled")
+	assert.Equal(t, "Sending the review to #7", application.window.BlockedMessage())
+	application.window.CancelBlock() // Escape
+	assert.Equal(t, "Sending the review to #7", application.window.BlockedMessage(), "a send can't be cancelled")
 	waitForWork(t, application)
 
-	assert.Empty(t, application.blockedMessage())
+	assert.Empty(t, application.window.BlockedMessage())
 	assert.False(t, application.sendOpen(), "closed once sent")
 	called, input := reviewCall(t, calls)
 	assert.Contains(t, called, "repos/owner/repo/pulls/7/reviews")
@@ -192,12 +192,12 @@ func TestSendConfirmsAVerdict(t *testing.T) {
 			application.sender.input.SetText("Looks good")
 			application.sendReview("Looks good")
 			if test.between != nil {
-				require.Nil(t, application.working, "not on the first Enter")
+				require.False(t, application.window.Working(), "not on the first Enter")
 				test.between(application)
 				application.sendReview(application.sender.input.Text().String())
 			}
-			assert.Equal(t, test.sent, application.working != nil)
-			if application.working != nil {
+			assert.Equal(t, test.sent, application.window.Working())
+			if application.window.Working() {
 				waitForWork(t, application)
 			}
 		})
@@ -213,7 +213,7 @@ func TestSendRefusesNothing(t *testing.T) {
 	application, _ := sendApp(t)
 	application.openSend()
 	application.sendReview(" ")
-	assert.Nil(t, application.working, "no notes and no message: nothing sent")
+	assert.False(t, application.window.Working(), "no notes and no message: nothing sent")
 	assert.True(t, application.sendOpen())
 }
 
@@ -272,7 +272,7 @@ func TestReplyToAThread(t *testing.T) {
 
 	application.finishReply("Fixed.", true)
 	assert.False(t, application.replyOpen())
-	assert.Equal(t, "Sending the reply", application.blockedMessage())
+	assert.Equal(t, "Sending the reply", application.window.BlockedMessage())
 	waitForWork(t, application)
 	assert.True(t, calledWith(t, calls, "addPullRequestReviewThreadReply"))
 	assert.True(t, calledWith(t, calls, "body=Fixed."))
@@ -282,7 +282,7 @@ func TestCancelledReplySendsNothing(t *testing.T) {
 	application, calls, _ := threadApp(t, false)
 	application.openReply(application.pull.discussion.Threads[0])
 	application.finishReply("Never mind", false)
-	assert.Nil(t, application.working)
+	assert.False(t, application.window.Working())
 	assert.False(t, calledWith(t, calls, "addPullRequestReviewThreadReply"))
 }
 

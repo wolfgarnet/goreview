@@ -162,7 +162,7 @@ func TestQuitAction(t *testing.T) {
 			action.Run()
 		}
 	}
-	assert.True(t, application.quitting)
+	assert.True(t, application.window.Quitting())
 }
 
 func TestCommandLineOpensWithTheLastQuery(t *testing.T) {

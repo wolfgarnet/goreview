@@ -446,7 +446,7 @@ func (app *app) actions() []codeview.Action {
 			)
 		}
 	}
-	return append(actions, codeview.Action{Name: "Quit goreview", Key: "ctrl+q", Run: func() { app.quitting = true }})
+	return append(actions, codeview.Action{Name: "Quit goreview", Key: "ctrl+q", Run: app.window.Quit})
 }
 
 // commandLineOpen says whether the box is open.
@@ -602,11 +602,7 @@ func (app *app) listLineHeight() float64 {
 
 // windowBounds is the window's area in the screen's pixels.
 func (app *app) windowBounds() image.Rectangle {
-	if app.screenSize != (image.Point{}) {
-		return image.Rectangle{Max: app.screenSize}
-	}
-	width, height := ebiten.WindowSize()
-	return image.Rect(0, 0, int(float64(width)*app.scale), int(float64(height)*app.scale))
+	return app.window.Bounds()
 }
 
 // drawCommandLine draws the box over everything, the window dimmed under

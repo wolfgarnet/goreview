@@ -18,6 +18,7 @@ import (
 
 	"github.com/wolfgarnet/goreview/ask"
 	"github.com/wolfgarnet/goreview/codeview"
+	"github.com/wolfgarnet/goreview/coreframe"
 	"github.com/wolfgarnet/goreview/diff"
 	"github.com/wolfgarnet/goreview/review"
 	"github.com/wolfgarnet/goreview/session"
@@ -52,8 +53,10 @@ func askApp(t *testing.T, agent ask.Agent) *app {
 	reviewed.UseNotes(memoryNotes{})
 	result := &app{scale: 1, title: "HEAD"}
 	result.startTheme(themes.Dark)
+	result.window = &coreframe.Window{Scale: 1}
+	result.notices = &result.window.Notices
 	result.view = codeview.New(reviewed, face.(*text.GoTextFace), 1, codeview.DefaultSettings)
-	result.notices = result.view.Notices
+	result.view.Notices = result.notices
 	result.view.ShowFile(0)
 	result.right = widget.NewContainer()
 	result.loader = &session.Loader{Directory: t.TempDir()}

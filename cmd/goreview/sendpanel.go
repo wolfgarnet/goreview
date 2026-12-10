@@ -215,7 +215,7 @@ func (app *app) sendReview(message string) {
 	app.showSendTitle()
 	plan, client, opened, folder := panel.plan, pull.client, pull.opened, pull.folder
 	sent := plan.review(panel.head, kind, message)
-	app.runBlocked(fmt.Sprintf("Sending the review to #%d", opened.Pull.Number),
+	app.window.RunBlocked(fmt.Sprintf("Sending the review to #%d", opened.Pull.Number),
 		func() error { return client.SendReview(opened.Pull, sent) },
 		func(err error) {
 			if err != nil {

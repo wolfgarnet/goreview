@@ -35,27 +35,27 @@ func waitForFetch(t *testing.T, application *app) {
 func TestSwitchingBlocksUntilFetched(t *testing.T) {
 	application := fetchingApp(t)
 	application.switchPull(8)
-	assert.Equal(t, "Fetching #8", application.blockedMessage(), "no input while it loads")
+	assert.Equal(t, "Fetching #8", application.window.BlockedMessage(), "no input while it loads")
 
 	waitForFetch(t, application)
-	assert.Empty(t, application.blockedMessage())
+	assert.Empty(t, application.window.BlockedMessage())
 	assert.Equal(t, 7, application.pull.opened.Pull.Number, "a failed fetch keeps the one open")
 }
 
 func TestReloadFetchesInTheBackground(t *testing.T) {
 	application := fetchingApp(t)
 	application.reload()
-	assert.Equal(t, "Fetching #7", application.blockedMessage())
+	assert.Equal(t, "Fetching #7", application.window.BlockedMessage())
 	waitForFetch(t, application)
-	assert.Empty(t, application.blockedMessage())
+	assert.Empty(t, application.window.BlockedMessage())
 }
 
 func TestCancelDropsTheFetch(t *testing.T) {
 	application := fetchingApp(t)
 	application.switchPull(8)
 	results := application.pull.fetching
-	application.cancelBlock() // Escape
-	assert.Empty(t, application.blockedMessage())
+	application.window.CancelBlock() // Escape
+	assert.Empty(t, application.window.BlockedMessage())
 	assert.Equal(t, "Cancelled", application.notices.Notice())
 
 	result := <-results // the fetch still ends, but no one takes it

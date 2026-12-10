@@ -12,6 +12,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 
 	"github.com/wolfgarnet/goreview/codeview"
+	"github.com/wolfgarnet/goreview/coreframe"
 	"github.com/wolfgarnet/goreview/coreframe/markdown"
 	"github.com/wolfgarnet/goreview/coreframe/widgets"
 	"github.com/wolfgarnet/goreview/github"
@@ -42,7 +43,7 @@ type pullRequest struct {
 	// with the window blocked by fetchBlock.
 	fetching       chan fetchResult
 	fetchingNumber int
-	fetchBlock     *block
+	fetchBlock     *coreframe.Block
 	// detected says the pull request was found for the branch reviewed
 	// with plain goreview (github.detect): it adds its header, threads and
 	// checks, and leaves the diff, navigation and last review alone.
@@ -301,7 +302,7 @@ func (app *app) fetchPull(number int, reload bool) {
 	pull := app.pull
 	results := make(chan fetchResult, 1)
 	pull.fetching, pull.fetchingNumber = results, number
-	pull.fetchBlock = app.startBlock(fmt.Sprintf("Fetching #%d", number), blockOptions{cancel: func() {
+	pull.fetchBlock = app.window.Block(fmt.Sprintf("Fetching #%d", number), coreframe.BlockOptions{Cancel: func() {
 		app.cancelFetch()
 		app.notices.Notify("Cancelled")
 	}})
@@ -362,7 +363,7 @@ func (app *app) pollPull() {
 	select {
 	case result := <-pull.fetching:
 		pull.fetching = nil
-		app.endBlock(pull.fetchBlock)
+		app.window.EndBlock(pull.fetchBlock)
 		if result.reload {
 			app.finishRefresh(result)
 			return

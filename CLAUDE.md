@@ -35,7 +35,8 @@ syntax/        highlighting: Go and JSON our own, the rest through chroma
 themes/        goreview's colours on top of coreframe/look; the built-in themes
 sample.go      embeds goreview.sample.yaml for the settings' comments
 docs/          living specs
-coreframe/     window framework; imports nothing of goreview's
+coreframe/     window framework; imports nothing of goreview's. Window:
+               the loop, overlays, Escape, polls, blocks, effects
   atomicfile/  files written whole or not at all
   clip/        clipboard
   palette/     fuzzy matching for the command line

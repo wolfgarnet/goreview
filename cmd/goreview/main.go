@@ -28,14 +28,12 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	stdimage "image"
 	"log"
 	"os"
 	"os/exec"
 	"path"
 	"path/filepath"
 	"strings"
-	"time"
 	"unicode/utf8"
 
 	"github.com/ebitenui/ebitenui"
@@ -47,9 +45,9 @@ import (
 	"github.com/wolfgarnet/goreview/ask"
 	"github.com/wolfgarnet/goreview/codeview"
 	"github.com/wolfgarnet/goreview/config"
+	"github.com/wolfgarnet/goreview/coreframe"
 	"github.com/wolfgarnet/goreview/coreframe/clip"
 	"github.com/wolfgarnet/goreview/coreframe/fonts"
-	"github.com/wolfgarnet/goreview/coreframe/keys"
 	"github.com/wolfgarnet/goreview/coreframe/look"
 	"github.com/wolfgarnet/goreview/coreframe/markdown"
 	"github.com/wolfgarnet/goreview/coreframe/notice"
@@ -161,6 +159,7 @@ func main() {
 	app.exportPath = filepath.Join(folder, "notes.md")
 	app.view.OnReload = app.reload
 	app.face = &listFace
+	app.window.Face = &listFace
 	app.newCommitPicker(&listFace)
 	app.view.OnStepCommit = app.stepCommit
 	agent, agentErr := ask.Choose(settings.AI.Agent, settings.AI.Command, exec.LookPath)
@@ -202,7 +201,7 @@ func main() {
 	}
 	ebiten.SetWindowSize(1600, 1000)
 	ebiten.SetWindowResizingMode(ebiten.WindowResizingModeEnabled)
-	err = ebiten.RunGame(app)
+	err = ebiten.RunGame(app.window)
 	app.stopAgents()
 	if err != nil {
 		log.Fatal(err)
@@ -211,8 +210,9 @@ func main() {
 
 type app struct {
 	ui *ebitenui.UI
-	// effects draws the theme's effect over each frame.
-	effects effects
+	// window runs the app: the polls, overlays, Escape, blocks, effects
+	// and notices.
+	window  *coreframe.Window
 	scale   float64
 	view    *codeview.CodeView
 	list    *widget.List
@@ -227,21 +227,9 @@ type app struct {
 	asker *askPanel
 	// banner is the row above the code: the pull request's header, or empty.
 	banner *widget.Container
-	// blocks are the window waiting on work, oldest first: no input
-	// reaches it while any is up. working is the work runBlocked waits
-	// for.
-	blocks  []*block
-	working *work
-	// notices are the footer's notice and problem; the code view draws
-	// them.
+	// notices are the window's notice and problem; the code view draws
+	// them in its footer.
 	notices *notice.Board
-	// overlays are drawn over the window, lowest first; escapes close
-	// things on Escape, first taker first; keyTakers are the panels that
-	// take typing; polls take what background work finished, each tick.
-	overlays  []overlay
-	escapes   []escapeHandler
-	keyTakers []func() bool
-	polls     []func()
 	// palette is the theme in use; theme reads it, colour by colour, each
 	// time a colour is used, so the window follows a switch. The view
 	// keeps its own copy.
@@ -254,13 +242,6 @@ type app struct {
 	commands *commandLine
 	// grouper shows the changes by group.
 	grouper *grouper
-	// quitting ends the program at the next update.
-	quitting bool
-	// quitArmed is when Escape last found nothing to close: a second press
-	// soon after quits, so a double tap to close one thing does not.
-	quitArmed time.Time
-	// screenSize is the screen in pixels, as Layout last gave it.
-	screenSize stdimage.Point
 	// listCharacter is the width of a character in the lists' font.
 	listCharacter float64
 	// pull is the pull request under review, or nil.
@@ -325,8 +306,16 @@ func newApp(reviewed *review.Review, codeFace *text.GoTextFace, listFace *text.F
 		)),
 	)
 
+	result.window = &coreframe.Window{Scale: scale, Theme: &result.theme.Theme, OnUpdate: result.updateWindow}
+	result.window.Effect = func() look.Effect {
+		if !result.settings.Display.Effects {
+			return look.Effect{}
+		}
+		return result.palette.Effect
+	}
+	result.notices = &result.window.Notices
 	result.view = codeview.New(reviewed, codeFace, scale, viewSettings)
-	result.notices = result.view.Notices
+	result.view.Notices = result.notices
 	result.list = result.newFileList(listFace)
 
 	result.setEntries(reviewed)
@@ -384,6 +373,7 @@ func newApp(reviewed *review.Review, codeFace *text.GoTextFace, listFace *text.F
 	// Tab is the text editors' own (it types a tab), not a move between
 	// widgets: nothing in the window is reached by Tab.
 	result.ui = &ebitenui.UI{Container: root, DisableDefaultFocus: true}
+	result.window.UI = result.ui
 	result.registerOverlays()
 	result.registerEscapes()
 	result.registerKeyTakers()
@@ -588,12 +578,10 @@ func plain(text string) string {
 	return text
 }
 
-// registerPolls lists what takes background work's results, on the UI's
-// goroutine. Every poll runs every tick, whatever the window is doing: a
-// result can land under an overlay or the blocked screen, and work that
-// ends a block always gets to end it.
+// registerPolls adds what takes background work's results, on the UI's
+// goroutine, every tick.
 func (app *app) registerPolls() {
-	app.polls = []func(){
+	for _, poll := range []func(){
 		app.pollIndex,
 		app.pollPull,
 		app.pollDiscussion,
@@ -601,44 +589,18 @@ func (app *app) registerPolls() {
 		app.pollViewed,
 		app.pollGroups,
 		app.pollAsk,
-		app.pollWork,
+	} {
+		app.window.AddPoll(poll)
 	}
 }
 
-func (app *app) Update() error {
-	// Blocked when the tick began: a key pressed then was pressed at the
-	// blocked screen, even when a poll ends the block now.
-	blocked := app.shownBlock() != nil
-	for _, poll := range app.polls {
-		poll()
-	}
-	if blocked || app.shownBlock() != nil {
-		// Loading: the window takes no input, so nothing the reviewer does
-		// meanwhile lands when it is done.
-		app.updateBlocked()
-		return nil
-	}
-	if app.commands != nil && app.topOverlay() == nil {
-		app.watchCommandKeys(app.takesKeys())
-	}
-	if top := app.topOverlay(); top != nil {
-		// The window waits, but the polls ran.
-		top.update()
-		app.updateTextCursor()
-		return nil
-	}
-	typing := app.takesKeys()
+// updateWindow runs each tick the window takes input, before its UI.
+func (app *app) updateWindow(typing bool) {
 	if settingsKeyPressed() {
 		app.openSettingsPage()
 	}
 	if !typing && helpKeyPressed() {
 		app.openHelpPage()
-	}
-	if !typing && keys.ControlPressed(ebiten.KeyQ) {
-		return ebiten.Termination // checks and notes are saved as made
-	}
-	if app.quitting || app.handleEscape() {
-		return ebiten.Termination
 	}
 	app.updatePullList()
 	app.updateSend()
@@ -650,28 +612,6 @@ func (app *app) Update() error {
 	// The view's keys pause while typing goes to the note editor, the search
 	// or the question.
 	app.view.Suspended = typing
-	app.ui.Update()
-	app.updateTextCursor()
-	return nil
-}
-
-func (app *app) Draw(screen *ebiten.Image) {
-	var effect look.Effect
-	if app.settings.Display.Effects {
-		effect = app.palette.Effect
-	}
-	frame := app.effects.target(screen, effect)
-	app.ui.Draw(frame)
-	app.drawOverlays(frame)
-	// Pinned over the overlays: one opened while blocked shows when the
-	// block ends.
-	app.drawBlocked(frame)
-	app.effects.finish(screen, frame, effect, app.scale)
-}
-
-func (app *app) Layout(outsideWidth int, outsideHeight int) (int, int) {
-	app.screenSize = stdimage.Pt(int(float64(outsideWidth)*app.scale), int(float64(outsideHeight)*app.scale))
-	return app.screenSize.X, app.screenSize.Y
 }
 
 // afterTerminator says whether the arguments came after --, so a revision

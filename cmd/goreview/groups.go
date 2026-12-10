@@ -13,6 +13,7 @@ import (
 
 	"github.com/wolfgarnet/goreview/ask"
 	"github.com/wolfgarnet/goreview/codeview"
+	"github.com/wolfgarnet/goreview/coreframe"
 	"github.com/wolfgarnet/goreview/coreframe/markdown"
 	"github.com/wolfgarnet/goreview/coreframe/widgets"
 	"github.com/wolfgarnet/goreview/diff"
@@ -74,7 +75,7 @@ type grouper struct {
 	fresh int
 	// block is the window waiting for the grouping, until it ends or the
 	// reviewer sets it aside; nil when it doesn't wait.
-	block *block
+	block *coreframe.Block
 
 	face   *text.Face
 	toggle *widget.Container
@@ -558,13 +559,13 @@ func (app *app) startGrouping() {
 	app.runGroupsAgent(prompt)
 	app.showByGroup(true)
 	app.refreshToggle()
-	grouper.block = app.startBlock("Grouping the changes with "+app.asker.agent.Name, blockOptions{
-		cancel: app.stopGrouping,
-		aside: func() {
+	grouper.block = app.window.Block("Grouping the changes with "+app.asker.agent.Name, coreframe.BlockOptions{
+		Cancel: app.stopGrouping,
+		Aside: func() {
 			grouper.block = nil
 			app.notices.Notify("Grouping goes on: the line above the list says how far it is · Escape stops it")
 		},
-		detail: func() string {
+		Detail: func() string {
 			return app.groupingActivity() + "\nEnter keeps reviewing while it works · Escape stops it"
 		},
 	})
@@ -692,7 +693,7 @@ func (app *app) pollGroups() {
 	}
 	app.followFocus()
 	if grouper.block != nil && !grouper.running {
-		app.endBlock(grouper.block) // done, failed or stopped
+		app.window.EndBlock(grouper.block) // done, failed or stopped
 		grouper.block = nil
 	}
 	if !grouper.running {

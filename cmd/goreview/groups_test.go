@@ -552,13 +552,13 @@ func TestGroupingBlocksTheWindow(t *testing.T) {
 	folder := t.TempDir()
 	application := groupsApp(t, folder, fakeAgent(t, folder, groupsAnswer))
 	application.startGrouping()
-	assert.Equal(t, "Grouping the changes with fake", application.blockedMessage(), "the window waits")
-	detail := application.shownBlock().options.detail
+	assert.Equal(t, "Grouping the changes with fake", application.window.BlockedMessage(), "the window waits")
+	detail := application.window.ShownBlock().Options.Detail
 	require.NotNil(t, detail)
 	assert.Equal(t, "Thinking\nEnter keeps reviewing while it works · Escape stops it", detail())
 	waitForGroups(t, application)
 	application.pollGroups()
-	assert.Equal(t, "", application.blockedMessage(), "done: the window back")
+	assert.Equal(t, "", application.window.BlockedMessage(), "done: the window back")
 	assert.Equal(t, "Grouped by fake · 1 change placed in Ungrouped", application.groupStatus())
 }
 
@@ -567,23 +567,23 @@ func TestGroupingSetAside(t *testing.T) {
 	application := groupsApp(t, folder, sequenceAgent(t, folder, `{"files": {"a.go": "Raises."}}`, `{"files": {"lib/b.go": "Adds B."}}`, groupsAnswer))
 	application.settings.AI.Groups.MaxPrompt = 1
 	application.startGrouping()
-	assert.Equal(t, "Describing files, 1 of 2 · thinking", strings.Split(application.shownBlock().options.detail(), "\n")[0])
+	assert.Equal(t, "Describing files, 1 of 2 · thinking", strings.Split(application.window.ShownBlock().Options.Detail(), "\n")[0])
 
-	application.asideBlock() // Enter
-	assert.Equal(t, "", application.blockedMessage())
+	application.window.AsideBlock() // Enter
+	assert.Equal(t, "", application.window.BlockedMessage())
 	assert.True(t, application.grouper.running, "it goes on behind")
 	assert.Contains(t, application.groupStatus(), "Grouping…", "the line above the list says how far")
 	waitForGroups(t, application)
-	assert.Equal(t, "", application.blockedMessage(), "and the window isn't blocked when it ends")
+	assert.Equal(t, "", application.window.BlockedMessage(), "and the window isn't blocked when it ends")
 }
 
 func TestGroupingStoppedFromTheModal(t *testing.T) {
 	folder := t.TempDir()
 	application := groupsApp(t, folder, ask.Agent{Name: "slow", Arguments: func(string) []string { return []string{"sh", "-c", "sleep 5"} }})
 	application.startGrouping()
-	require.NotNil(t, application.shownBlock().options.cancel)
-	application.cancelBlock() // Escape
-	assert.Empty(t, application.blockedMessage())
+	require.NotNil(t, application.window.ShownBlock().Options.Cancel)
+	application.window.CancelBlock() // Escape
+	assert.Empty(t, application.window.BlockedMessage())
 	assert.False(t, application.grouper.running)
 	assert.Equal(t, "Grouping stopped", application.groupStatus())
 }
