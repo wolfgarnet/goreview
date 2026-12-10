@@ -650,6 +650,58 @@ Differences from the plan:
 - **Copying was added**, as the second app's investigating mostly means
   copying IDs elsewhere.
 
+### Phase 7 — Table (done)
+- **`coreframe/table`:** `Column`s of a `Kind` (text, date, time,
+  integer, decimal, float, ID), and `Row`s of `Cell`s. A cell is its
+  text, and a number or a time to sort and add by; `DecimalCell` takes
+  the app's text and a float, so the app's own decimal type never
+  reaches the framework. A column with `Link` makes its cells links;
+  `LinkID` lets a cell show a short ID and link by the long one.
+- **Drawn by hand:** only the lines on show are drawn. Sorting, the
+  filter and grouping build a list of lines again over every row; 20 000
+  rows take well under a second in the test.
+- **Lines:** the names on top, with the sort's arrow; a footer of rows
+  shown and marked, and the filter. Numbers line up right. Long texts
+  are cut with …; a column is at most 48 characters, scrolled sideways
+  when wider than the window.
+- **Keys:** ↑ ↓, Page Up and Down, Home and End move; ← → pick a column,
+  and left of the first the whole row; Enter opens the picked cell's
+  link, else opens or closes the row, or a group. Space marks and moves
+  on, Ctrl+A marks every row shown. s sorts by the picked column, up,
+  down, then not; g groups by it, or ungroups; + and - open and close
+  every group. / types the filter; Escape clears it. Ctrl+C copies the
+  cell, or the row with tabs between cells.
+- **Mouse:** a click on a name sorts; a click on a cell picks it, and
+  opens it only when it is a link; a click in the gutter picks the whole
+  row, so Ctrl+C copies it, and on the mark marks the row, on the arrow
+  opens it; a click on a group folds it. The wheel scrolls, sideways
+  with Shift.
+- **Filter:** rows containing the text, ignoring case, in any column;
+  `name:text` looks in one column.
+- **Groups:** a header per group, "Market: North · 12 rows", on the
+  header colour, with the sums of the
+  columns marked `Sum`, written with as many decimals as their values.
+  Rows are sorted within each group.
+- **The example:** 2000 made-up sales, a fruit's link opening its
+  details, each row opening to its takings and the plant, linked.
+- **Tests:** sorting by each kind, the filter, groups and sums, folding,
+  keys, typed keys, the cursor keeping its row, the mouse, Escape, the
+  footer, cutting, 20 000 rows; the example's link from a sale.
+
+Differences from the plan:
+- **The table gets its keys whenever no text box or overlay has
+  them.** One table per window for now; a table in a modal, or two
+  side by side, will need focus.
+- **Marks are by the row's place in the rows given**, and go when the
+  rows are replaced.
+- **No menu items for the table** in the example; its keys are on the
+  help page.
+- **After a try in the window:** a click on a plain cell opened and
+  closed its row, so picking cells kept changing the rows; it now only
+  picks. The gutter picks the whole row, which could not be picked by
+  mouse before. A group's header said only "(2)" and now says what it
+  groups by. Enter no longer repeats while held.
+
 ## Visible changes
 - **Phase 4a, polls.** An index, discussion, detection or viewed result
   can now land while the window is blocked, under the blocked screen.
@@ -873,3 +925,4 @@ Differences from the plan:
 - 2026-12-10: Phase 4b built.
 - 2026-12-10: Phase 5 built.
 - 2026-12-10: Phase 6 built.
+- 2026-12-10: Phase 7 built.
