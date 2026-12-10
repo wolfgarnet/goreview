@@ -48,6 +48,7 @@ import (
 	"github.com/wolfgarnet/goreview/coreframe"
 	"github.com/wolfgarnet/goreview/coreframe/clip"
 	"github.com/wolfgarnet/goreview/coreframe/fonts"
+	"github.com/wolfgarnet/goreview/coreframe/help"
 	"github.com/wolfgarnet/goreview/coreframe/look"
 	"github.com/wolfgarnet/goreview/coreframe/markdown"
 	"github.com/wolfgarnet/goreview/coreframe/notice"
@@ -275,7 +276,7 @@ type app struct {
 	// settingModal edits a setting over the page, nil when closed.
 	settingModal *settingModal
 	// helpPage lists every key, over the window.
-	helpPage *helpPage
+	helpPage *help.Page
 	// left holds the commit picker, when the range has one, and the files.
 	left   *widget.Container
 	picker *commitPicker
@@ -599,8 +600,8 @@ func (app *app) updateWindow(typing bool) {
 	if settingsKeyPressed() {
 		app.openSettingsPage()
 	}
-	if !typing && helpKeyPressed() {
-		app.openHelpPage()
+	if !typing && help.KeyPressed() {
+		app.helpPage.Open()
 	}
 	app.updatePullList()
 	app.updateSend()

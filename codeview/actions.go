@@ -1,21 +1,15 @@
 package codeview
 
-// Action is something the reviewer can do, found by name in the command
-// line: its key as the help writes it, and what it does.
-type Action struct {
-	Name string
-	Key  string
-	Run  func()
-}
+import "github.com/wolfgarnet/goreview/coreframe"
 
 // Actions are the view's actions possible now: those needing a file, a
 // change in focus, a selection or a host hook are left out without one.
 // The view's keys call the same methods, so an action and its key agree.
-func (view *CodeView) Actions() []Action {
-	var actions []Action
+func (view *CodeView) Actions() []coreframe.Action {
+	var actions []coreframe.Action
 	add := func(possible bool, name string, key string, run func()) {
 		if possible {
-			actions = append(actions, Action{Name: name, Key: key, Run: run})
+			actions = append(actions, coreframe.Action{Name: name, Key: key, Run: run})
 		}
 	}
 	hasFile := view.file != nil

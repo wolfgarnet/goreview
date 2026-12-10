@@ -562,6 +562,58 @@ Differences from the plan:
 - **`Quitting` and `Working` were added for tests**, which check that
   the quit action and sends work without running the loop.
 
+### Phase 5 — Actions, menu bar and status bar (done)
+- **`coreframe.Action`** (`Name`, `Key`, `Run`) replaces
+  `codeview.Action`. The code view's `Actions` and goreview's command
+  line use it.
+- **`coreframe/help`:** the page, its filter and `Text`, from
+  goreview's. The app gives it `[]help.Section`; `Overlay` registers it,
+  and `KeyPressed` is ? or F1. goreview keeps only its sections. The
+  bracket escape moved to `markdown.KeepBrackets`, which the theme editor
+  uses too.
+- **`coreframe/menu`:** `Bar`, a widget for the top of the layout, with
+  `Menu` and `Item` (an action, a submenu, or a separator). `Register`
+  adds the open menu as an overlay and its keys as an opener. Keys: Alt
+  and the letter marked by & (else the first), F10 for the first menu,
+  the arrows, Enter, Escape for one level. Mouse: a press on a name
+  opens, hovering moves between menus and opens submenus, a press and
+  release runs, a press outside closes. Hovering acts only when the
+  mouse moves, so it doesn't undo what the keys picked. A submenu with
+  no room on the right opens on the left.
+  - **Letters in an open menu:** an item's letter (marked by &, else
+    its first) is underlined; typing it runs the item or opens its
+    submenu, and with several items sharing it, picks the next of them.
+    Letters here are matched as typed, so æ, ø and å work.
+  - **A tap of Alt** (pressed and let go with nothing else) lights the
+    bar: a menu's letter, or Down or Enter on the menu lit, opens it;
+    Left and Right light another; Escape, Alt again, or a click
+    elsewhere puts it out.
+- **`coreframe/status`:** `Bar`, a widget for the bottom, with `Left`,
+  `Right` and optional `Notices`: a problem, then a fresh notice, take
+  the left's place. The bar ticks the notices it shows.
+- **The example** has both bars: File (Press, Work, Quit) and View
+  (About, and a Fruit submenu that picks from the list), and a status
+  bar with the fruit picked and the window's notices.
+- **Tests:** the help's text, filter and columns; the menu's letters,
+  picking past separators, keys, mouse, a resting mouse, registering as
+  an overlay, letters in an open menu, shared letters, the Alt tap and
+  the lit bar; the status bar's order of problem, notice and text; the
+  example's menu and status bar.
+
+Differences from the plan:
+- **Menus and the status bar are packages of their own**, not part of
+  `Window`. They are widgets the app lays out, and they use `Window`
+  only through `Register` and `Notices`.
+- **Alt and a letter uses the key's place** on a US keyboard, as ebiten
+  reports keys by place. On layouts that move letters, such as Y and Z
+  on German keyboards, the underlined letter and the key differ. F10
+  works everywhere.
+- **Letters in open menus and the Alt tap were added** after a try in
+  the window, where a plain F was expected to open File.
+- **No disabled items yet.** An app leaves out what it can't do now, as
+  goreview's actions do. A menu that greys items out instead is for when
+  the second app needs it.
+
 ## Visible changes
 - **Phase 4a, polls.** An index, discussion, detection or viewed result
   can now land while the window is blocked, under the blocked screen.
@@ -783,3 +835,4 @@ Differences from the plan:
 - 2026-12-10: "Second app" confirmed; the gate is passed.
 - 2026-12-10: Phase 4a built.
 - 2026-12-10: Phase 4b built.
+- 2026-12-10: Phase 5 built.

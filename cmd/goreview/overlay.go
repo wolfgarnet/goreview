@@ -30,12 +30,7 @@ func (app *app) registerOverlays() {
 		Draw:    app.drawSettingModal,
 		TextBox: func(point stdimage.Point) bool { return widgets.TextBoxAt(app.settingModal.ui.Container, point) },
 	})
-	window.AddOverlay(coreframe.Overlay{
-		Open:    app.helpPageOpen,
-		Update:  app.updateHelpPage,
-		Draw:    app.drawHelpPage,
-		TextBox: func(point stdimage.Point) bool { return widgets.TextBoxAt(app.helpPage.ui.Container, point) },
-	})
+	window.AddOverlay(app.helpPage.Overlay())
 	window.AddOverlay(coreframe.Overlay{
 		Open:    app.commandLineOpen,
 		Update:  app.updateCommandLine,

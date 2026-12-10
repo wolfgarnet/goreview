@@ -36,13 +36,16 @@ themes/        goreview's colours on top of coreframe/look; the built-in themes
 sample.go      embeds goreview.sample.yaml for the settings' comments
 docs/          living specs
 coreframe/     window framework; imports nothing of goreview's. Window:
-               the loop, overlays, Escape, polls, blocks, effects
+               the loop, overlays, Escape, polls, blocks, effects; Action
   atomicfile/  files written whole or not at all
   clip/        clipboard
   palette/     fuzzy matching for the command line
   markdown/    Markdown as coloured text (BBCode)
   look/        window colours: theme, names, expressions, picker, effects
   notice/      the window's notice and problem, and how long a notice shows
+  help/        a page of an app's keys, in sections, with a filter
+  menu/        the menu bar: menus of actions, submenus, mouse and keys
+  status/      the status bar: the app's state, or a notice or problem
   fonts/       Go Mono in its four styles
   keys/        shortcuts by physical key, characters as typed
   widgets/     house-style lists, buttons, tooltips, modal, resizable panes

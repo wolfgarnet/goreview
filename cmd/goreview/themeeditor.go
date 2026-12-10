@@ -18,6 +18,7 @@ import (
 	"github.com/wolfgarnet/goreview/config"
 	"github.com/wolfgarnet/goreview/coreframe/keys"
 	"github.com/wolfgarnet/goreview/coreframe/look"
+	"github.com/wolfgarnet/goreview/coreframe/markdown"
 	"github.com/wolfgarnet/goreview/coreframe/palette"
 	"github.com/wolfgarnet/goreview/coreframe/textedit/editor"
 	"github.com/wolfgarnet/goreview/coreframe/widgets"
@@ -477,7 +478,7 @@ func (app *app) themeRowLabel(row *themeRow) string {
 	theme := editorPage.made
 	dim := "[color=" + hexColour(theme.Dim) + "]"
 	if row.kind == rowHeading {
-		return dim + escapeBBCode(strings.ToUpper(row.name)) + "[/color]"
+		return dim + markdown.KeepBrackets(strings.ToUpper(row.name)) + "[/color]"
 	}
 	swatch := "   "
 	if colour, ok := themeRowColour(row, theme); ok {
@@ -490,7 +491,7 @@ func (app *app) themeRowLabel(row *themeRow) string {
 	name := fmt.Sprintf("%-22s", themeRowName(row))
 	switch {
 	case row.kind == rowAddPalette || row.kind == rowAddGroup:
-		return "    " + dim + escapeBBCode(themeRowName(row)) + "…[/color]"
+		return "    " + dim + markdown.KeepBrackets(themeRowName(row)) + "…[/color]"
 	case !own:
 		shown := "from the base"
 		if colour, ok := themeRowColour(row, theme); ok {
@@ -513,9 +514,9 @@ func (app *app) themeRowLabel(row *themeRow) string {
 			}
 			shown = "from the base · " + look.FormatStyle(theme.CodeStyle(kind, base))
 		}
-		return swatch + " " + escapeBBCode(name) + dim + escapeBBCode(shown) + "[/color]"
+		return swatch + " " + markdown.KeepBrackets(name) + dim + markdown.KeepBrackets(shown) + "[/color]"
 	}
-	return swatch + " " + escapeBBCode(name) + escapeBBCode(value)
+	return swatch + " " + markdown.KeepBrackets(name) + markdown.KeepBrackets(value)
 }
 
 // themeRowColour is the colour a row gives in a theme, false for rows that
