@@ -702,6 +702,56 @@ Differences from the plan:
   mouse before. A group's header said only "(2)" and now says what it
   groups by. Enter no longer repeats while held.
 
+### Phase 8 — Forms (done)
+- **`coreframe/form`:** a `Form` is a title, `Field`s and the name of
+  what it does. A field has a name, a label, a `Kind` (text, date, ID,
+  integer, decimal, choice), a starting value, a hint shown while it is
+  empty, choices, whether it is needed, and the app's own check.
+  `Form.Check` checks the values together, as a period's end after its
+  start, and names the field to blame.
+- **Checks:** a date as 2026-12-10, an ID without spaces, a whole
+  number, a decimal (a comma taken as a point), one of the choices. A
+  field is checked when it is left and when the form runs; what is wrong
+  shows under it in the problem colour, and typing clears it. The form
+  runs only when every field is right, focusing the first wrong one.
+- **Values:** by field name, as checked, with `Date`, `Integer`,
+  `Decimal` (text with a point, for the app's own decimal type) and
+  `Float`. The modal closes before the app gets them, so the app can
+  open a detail or block the window for its query.
+- **The modal:** drawn by hand, as the detail modals are, so typing
+  needs no ebitenui focus. Tab, Shift+Tab, ↑ ↓ move between fields;
+  ← → Home End Backspace Delete edit; Ctrl+V pastes; in a choice, ← →,
+  space or a letter pick another. Enter runs, Escape cancels. A click
+  focuses a field and puts the cursor there, picks the next choice, or
+  presses a button; a click outside keeps the form, as what was typed
+  would be lost. Characters are ignored for two ticks after opening, so
+  the key that opened the form doesn't land in it.
+- **The example:** a Sales menu (Find… Ctrl+F, Show all, Mark all
+  shown, Clear marks). Find asks for a fruit, a market, a period, at
+  least kilos and a sale, refuses a To before From, shows what it found
+  in the table, says how many in the status bar, and opens again on
+  what was asked last.
+- **Tests:** every check, the values, typing and running, the form's
+  own check, Escape, the mouse, pasted control characters, registering;
+  the example's find.
+
+Differences from the plan:
+- **No ebitenui text inputs.** Hand-drawn fields keep typing in the
+  overlay, away from the gotchas of focus and late characters.
+- **A form-wide check was added**, for fields that depend on each other.
+- **No date picker.** Dates are typed.
+- **After a try in the window:**
+  - **The mouse cursor follows what is under it.** `Overlay.Cursor`
+    and `Window.AddCursor` give a shape by place: the hand over what a
+    click opens or runs (menu names and items, links in details and
+    tables, a form's buttons and choices, a table's column names, group
+    headers, and a row's mark and arrow), the text cursor over a field.
+    While an overlay is open the window now sets the shape every tick:
+    ebitenui puts the arrow back only in its own update, which an
+    overlay skips, so a text cursor stayed after leaving a field.
+  - **Hints are fainter**, between the dim colour and the field's
+    background, so they don't read as typed.
+
 ## Visible changes
 - **Phase 4a, polls.** An index, discussion, detection or viewed result
   can now land while the window is blocked, under the blocked screen.
@@ -926,3 +976,4 @@ Differences from the plan:
 - 2026-12-10: Phase 5 built.
 - 2026-12-10: Phase 6 built.
 - 2026-12-10: Phase 7 built.
+- 2026-12-10: Phase 8 built.
