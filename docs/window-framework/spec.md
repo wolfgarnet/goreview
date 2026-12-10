@@ -617,6 +617,39 @@ Differences from the plan:
   goreview's actions do. A menu that greys items out instead is for when
   the second app needs it.
 
+### Phase 6 — Detail modals (done)
+- **`coreframe/detail`:** a `Detail` is a title and sections of
+  `Field`s, each a label and a value; a value with a `Link` (a kind and
+  an ID) is a link. `Stack` shows details as modals, the top one taking
+  the input. `Register` adds the stack as an overlay.
+- **Following links:** the stack calls the app's `OnLink` with the link,
+  and the app shows what it points to with `Show`, at once or when a
+  query in the background is done. A link in a modal so opens another on
+  top, and Escape, or a press outside the top modal, goes back one. Each
+  modal sits a little down and right of the one under it, which is
+  dimmed.
+- **In a modal:** labels in a dim column, values beside them, wrapped
+  between words; links in the link colour, underlined. ↑ ↓ pick a field
+  (the first link is picked at first), Enter opens its link, Page Up and
+  Down and the wheel scroll, hovering picks, a click on a link opens it.
+  Ctrl+C gives the picked field's value to the app's `OnCopy`.
+- **The example:** a click on a fruit shows its details, with a link to
+  the plant it grows on, whose details link back to its fruit. View has
+  "Details of the fruit picked". Ctrl+C copies a value and says so in
+  the status bar.
+- **Tests:** following links and coming back by keys, copying, the
+  mouse (a click on a link, a press outside), wrapping, registering; the
+  example's links three deep.
+
+Differences from the plan:
+- **Fields only, no tables in a modal yet.** Tables come in phase 7;
+  a modal can then hold one.
+- **The app shows a detail when it has it**, through `OnLink` and
+  `Show`, rather than the stack asking for it and waiting. A query can
+  so run in the background, under a block or not, as the app chooses.
+- **Copying was added**, as the second app's investigating mostly means
+  copying IDs elsewhere.
+
 ## Visible changes
 - **Phase 4a, polls.** An index, discussion, detection or viewed result
   can now land while the window is blocked, under the blocked screen.
@@ -839,3 +872,4 @@ Differences from the plan:
 - 2026-12-10: Phase 4a built.
 - 2026-12-10: Phase 4b built.
 - 2026-12-10: Phase 5 built.
+- 2026-12-10: Phase 6 built.

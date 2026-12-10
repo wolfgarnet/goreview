@@ -46,6 +46,7 @@ coreframe/     window framework; imports nothing of goreview's. Window:
   help/        a page of an app's keys, in sections, with a filter
   menu/        the menu bar: menus of actions, submenus, mouse and keys
   status/      the status bar: the app's state, or a notice or problem
+  detail/      modals of label and value pairs; links open more on top
   fonts/       Go Mono in its four styles
   keys/        shortcuts by physical key, characters as typed
   widgets/     house-style lists, buttons, tooltips, modal, resizable panes
