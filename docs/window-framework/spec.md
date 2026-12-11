@@ -126,9 +126,20 @@ workflows and shipments.
 - **Refresh and history:** run a query again, and go back to recent
   ones.
 
-**Next iterations.** Commands that change data (terminating, rehiring,
-restarting, resending), with a confirmation before each. Possibly the
-command line to jump to an ID.
+**Later iterations.** The app has since added finding employees, an
+employee's users, and commands that change data (terminating and
+rehiring), each behind a write mode and a confirmation. Restarting,
+resending and the command line to jump to an ID may follow. Each
+iteration's needs from the framework are met as their own commits, and
+listed in the app's spec under "Framework needs":
+
+| Need | Met by |
+|---|---|
+| Text to copy and export that differs from the text shown, so personal data reads in full on screen and leaves masked | `Cell.Out`, `Field.Out` |
+| A form's title that wraps, for a confirmation's warnings and question | The form grows to hold its title |
+| A copy icon on an ID, in a table cell and a detail field | `Column.Copy`, `Field.Copy` |
+| Every column of a wide table without scrolling sideways | `Table.SetWrap`: columns in bands, a row a line per band |
+| The wheel scrolling a table of thousands of rows | The cursor is followed only when it moves, not every frame |
 
 **What it needs from the framework,** phase by phase:
 
