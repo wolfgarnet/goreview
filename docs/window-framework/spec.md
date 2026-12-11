@@ -140,6 +140,11 @@ listed in the app's spec under "Framework needs":
 | A copy icon on an ID, in a table cell and a detail field | `Column.Copy`, `Field.Copy` |
 | Every column of a wide table without scrolling sideways | `Table.SetWrap`: columns in bands, a row a line per band |
 | The wheel scrolling a table of thousands of rows | The cursor is followed only when it moves, not every frame |
+| A form field's purpose, as the tool's flag help gives it | `Field.Description`, under the fields while the field has focus |
+| Required fields marked before the form is submitted | A star on the label, explained in the hint line |
+| A question's warnings above a form's fields | `Form.Text` |
+| Escape clearing a table's marks once its filter is clear | The table's Escape; a table with no place on screen takes none |
+| A mode that changes data, impossible to miss | `Bar.Alert`: the status bar in the problem colour |
 
 **What it needs from the framework,** phase by phase:
 
