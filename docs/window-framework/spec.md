@@ -7,6 +7,11 @@ a folder of packages in this repository that imports nothing of
 goreview's. A module of its own can come later. It is named
 `coreframe`; see Decisions 1.
 
+**Where it stands (2026-12-11):** phases 1 to 9 are built and pushed.
+Work stopped there, so the second app can be built on it first; the
+command line (phase 10) and settings (phase 11), both listed below, are
+not in the framework yet. Apps learn it from `coreframe/GUIDE.md`.
+
 The framework gives an app, out of the box:
 
 - A window: HiDPI scale, the Go Mono faces and their styles, the
@@ -1049,3 +1054,13 @@ Differences from the plan:
 - 2026-12-10: Phase 7 built.
 - 2026-12-10: Phase 8 built.
 - 2026-12-10: Phase 9 built.
+- 2026-12-10: Paused after phase 9; phases 10 and 11 wait for the
+  second app. `coreframe/GUIDE.md` added for apps built on the framework.
+- 2026-12-11: After a review of the split and the guide: the guide
+  corrected (a display and cgo are needed; the app gets a module of its
+  own; the example's coverage; the table is not an overlay) and
+  extended (one table per window and its keys, marks and `SetRows`,
+  masking, cancellable work, themes, notices, quitting, the parts' hook
+  shapes). coreframe names `(*widget.List).EntryAt`, which only the
+  ebitenui fork has, so a missing `replace` stops the build. goreview's
+  words taken out of framework comments.
