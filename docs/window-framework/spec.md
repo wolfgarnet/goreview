@@ -151,6 +151,7 @@ listed in the app's spec under "Framework needs":
 | A menu bar and a status bar in the app's brand colour, as Sally green with white text | `menu.Bar` and `status.Bar`'s `Background` and `Text` |
 | A side column that reads apart from what is beside it | `SideWidth.Gap` fills the gap |
 | Buttons that read as a list: clear at rest, filled with rounded corners under the mouse, the one on show lit with a stripe | `widgets.RoundedButtonImage`, `RoundedImage` |
+| Table rows easy to follow: every other row shaded, the row under the mouse lit, a stripe on the cursor's row, groups as bars, links underlined under the mouse | The table draws them from the theme's colours |
 | Only characters the font can draw | `fonts.Missing`, and a test over coreframe's strings |
 | Alt+← and Alt+→ for back and forward through listings | The table leaves keys with Alt to the app; `keys.AltPressed` |
 
