@@ -148,7 +148,8 @@ listed in the app's spec under "Framework needs":
 | A mode that changes data, impossible to miss | `Bar.Alert`: the status bar in the problem colour |
 | Exporting only some of a table's columns | `form.Checklist`, and the export dialog's Columns field over `WriteColumns` |
 | An export dialog that starts from answers kept from an earlier run, and reports each answer to keep | `Dialog.SetLast`, `Dialog.Last`, `Options.Answered` |
-| A menu bar in the app's brand colour, as Sally green with white text | `Bar.Background`, `Bar.Text` |
+| A menu bar and a status bar in the app's brand colour, as Sally green with white text | `menu.Bar` and `status.Bar`'s `Background` and `Text` |
+| A side column that reads apart from what is beside it | `SideWidth.Gap` fills the gap |
 | Only characters the font can draw | `fonts.Missing`, and a test over coreframe's strings |
 | Alt+← and Alt+→ for back and forward through listings | The table leaves keys with Alt to the app; `keys.AltPressed` |
 
