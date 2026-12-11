@@ -1064,3 +1064,18 @@ Differences from the plan:
   shapes). coreframe names `(*widget.List).EntryAt`, which only the
   ebitenui fork has, so a missing `replace` stops the build. goreview's
   words taken out of framework comments.
+- 2026-12-11: The parts' hooks made alike, before another module pins a
+  version: the clipboard is `widgets.Kit.Clipboard`, given once, and
+  parts that copy say so in the window's notices (`OnCopy`, export's
+  `Copy` and the form's `Paste` are gone; `NewDialog` takes the kit).
+  The menu, details, table and forms take
+  `Key(key, coreframe.Modifiers)` and
+  `Pointer(point, pressed, released, coreframe.Modifiers)`, and those
+  that take characters `Typed(rune)`; the help page is driven by `Open`
+  and `Close`. Shortcuts such as Ctrl+C arrive as `Key` with Control
+  held, and with Control held a part acts only on its shortcuts: Ctrl
+  with Backspace or the arrows in a form, the arrows in the table and
+  Escape in details, which acted as without Control, now do nothing.
+  The form's `Type(string)` and `Click` are gone. `textedit/editor`
+  keeps its own. A failed copy is a passing notice, not a problem: a
+  problem stays, and would hide every notice after it.
