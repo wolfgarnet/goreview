@@ -127,9 +127,10 @@ workflows and shipments.
   ones.
 
 **Later iterations.** The app has since added finding employees, an
-employee's users, and commands that change data (terminating and
-rehiring), each behind a write mode and a confirmation. Restarting,
-resending and the command line to jump to an ID may follow. Each
+employee's users, payrolls and payslips, and commands that change data
+(terminating, rehiring and releasing a payslip's registrations), each
+behind a write mode and a confirmation. Restarting, resending and the
+command line to jump to an ID may follow. Each
 iteration's needs from the framework are met as their own commits, and
 listed in the app's spec under "Framework needs":
 
@@ -145,6 +146,8 @@ listed in the app's spec under "Framework needs":
 | A question's warnings above a form's fields | `Form.Text` |
 | Escape clearing a table's marks once its filter is clear | The table's Escape; a table with no place on screen takes none |
 | A mode that changes data, impossible to miss | `Bar.Alert`: the status bar in the problem colour |
+| Exporting only some of a table's columns | `form.Checklist`, and the export dialog's Columns field over `WriteColumns` |
+| Alt+← and Alt+→ for back and forward through listings | The table leaves keys with Alt to the app; `keys.AltPressed` |
 
 **What it needs from the framework,** phase by phase:
 
