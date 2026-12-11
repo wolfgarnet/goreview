@@ -1079,3 +1079,6 @@ Differences from the plan:
   The form's `Type(string)` and `Click` are gone. `textedit/editor`
   keeps its own. A failed copy is a passing notice, not a problem: a
   problem stays, and would hide every notice after it.
+- 2026-12-11: Masking on the way out: `table.Cell` and `detail.Field`
+  take an `Out` text that copying and export write instead of what is
+  on screen, so a value can be read in full and leave masked.
