@@ -147,6 +147,7 @@ listed in the app's spec under "Framework needs":
 | Escape clearing a table's marks once its filter is clear | The table's Escape; a table with no place on screen takes none |
 | A mode that changes data, impossible to miss | `Bar.Alert`: the status bar in the problem colour |
 | Exporting only some of a table's columns | `form.Checklist`, and the export dialog's Columns field over `WriteColumns` |
+| An export dialog that starts from answers kept from an earlier run, and reports each answer to keep | `Dialog.SetLast`, `Dialog.Last`, `Options.Answered` |
 | Alt+← and Alt+→ for back and forward through listings | The table leaves keys with Alt to the app; `keys.AltPressed` |
 
 **What it needs from the framework,** phase by phase:
