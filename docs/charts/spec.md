@@ -1,6 +1,6 @@
 # Charts
 
-Status: **phase 3 done**. Phases wait for confirmation.
+Status: **phase 4 done**. Phases wait for confirmation.
 
 ## Goal
 Charts in `coreframe`, drawn by the framework in the theme's colours:
@@ -219,6 +219,12 @@ app's own `Format`.
    source would give.
 4. **Area, scatter, box plots.** Gradient areas; scatter (three series
    at most); box plots from raw values or summaries.
+   *Done:* areas fade from the line to zero, the lines drawn over
+   them; scatter points ringed in the background; box plots side by
+   side per category, up or along, from points, raw values or a
+   summary. Tooltips for a box give its numbers. The example's Chart
+   menu has an area, a scatter of kilos against sales, and prices per
+   fruit as box plots.
 5. **Donut and pie; motion.** Slices with gaps, six at most and the rest
    as "Other", the hole's total; grow-in and sweep animations; hiding
    series from the legend.
@@ -271,3 +277,18 @@ app's own `Format`.
   answer yet, the form starts from a guess: the first date column, the
   columns summed in groups. The chart stays open under the form, so
   cancelling the form goes back to it; `c` or "Change…" opens it.
+- 2026-12-12: Phase 4 done. A box plot's points at one place are its
+  values, so a table's rows chart as boxes per category and series;
+  `Series.Values` and `Series.Summary` are a box of the series' own.
+  From a table, scatter and box plots take each row's value rather
+  than combining them, and counting is refused for them. A row with
+  nothing along the bottom is left out (it was placed at zero). Areas
+  are filled by triangles a step, coloured by corner, so they fade
+  towards zero; a step that crosses zero is cut there. Scatter plots'
+  three-series limit is advice in the guide, not enforced.
+- 2026-12-12: Folding, from phase 1's rules, done now: splitting by a
+  column of many values (every sale) filled the chart with its legend.
+  Past eight series, the seven largest by total keep their colours and
+  the rest fold into Other, drawn in the quiet text colour. From a
+  table they fold from their rows, so an average of the rest is right;
+  `Fold` does it for a chart given whole, and the view always folds.
