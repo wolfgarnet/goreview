@@ -1,6 +1,6 @@
 # Charts
 
-Status: **phase 4 done**. Phases wait for confirmation.
+Status: **phase 5 done**. Phases wait for confirmation.
 
 ## Goal
 Charts in `coreframe`, drawn by the framework in the theme's colours:
@@ -228,6 +228,10 @@ app's own `Format`.
 5. **Donut and pie; motion.** Slices with gaps, six at most and the rest
    as "Other", the hole's total; grow-in and sweep animations; hiding
    series from the legend.
+   *Done:* `slices.go` (slices as series; layout; finding a slice),
+   `grow.go` (marks part grown). Hiding from the legend came in phase
+   2. The example's Chart menu has a donut of sales per fruit and a pie
+   per market.
 6. **Keys, links, table view; guide.** Keyboard movement, links to
    detail modals, `t` for the table; `GUIDE.md` section; the example
    app's chart.
@@ -292,3 +296,13 @@ app's own `Format`.
   the rest fold into Other, drawn in the quiet text colour. From a
   table they fold from their rows, so an average of the rest is right;
   `Fold` does it for a chart given whole, and the view always folds.
+- 2026-12-12: Phase 5 done. A donut's or pie's slices are made series
+  (one series sliced by place, or several a slice each), so the
+  legend, hiding, colours and folding needed nothing new; the legend
+  adds each slice's share. Values below zero are left out of a whole.
+  Gaps are lines of the background over the seams, so they are even
+  from the hole out. Motion is not tied to the window's effects, which
+  are a finish over the window, not motion: `View.Still` turns it off.
+  Marks grow in over 350 ms, eased out; the mouse is matched against
+  the whole layout meanwhile. From a table, a donut or pie measures
+  one column and splits by none.
