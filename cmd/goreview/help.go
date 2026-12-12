@@ -60,6 +60,12 @@ var keySections = []help.Section{
 		{Key: "- / +", Does: "broader / finer groups"},
 		{Key: "o", Does: "an overview of the groups: their changes, lines and checks"},
 	}},
+	{Name: "Group overview", Keys: []help.Key{
+		{Key: "↑ ↓", Does: "pick a group"},
+		{Key: "→ / ←, click", Does: "fold a group out / in"},
+		{Key: "enter, double click", Does: "go to the group in the list"},
+		{Key: "esc or o", Does: "close"},
+	}},
 	{Name: "Pull requests", Keys: []help.Key{
 		{Key: "p", Does: "list open pull requests and open one"},
 		{Key: "i", Does: "show or hide the description"},

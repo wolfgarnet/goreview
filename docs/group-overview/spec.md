@@ -60,12 +60,33 @@ the AI's summary of any group is a key or a click away.
   " · 2 not mechanical!", so the warning stays; only a page too narrow
   to keep 8 characters of the title cuts the notes too.
 
+## Built (phase 2)
+- Each row has an arrow: ► folds out, ▼ is out, none for a group of
+  changes. Groups folded out show their groups under them, indented two
+  columns a level, with the same columns.
+- → folds out, or on a group already out goes to its first group;
+  ← folds in, or goes to the group around. A click on a row folds it
+  out or in; a second click within 400 ms goes.
+- Enter or a double click closes the overview, switches the list to
+  groups, deepens the level shown to the group's if need be, opens the
+  groups around it, and selects it as a click in the list does: its
+  header, and its first change not checked.
+- Which groups are folded out is kept by the grouper, so it lasts from
+  one opening to the next, and is forgotten when the groups change.
+- Opening the overview folds out the groups around the one selected in
+  the list and picks that group itself, not its top-level group.
+- The help page has a "Group overview" section.
+- Folding in left a gap above the rows: the list kept its scroll from
+  when the rows overflowed. Fixed in the ebitenui fork, which now
+  scrolls content that fits back to the start; the file list gains too.
+
 ## Design notes
 - Lines touched are the sum of `Added` and `Removed` over the changes a
   group holds, all the way down: `Node.Lines()`.
 - Columns line up by padding, the font being monospaced: the title
   first, cut to fit, then the counts right-aligned.
-- The overview opens on the group selected in the list, if any.
+- The overview opens on the group selected in the list, if any, the
+  groups around it folded out.
 - The threshold for opening by itself is fixed at 8. A setting can come
   if it's wanted.
 
@@ -81,3 +102,4 @@ the AI's summary of any group is a key or a click away.
 - v1 (2026-12-12): goal, phases and design.
 - v2 (2026-12-12): phase 1 built; a button opens it, there being no
   menu bar; notes kept when a title is cut.
+- v3 (2026-12-12): phase 2 built; folds kept between openings.

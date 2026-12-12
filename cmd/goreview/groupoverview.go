@@ -5,6 +5,7 @@ import (
 	stdimage "image"
 	"image/color"
 	"strings"
+	"time"
 
 	"github.com/ebitenui/ebitenui"
 	"github.com/ebitenui/ebitenui/image"
@@ -18,6 +19,10 @@ import (
 	"github.com/wolfgarnet/goreview/coreframe/widgets"
 	"github.com/wolfgarnet/goreview/groups"
 )
+
+// doubleClick is the longest between two clicks on a row that make a
+// double click.
+const doubleClick = 400 * time.Millisecond
 
 // overviewFrom is how many top-level groups a grouping must make, past
 // which the overview opens by itself when it ends: fewer fit the list.
@@ -36,8 +41,9 @@ const (
 )
 
 // groupOverview shows every group at a glance in a modal over the window:
-// its changes, the lines they touch and how many are checked. It reads the
-// groups on show and keeps nothing of them.
+// its changes, the lines they touch and how many are checked. A group
+// folds out to its groups. It reads the groups on show; which are folded
+// out the grouper keeps, so they stay so from one opening to the next.
 type groupOverview struct {
 	ui      *ebitenui.UI
 	page    *widget.Container
@@ -49,6 +55,11 @@ type groupOverview struct {
 	// following is set while the selection is moved by a key.
 	following bool
 	selected  int
+	// pressed is the row a click started on, nil for none; clicked and
+	// clickedAt the row last clicked and when, for a double click.
+	pressed   any
+	clicked   any
+	clickedAt time.Time
 }
 
 // overviewRow is a group as a row of the overview.
@@ -57,10 +68,14 @@ type overviewRow struct {
 	// flagged counts its changes that are not mechanical, though a group
 	// says they are.
 	flagged int
+	// folded says it holds groups not shown; unfolded, shown.
+	folded   bool
+	unfolded bool
 }
 
 // openGroupOverview shows the overview on the groups on show, the group
-// selected in the list picked; with it open, it closes it.
+// selected in the list picked and the groups around it folded out; with
+// it open, it closes it.
 func (app *app) openGroupOverview() {
 	grouper := app.grouper
 	if grouper == nil {
@@ -113,21 +128,20 @@ func (app *app) openGroupOverview() {
 		line(overviewTotals(grouper.nodes), theme.Dim),
 		line(overviewHeading(overview.titleWidth(grouper.nodes)), theme.Dim),
 		overview.list,
-		line("↑ ↓ move · Escape, o or a click outside closes", theme.Dim),
+		line("↑ ↓ move · → ← or a click fold out and in · Enter or a double click goes to the group · Escape, o or a click outside closes", theme.Dim),
 	)
 	overview.ui = app.kit.WindowModal(overview.page)
 	app.overview = overview
 	overview.open = true
-	app.setOverviewRows()
-	selected := grouper.selected
-	for selected != nil && selected.Parent != nil {
-		selected = selected.Parent
+	if grouper.unfolded == nil {
+		grouper.unfolded = map[*groups.Group]bool{}
 	}
-	for index, row := range overview.rows {
-		if row.(*overviewRow).node == selected {
-			app.selectOverviewRow(index)
+	if selected := grouper.selected; selected != nil {
+		for at := selected.Parent; at != nil; at = at.Parent {
+			grouper.unfolded[at.Group] = true
 		}
 	}
+	app.setOverviewRows(grouper.selected)
 }
 
 // groupsMadeBy says how the groups on show were made.
@@ -138,15 +152,114 @@ func (app *app) groupsMadeBy() string {
 	return "by " + app.grouper.set.Agent
 }
 
-// setOverviewRows lists the top-level groups.
-func (app *app) setOverviewRows() {
+// setOverviewRows lists the top-level groups, and the groups in those
+// folded out, and selects the row of keep, else the first.
+func (app *app) setOverviewRows(keep *groups.Node) {
 	overview := app.overview
+	unfolded := app.grouper.unfolded
 	overview.rows = nil
-	for _, node := range app.grouper.nodes {
-		overview.rows = append(overview.rows, &overviewRow{node: node, flagged: app.flaggedIn(node)})
+	var add func(nodes []*groups.Node)
+	add = func(nodes []*groups.Node) {
+		for _, node := range nodes {
+			holds := len(node.Children) > 0
+			row := &overviewRow{node: node, flagged: app.flaggedIn(node), folded: holds && !unfolded[node.Group], unfolded: holds && unfolded[node.Group]}
+			overview.rows = append(overview.rows, row)
+			if row.unfolded {
+				add(node.Children)
+			}
+		}
 	}
+	add(app.grouper.nodes)
 	overview.list.SetEntries(overview.rows)
-	app.selectOverviewRow(min(overview.selected, len(overview.rows)-1))
+	selected := 0
+	for index, row := range overview.rows {
+		if row.(*overviewRow).node == keep {
+			selected = index
+		}
+	}
+	app.selectOverviewRow(selected)
+}
+
+// selectedOverviewNode is the group of the row selected.
+func (app *app) selectedOverviewNode() *groups.Node {
+	overview := app.overview
+	if overview.selected < 0 || overview.selected >= len(overview.rows) {
+		return nil
+	}
+	return overview.rows[overview.selected].(*overviewRow).node
+}
+
+// foldOverview folds the selected group out (1) or in (-1). Out on one
+// folded out goes to its first group; in on one folded in, or holding
+// changes, goes to the group around it.
+func (app *app) foldOverview(direction int) {
+	node := app.selectedOverviewNode()
+	if node == nil {
+		return
+	}
+	unfolded := app.grouper.unfolded
+	switch {
+	case direction > 0 && len(node.Children) > 0 && !unfolded[node.Group]:
+		unfolded[node.Group] = true
+		app.setOverviewRows(node)
+	case direction > 0 && len(node.Children) > 0:
+		app.setOverviewRows(node.Children[0])
+	case direction < 0 && len(node.Children) > 0 && unfolded[node.Group]:
+		delete(unfolded, node.Group)
+		app.setOverviewRows(node)
+	case direction < 0 && node.Parent != nil:
+		app.setOverviewRows(node.Parent)
+	}
+}
+
+// toggleOverviewFold folds a group out, or in when it is out: a click on
+// its row.
+func (app *app) toggleOverviewFold(node *groups.Node) {
+	if len(node.Children) == 0 {
+		return
+	}
+	unfolded := app.grouper.unfolded
+	if unfolded[node.Group] {
+		delete(unfolded, node.Group)
+	} else {
+		unfolded[node.Group] = true
+	}
+	app.setOverviewRows(node)
+}
+
+// goToOverviewGroup closes the overview and selects the group in the
+// list, as a click on its row there does: the list shows groups, as deep
+// as it, and the groups around it are opened.
+func (app *app) goToOverviewGroup(node *groups.Node) {
+	grouper := app.grouper
+	app.closeGroupOverview()
+	grouper.level = max(grouper.level, node.Depth)
+	for at := node.Parent; at != nil; at = at.Parent {
+		delete(grouper.closed, at.Group)
+	}
+	app.showByGroup(true)
+	app.selectGroup(node)
+	app.setGroupRows()
+	app.refreshToggle()
+}
+
+// clickOverviewRow is a click on a row: it folds the group out or in, and
+// a second click on it soon after goes to it.
+func (app *app) clickOverviewRow(row *overviewRow) {
+	overview := app.overview
+	now := time.Now()
+	if overview.clicked == row && now.Sub(overview.clickedAt) < doubleClick {
+		overview.clicked = nil
+		app.goToOverviewGroup(row.node)
+		return
+	}
+	app.toggleOverviewFold(row.node)
+	// The rows are made again: the double click is on the group.
+	for _, shown := range overview.rows {
+		if shown.(*overviewRow).node == row.node {
+			overview.clicked, overview.clickedAt = shown, now
+		}
+	}
 }
 
 // selectOverviewRow picks a row, kept in the list.
@@ -173,7 +286,9 @@ func (app *app) groupOverviewOpen() bool {
 }
 
 // updateGroupOverview runs instead of the window's update while the
-// overview is open: Escape, o or a click outside closes it, ↑ ↓ move.
+// overview is open: Escape, o or a click outside closes it, ↑ ↓ move,
+// → ← fold, Enter goes, and a click on a row (pressed and released on
+// it) folds or, twice, goes.
 func (app *app) updateGroupOverview() {
 	overview := app.overview
 	cursor := stdimage.Pt(ebiten.CursorPosition())
@@ -191,6 +306,28 @@ func (app *app) updateGroupOverview() {
 		app.selectOverviewRow(0)
 	case inpututil.IsKeyJustPressed(ebiten.KeyEnd):
 		app.selectOverviewRow(len(overview.rows) - 1)
+	case inpututil.IsKeyJustPressed(ebiten.KeyArrowRight):
+		app.foldOverview(1)
+	case inpututil.IsKeyJustPressed(ebiten.KeyArrowLeft):
+		app.foldOverview(-1)
+	case inpututil.IsKeyJustPressed(ebiten.KeyEnter) || inpututil.IsKeyJustPressed(ebiten.KeyNumpadEnter):
+		if node := app.selectedOverviewNode(); node != nil {
+			app.goToOverviewGroup(node)
+			return
+		}
+	}
+	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
+		overview.pressed, _ = overview.list.EntryAt(cursor.X, cursor.Y)
+	}
+	if inpututil.IsMouseButtonJustReleased(ebiten.MouseButtonLeft) && overview.pressed != nil {
+		released, _ := overview.list.EntryAt(cursor.X, cursor.Y)
+		if released == overview.pressed {
+			app.clickOverviewRow(released.(*overviewRow))
+		}
+		overview.pressed = nil
+		if !overview.open {
+			return
+		}
 	}
 	overview.ui.Update()
 }
@@ -217,9 +354,22 @@ func (overview *groupOverview) titleWidth(nodes []*groups.Node) int {
 	return max(overviewMinTitle, min(longest, room))
 }
 
-// overviewIndent is the columns a group's title is indented by.
+// overviewIndent is the columns before a group's title: its depth's, and
+// its arrow's.
 func overviewIndent(node *groups.Node) int {
-	return 2 * (node.Depth - 1)
+	return 2 * node.Depth
+}
+
+// overviewArrow is a row's arrow: right when it folds out, down when it is
+// out, none for a group of changes.
+func overviewArrow(row *overviewRow) string {
+	switch {
+	case row.folded:
+		return "► "
+	case row.unfolded:
+		return "▼ "
+	}
+	return "  "
 }
 
 // overviewNotes is what follows a group's title: whether the AI calls it
@@ -239,14 +389,15 @@ func overviewNotes(node *groups.Node, flagged int) string {
 // changes, lines added and removed, and checked, each right-aligned.
 func overviewLabel(row *overviewRow, width int, mark func(text string) string) string {
 	node := row.node
-	name := []rune(strings.Repeat(" ", overviewIndent(node)) + node.Group.Title)
+	prefix := strings.Repeat(" ", overviewIndent(node)-2) + overviewArrow(row)
+	name := []rune(node.Group.Title)
 	notes := []rune(overviewNotes(node, row.flagged))
 	// The title is cut before the notes, which warn: what is left of it
 	// must still say which group it is.
-	if room := width - len(notes); len(name) > room && room >= overviewKeptTitle {
+	if room := width - len([]rune(prefix)) - len(notes); len(name) > room && room >= overviewKeptTitle {
 		name = append(name[:room-1], '…')
 	}
-	title := string(append(name, notes...))
+	title := prefix + string(append(name, notes...))
 	if runes := []rune(title); len(runes) > width {
 		title = string(runes[:width-1]) + "…"
 	}

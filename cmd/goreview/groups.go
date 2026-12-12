@@ -40,7 +40,9 @@ type grouper struct {
 	// level is the depth of groups shown: deeper ones fold into theirs.
 	level  int
 	closed map[*groups.Group]bool
-	rows   []any
+	// unfolded are the groups folded out in the overview.
+	unfolded map[*groups.Group]bool
+	rows     []any
 	// selected is the group whose summary shows, nil for none.
 	selected *groups.Node
 	// owner is the group holding each change directly.
@@ -249,6 +251,7 @@ func (app *app) useNodes(nodes []*groups.Node, reviewed *review.Review) {
 		}
 	}
 	grouper.closed = map[*groups.Group]bool{}
+	grouper.unfolded = map[*groups.Group]bool{}
 	if deepest := deepestGroup(nodes); grouper.level == 0 || grouper.level > deepest {
 		grouper.level = deepest
 	}
