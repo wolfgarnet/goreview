@@ -42,6 +42,7 @@ func (app *app) registerOverlays() {
 		Draw:    app.drawCommandLine,
 		TextBox: func(point stdimage.Point) bool { return point.In(app.commands.input.GetWidget().Rect) },
 	})
+	app.details.Register(window) // over everything: it opens from the others
 	window.AddOpener(func(typing bool) {
 		if app.commands != nil {
 			app.watchCommandKeys(typing)

@@ -80,6 +80,22 @@ the AI's summary of any group is a key or a click away.
   when the rows overflowed. Fixed in the ebitenui fork, which now
   scrolls content that fits back to the start; the file list gains too.
 
+## Built (phase 3)
+- Each row ends in "(i)". `i`, or a click on it, opens the group's
+  detail over the overview, made with coreframe's `detail` stack, which
+  goreview now registers over every other modal.
+- The detail: the group's path as title; the AI's summary, or why there
+  is none (by folder, Ungrouped, or none given); whether it is
+  mechanical, and how many changes here are not; its changes, lines,
+  checked and files.
+- Its links: Go to, Explain and Ask about it (these two only with an
+  agent), the groups in it, and the group it is part of. A group link
+  opens that group's detail on top; Escape goes back one. Go to,
+  Explain and Ask close every modal and select the group first, so the
+  answer is read beside its code.
+- Links name a group by its place ("1.0"), titles being free to repeat;
+  a link to a group gone since says so and changes nothing.
+
 ## Design notes
 - Lines touched are the sum of `Added` and `Removed` over the changes a
   group holds, all the way down: `Node.Lines()`.
@@ -103,3 +119,5 @@ the AI's summary of any group is a key or a click away.
 - v2 (2026-12-12): phase 1 built; a button opens it, there being no
   menu bar; notes kept when a title is cut.
 - v3 (2026-12-12): phase 2 built; folds kept between openings.
+- v4 (2026-12-12): phase 3 built on coreframe's detail modals, with
+  links to the groups in and around a group, and Ask beside Explain.

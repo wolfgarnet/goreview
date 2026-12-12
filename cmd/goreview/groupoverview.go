@@ -34,6 +34,7 @@ const (
 	overviewChanges = 9
 	overviewLines   = 16
 	overviewChecked = 10
+	overviewInfo    = 5
 	// overviewMinTitle is the narrowest the title column gets.
 	overviewMinTitle = 20
 	// overviewKeptTitle is the least of a title kept before its notes.
@@ -128,7 +129,7 @@ func (app *app) openGroupOverview() {
 		line(overviewTotals(grouper.nodes), theme.Dim),
 		line(overviewHeading(overview.titleWidth(grouper.nodes)), theme.Dim),
 		overview.list,
-		line("↑ ↓ move · → ← or a click fold out and in · Enter or a double click goes to the group · Escape, o or a click outside closes", theme.Dim),
+		line("↑ ↓ move · → ← or a click fold out and in · Enter or a double click goes to the group · i or (i) its summary · Escape, o or a click outside closes", theme.Dim),
 	)
 	overview.ui = app.kit.WindowModal(overview.page)
 	app.overview = overview
@@ -243,10 +244,16 @@ func (app *app) goToOverviewGroup(node *groups.Node) {
 	app.refreshToggle()
 }
 
-// clickOverviewRow is a click on a row: it folds the group out or in, and
-// a second click on it soon after goes to it.
-func (app *app) clickOverviewRow(row *overviewRow) {
+// clickOverviewRow is a click on a row, at a column of its text: on (i)
+// it shows the group's summary; elsewhere it folds the group out or in,
+// and a second click on it soon after goes to it.
+func (app *app) clickOverviewRow(row *overviewRow, column int) {
 	overview := app.overview
+	if column >= overview.titleWidth(app.grouper.nodes)+overviewChanges+overviewLines+overviewChecked {
+		overview.clicked = nil
+		app.showGroupDetail(row.node)
+		return
+	}
 	now := time.Now()
 	if overview.clicked == row && now.Sub(overview.clickedAt) < doubleClick {
 		overview.clicked = nil
@@ -310,6 +317,11 @@ func (app *app) updateGroupOverview() {
 		app.foldOverview(1)
 	case inpututil.IsKeyJustPressed(ebiten.KeyArrowLeft):
 		app.foldOverview(-1)
+	case keys.Typed('i'):
+		if node := app.selectedOverviewNode(); node != nil {
+			app.showGroupDetail(node)
+			return
+		}
 	case inpututil.IsKeyJustPressed(ebiten.KeyEnter) || inpututil.IsKeyJustPressed(ebiten.KeyNumpadEnter):
 		if node := app.selectedOverviewNode(); node != nil {
 			app.goToOverviewGroup(node)
@@ -322,7 +334,8 @@ func (app *app) updateGroupOverview() {
 	if inpututil.IsMouseButtonJustReleased(ebiten.MouseButtonLeft) && overview.pressed != nil {
 		released, _ := overview.list.EntryAt(cursor.X, cursor.Y)
 		if released == overview.pressed {
-			app.clickOverviewRow(released.(*overviewRow))
+			left := float64(overview.list.GetWidget().Rect.Min.X) + widgets.EntryPadding*app.scale
+			app.clickOverviewRow(released.(*overviewRow), int((float64(cursor.X)-left)/text.Advance("x", *overview.face)))
 		}
 		overview.pressed = nil
 		if !overview.open {
@@ -350,7 +363,7 @@ func (overview *groupOverview) titleWidth(nodes []*groups.Node) int {
 		}
 	}
 	measure(nodes)
-	room := overview.columns - overviewChanges - overviewLines - overviewChecked
+	room := overview.columns - overviewChanges - overviewLines - overviewChecked - overviewInfo
 	return max(overviewMinTitle, min(longest, room))
 }
 
@@ -386,7 +399,8 @@ func overviewNotes(node *groups.Node, flagged int) string {
 }
 
 // overviewLabel is a group's row: its title, cut to width, then its
-// changes, lines added and removed, and checked, each right-aligned.
+// changes, lines added and removed, and checked, each right-aligned, and
+// the mark a click on which shows its summary.
 func overviewLabel(row *overviewRow, width int, mark func(text string) string) string {
 	node := row.node
 	prefix := strings.Repeat(" ", overviewIndent(node)-2) + overviewArrow(row)
@@ -405,12 +419,12 @@ func overviewLabel(row *overviewRow, width int, mark func(text string) string) s
 	added, removed := node.Lines()
 	checked, total := node.Progress()
 	numbers := fmt.Sprintf("%*d%*s%*s", overviewChanges, total, overviewLines, fmt.Sprintf("+%d -%d", added, removed), overviewChecked, fmt.Sprintf("%d/%d", checked, total))
-	return markdown.Text(title, "") + padding + mark(numbers)
+	return markdown.Text(title, "") + padding + mark(numbers) + markdown.Text(fmt.Sprintf("%*s", overviewInfo, "(i)"), "")
 }
 
 // overviewHeading names the overview's columns, over them.
 func overviewHeading(width int) string {
-	return fmt.Sprintf("%-*s%*s%*s%*s", width, "Group", overviewChanges, "Changes", overviewLines, "Lines", overviewChecked, "Checked")
+	return fmt.Sprintf("%-*s%*s%*s%*s%*s", width, "Group", overviewChanges, "Changes", overviewLines, "Lines", overviewChecked, "Checked", overviewInfo, "")
 }
 
 // overviewTotals sums every group up: how many, their changes, lines and

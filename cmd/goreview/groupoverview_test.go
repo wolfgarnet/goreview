@@ -28,7 +28,7 @@ func overviewLabels(application *app) []string {
 func overviewTitles(application *app) []string {
 	var titles []string
 	for _, label := range overviewLabels(application) {
-		titles = append(titles, strings.TrimRight(label[:len(label)-overviewChanges-overviewLines-overviewChecked], " "))
+		titles = append(titles, strings.TrimRight(label[:len(label)-overviewChanges-overviewLines-overviewChecked-overviewInfo], " "))
 	}
 	return titles
 }
@@ -40,11 +40,11 @@ func TestGroupOverview(t *testing.T) {
 	application.openGroupOverview()
 	require.True(t, application.groupOverviewOpen())
 	assert.Equal(t, []string{
-		"► (top folder)              2           +2 -2       0/2",
-		"► lib/                      1           +1 -0       0/1",
+		"► (top folder)              2           +2 -2       0/2  (i)",
+		"► lib/                      1           +1 -0       0/1  (i)",
 	}, overviewLabels(application), "the top-level groups only")
 	heading := overviewHeading(application.overview.titleWidth(application.grouper.nodes))
-	assert.Equal(t, "Group                 Changes           Lines   Checked", heading)
+	assert.Equal(t, "Group                 Changes           Lines   Checked     ", heading)
 	assert.Equal(t, utf8.RuneCountInString(heading), utf8.RuneCountInString(overviewLabels(application)[0]), "the heading lines up with the rows")
 	assert.Equal(t, "2 groups · 3 changes · +3 -2 lines · 0/3 checked", overviewTotals(application.grouper.nodes))
 
@@ -73,7 +73,7 @@ func TestGroupOverviewCounts(t *testing.T) {
 	require.NoError(t, reviewed.SetChecked(reviewed.Files[0], 1, true))
 
 	application.openGroupOverview()
-	assert.Equal(t, "► (top folder)              2           +2 -2       1/2", overviewLabels(application)[0])
+	assert.Equal(t, "► (top folder)              2           +2 -2       1/2  (i)", overviewLabels(application)[0])
 	assert.Equal(t, "2 groups · 3 changes · +3 -2 lines · 1/3 checked", overviewTotals(application.grouper.nodes))
 }
 
@@ -85,12 +85,12 @@ func TestOverviewLabel(t *testing.T) {
 		width   int
 		want    string
 	}{
-		{"plain", &groups.Group{Title: "Saving"}, 0, 20, "  Saving                    0           +0 -0       0/0"},
-		{"mechanical", &groups.Group{Title: "Renames", Mechanical: true}, 0, 24, "  Renames · mechanical          0           +0 -0       0/0"},
-		{"flagged", &groups.Group{Title: "Moves"}, 2, 30, "  Moves · 2 not mechanical!           0           +0 -0       0/0"},
-		{"cut", &groups.Group{Title: "A title far too long to fit"}, 0, 20, "  A title far too l…        0           +0 -0       0/0"},
-		{"cut before the notes", &groups.Group{Title: "Moves of the code and more", Mechanical: true}, 0, 30, "  Moves of the c… · mechanical        0           +0 -0       0/0"},
-		{"too narrow for the notes", &groups.Group{Title: "Moves of the code", Mechanical: true}, 3, 20, "  Moves of the code…        0           +0 -0       0/0"},
+		{"plain", &groups.Group{Title: "Saving"}, 0, 20, "  Saving                    0           +0 -0       0/0  (i)"},
+		{"mechanical", &groups.Group{Title: "Renames", Mechanical: true}, 0, 24, "  Renames · mechanical          0           +0 -0       0/0  (i)"},
+		{"flagged", &groups.Group{Title: "Moves"}, 2, 30, "  Moves · 2 not mechanical!           0           +0 -0       0/0  (i)"},
+		{"cut", &groups.Group{Title: "A title far too long to fit"}, 0, 20, "  A title far too l…        0           +0 -0       0/0  (i)"},
+		{"cut before the notes", &groups.Group{Title: "Moves of the code and more", Mechanical: true}, 0, 30, "  Moves of the c… · mechanical        0           +0 -0       0/0  (i)"},
+		{"too narrow for the notes", &groups.Group{Title: "Moves of the code", Mechanical: true}, 3, 20, "  Moves of the code…        0           +0 -0       0/0  (i)"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -150,7 +150,7 @@ func TestGroupOverviewFolds(t *testing.T) {
 
 	application.foldOverview(1)
 	assert.Equal(t, []string{"▼ (top folder)", "    a.go", "► lib/"}, overviewTitles(application), "→ folds out")
-	assert.Equal(t, "    a.go                    2           +2 -2       0/2", overviewLabels(application)[1], "the same columns")
+	assert.Equal(t, "    a.go                    2           +2 -2       0/2  (i)", overviewLabels(application)[1], "the same columns")
 	assert.Equal(t, 0, overview.selected)
 	application.foldOverview(1)
 	assert.Equal(t, 1, overview.selected, "→ again goes into it")
@@ -162,7 +162,7 @@ func TestGroupOverviewFolds(t *testing.T) {
 	assert.Equal(t, []string{"► (top folder)", "► lib/"}, overviewTitles(application), "← again folds in")
 
 	application.selectOverviewRow(1)
-	application.clickOverviewRow(overview.rows[1].(*overviewRow))
+	application.clickOverviewRow(overview.rows[1].(*overviewRow), 0)
 	assert.Equal(t, []string{"► (top folder)", "▼ lib/", "    b.go"}, overviewTitles(application), "a click folds out")
 	assert.Equal(t, 1, overview.selected, "on the group clicked")
 
@@ -201,15 +201,15 @@ func TestGroupOverviewDoubleClick(t *testing.T) {
 	overview := application.overview
 	lib := overview.rows[1].(*overviewRow)
 
-	application.clickOverviewRow(lib)
+	application.clickOverviewRow(lib, 0)
 	assert.True(t, application.groupOverviewOpen(), "one click folds")
-	application.clickOverviewRow(overview.rows[1].(*overviewRow))
+	application.clickOverviewRow(overview.rows[1].(*overviewRow), 0)
 	assert.False(t, application.groupOverviewOpen(), "a second click soon after goes")
 	assert.Equal(t, lib.node, application.grouper.selected)
 
 	application.openGroupOverview()
-	application.clickOverviewRow(application.overview.rows[0].(*overviewRow))
+	application.clickOverviewRow(application.overview.rows[0].(*overviewRow), 0)
 	application.overview.clickedAt = application.overview.clickedAt.Add(-doubleClick)
-	application.clickOverviewRow(application.overview.rows[0].(*overviewRow))
+	application.clickOverviewRow(application.overview.rows[0].(*overviewRow), 0)
 	assert.True(t, application.groupOverviewOpen(), "clicks far apart only fold")
 }

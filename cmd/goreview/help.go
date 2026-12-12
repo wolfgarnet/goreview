@@ -64,6 +64,7 @@ var keySections = []help.Section{
 		{Key: "↑ ↓", Does: "pick a group"},
 		{Key: "→ / ←, click", Does: "fold a group out / in"},
 		{Key: "enter, double click", Does: "go to the group in the list"},
+		{Key: "i, click (i)", Does: "the group's summary and counts; from there go to it, or ask the AI to explain it"},
 		{Key: "esc or o", Does: "close"},
 	}},
 	{Name: "Pull requests", Keys: []help.Key{

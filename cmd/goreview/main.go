@@ -47,6 +47,7 @@ import (
 	"github.com/wolfgarnet/goreview/config"
 	"github.com/wolfgarnet/goreview/coreframe"
 	"github.com/wolfgarnet/goreview/coreframe/clip"
+	"github.com/wolfgarnet/goreview/coreframe/detail"
 	"github.com/wolfgarnet/goreview/coreframe/fonts"
 	"github.com/wolfgarnet/goreview/coreframe/help"
 	"github.com/wolfgarnet/goreview/coreframe/look"
@@ -245,6 +246,8 @@ type app struct {
 	grouper *grouper
 	// overview shows every group at a glance; nil until first opened.
 	overview *groupOverview
+	// details are modals of label and value pairs, over every other.
+	details *detail.Stack
 	// listCharacter is the width of a character in the lists' font.
 	listCharacter float64
 	// pull is the pull request under review, or nil.
@@ -354,6 +357,7 @@ func newApp(reviewed *review.Review, codeFace *text.GoTextFace, listFace *text.F
 	result.newSettingsPage(listFace)
 	result.newThemeEditor(listFace)
 	result.newHelpPage(listFace)
+	result.newDetails(listFace)
 	result.editor = result.newNoteEditor(listFace, notePlaceholder, func(note string) { result.finishNote(note, true) })
 	result.view.OnEditNote = result.editNote
 	result.view.OnEditRangeNote = result.editRangeNote
