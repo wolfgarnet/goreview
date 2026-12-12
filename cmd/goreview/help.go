@@ -51,7 +51,7 @@ var keySections = []help.Section{
 		{Key: "ctrl+shift+click", Does: "list every reference"},
 		{Key: "alt+←, backspace, mouse back", Does: "go back"},
 		{Key: "alt+→, mouse forward", Does: "go forward"},
-		{Key: "right-click, shift+F10", Does: "the menu: explain, ask, go to, mark, note, copy"},
+		{Key: "right-click, shift+F10", Does: "the menu: explain, ask, go to, mark, note, copy, move to group"},
 	}},
 	{Name: "AI and groups", Keys: []help.Key{
 		{Key: "a", Does: "ask an AI agent about the change in focus"},

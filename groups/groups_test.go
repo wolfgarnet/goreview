@@ -1,6 +1,7 @@
 package groups
 
 import (
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -213,4 +214,64 @@ func TestSaving(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, ok)
 	assert.Equal(t, set, read)
+}
+
+func TestMove(t *testing.T) {
+	reviewed := sampleReview(t)
+	ref := func(file int, change int) Ref {
+		return Ref{Path: reviewed.Files[file].Diff.Path(), ID: reviewed.Files[file].Changes[change].ID}
+	}
+	titles := func(nodes []*Node) []string {
+		var shown []string
+		var walk func(nodes []*Node)
+		walk = func(nodes []*Node) {
+			for _, node := range nodes {
+				shown = append(shown, fmt.Sprintf("%s%s %d", strings.Repeat("  ", node.Depth-1), node.Group.Title, len(node.Changes)))
+				walk(node.Children)
+			}
+		}
+		walk(nodes)
+		return shown
+	}
+	sampleSet := func() (Set, *Group, *Group, *Group) {
+		x := &Group{Title: "x", Changes: []Ref{ref(0, 0)}}
+		y := &Group{Title: "y", Changes: []Ref{ref(0, 1)}}
+		b := &Group{Title: "B", Changes: []Ref{ref(1, 0)}}
+		return Set{Groups: []*Group{{Title: "Values", Groups: []*Group{x, y}}, b}}, x, y, b
+	}
+
+	tests := []struct {
+		name  string
+		moves func(set *Set, x *Group, y *Group, b *Group)
+		want  []string
+		moved int
+	}{
+		{"to another group", func(set *Set, x *Group, y *Group, b *Group) { set.Move(ref(0, 0), y) },
+			[]string{"Values 0", "  y 2", "B 1", "Ungrouped 1"}, 1},
+		{"its group left empty is dropped", func(set *Set, x *Group, y *Group, b *Group) { set.Move(ref(1, 0), x) },
+			[]string{"Values 0", "  x 2", "  y 1", "Ungrouped 1"}, 1},
+		{"emptied all the way up", func(set *Set, x *Group, y *Group, b *Group) {
+			set.Move(ref(0, 0), b)
+			set.Move(ref(0, 1), b)
+		}, []string{"B 3", "Ungrouped 1"}, 2},
+		{"to a new group, at the top", func(set *Set, x *Group, y *Group, b *Group) { set.Move(ref(0, 0), &Group{Title: "New"}) },
+			[]string{"Values 0", "  y 1", "B 1", "New 1", "Ungrouped 1"}, 1},
+		{"from Ungrouped", func(set *Set, x *Group, y *Group, b *Group) { set.Move(ref(2, 0), b) },
+			[]string{"Values 0", "  x 1", "  y 1", "B 2"}, 1},
+		{"to Ungrouped", func(set *Set, x *Group, y *Group, b *Group) {
+			set.Move(ref(1, 0), &Group{Title: UngroupedTitle})
+		}, []string{"Values 0", "  x 1", "  y 1", "Ungrouped 2"}, 1},
+		{"moved twice is one move", func(set *Set, x *Group, y *Group, b *Group) {
+			set.Move(ref(0, 0), y)
+			set.Move(ref(0, 0), b)
+		}, []string{"Values 0", "  y 1", "B 2", "Ungrouped 1"}, 1},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			set, x, y, b := sampleSet()
+			test.moves(&set, x, y, b)
+			assert.Equal(t, test.want, titles(Place(set, reviewed)))
+			assert.Len(t, set.Moved, test.moved)
+		})
+	}
 }

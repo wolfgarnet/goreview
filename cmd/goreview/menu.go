@@ -234,10 +234,14 @@ func (app *app) changeActions(file *review.File, change int) []codeview.MenuItem
 	if file.Notes[change] != "" {
 		note = "Edit note"
 	}
-	return append(items,
+	items = append(items,
 		codeview.MenuItem{Label: note, Hint: "c", Action: func() { app.editNote(file, change) }},
 		codeview.MenuItem{Label: "Copy as Markdown", Hint: "Ctrl+Shift+C", Action: func() { app.view.CopyChange(change) }},
 	)
+	if app.canMoveChanges() {
+		items = append(items, codeview.MenuItem{Label: "Move to group…", Action: func() { app.startMoveToGroup(file, change) }})
+	}
+	return items
 }
 
 // unitAsk is a unit of code as a target, with its name for the menu.

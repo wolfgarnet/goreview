@@ -1410,6 +1410,11 @@ func (view *CodeView) drawGutter(body *ebiten.Image, geometry layout, index int,
 			radius := float32(math.Max(2, 3*view.scale))
 			vector.FillCircle(body, float32(geometry.freshX), float32(top+view.lineHeight/2), radius, view.theme.Fresh, true)
 		}
+		// A ring, so it shows around the fresh dot as well as alone.
+		if mark := view.groupMark(row.Change); mark.Moved && mark.Colour != nil {
+			radius := float32(math.Max(3, 5*view.scale))
+			vector.StrokeCircle(body, float32(geometry.freshX), float32(top+view.lineHeight/2), radius, float32(math.Max(1, view.scale)), mark.Colour, true)
+		}
 	}
 }
 
@@ -1790,6 +1795,9 @@ type GroupMark struct {
 	Colour color.Color
 	// Outside fades a change that is not in the group.
 	Outside bool
+	// Moved rings the change's dot place: the reviewer put it in the group
+	// by hand.
+	Moved bool
 }
 
 // HelpKey is a key and what it does, for the help line in the footer.

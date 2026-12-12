@@ -777,10 +777,14 @@ func (app *app) finishGrouping() {
 		return
 	}
 	set.Agent, set.Made = agent, time.Now()
+	replaced := len(grouper.set.Moved)
 	grouper.set, grouper.level = set, 0
 	grouper.status = "Grouped by " + agent
 	if repairs := set.Repairs.String(); repairs != "" {
 		grouper.status += " · " + repairs
+	}
+	if replaced > 0 {
+		grouper.status += " · " + plural(replaced, "change") + " moved by hand now placed by the AI"
 	}
 	if path := app.groupsPath(); path != "" {
 		if err := groups.Write(path, set); err != nil {
@@ -936,8 +940,10 @@ func (app *app) markGroup(node *groups.Node) {
 	colours := app.theme.Groups
 	colour := colours[place%len(colours)]
 	grouper.marks = map[groups.Change]codeview.GroupMark{}
+	moved := app.movedByHand()
 	for _, change := range node.All() {
-		mark := codeview.GroupMark{Colour: colour}
+		ref := groups.Ref{Path: change.File.Diff.Path(), ID: change.File.Changes[change.Index].ID}
+		mark := codeview.GroupMark{Colour: colour, Moved: moved[ref]}
 		if grouper.flagged[change] {
 			mark.Colour = app.theme.Flagged
 		}

@@ -41,6 +41,7 @@ const (
 	sectionNotes    = "Notes"
 	sectionThreads  = "Threads"
 	sectionSettings = "Settings"
+	sectionGroups   = "Groups"
 )
 
 // commandLine is the box Shift Shift opens over the code: a query on top,
@@ -68,6 +69,8 @@ type commandLine struct {
 	search  commandSearch
 	// editing is the setting being given a value, nil for none.
 	editing *settingEdit
+	// picking asks for one of a list instead of anything, nil for none.
+	picking *commandPick
 	// lastQuery is what was typed for the last entry run: the box opens
 	// with it, selected, so Enter runs it again and typing replaces it.
 	lastQuery string
@@ -99,6 +102,23 @@ type commandEntry struct {
 
 func (entry *commandEntry) selectable() bool { return !entry.heading }
 
+// commandPick asks in the box for one of a list, as "Move to group…"
+// asks for a group: a heading says what for, and entries gives the rows
+// for what is typed. Escape closes the box.
+type commandPick struct {
+	heading string
+	entries func(typed string) []*commandEntry
+}
+
+// openCommandPicker opens the box empty, to pick from a list.
+func (app *app) openCommandPicker(pick *commandPick) {
+	app.openCommandLine()
+	line := app.commands
+	line.picking = pick
+	line.input.SetText("")
+	app.buildCommands()
+}
+
 // newCommandLine makes the command line, reading recent entries from
 // recentPath ("" for none).
 func (app *app) newCommandLine(face *text.Face, recentPath string) {
@@ -119,7 +139,7 @@ func (app *app) newCommandLine(face *text.Face, recentPath string) {
 // openCommandLine opens the box empty, recent entries first.
 func (app *app) openCommandLine() {
 	line := app.commands
-	line.open, line.expanded, line.pressed, line.editing = true, "", -1, nil
+	line.open, line.expanded, line.pressed, line.editing, line.picking = true, "", -1, nil, nil
 	line.input.SetText(line.lastQuery)
 	line.input.Text().SelectAll()
 	line.input.Focus(true)
@@ -131,7 +151,7 @@ func (app *app) openCommandLine() {
 
 func (app *app) closeCommandLine() {
 	line := app.commands
-	line.open = false
+	line.open, line.picking = false, nil
 	line.input.Focus(false)
 	app.scheduleGrep("") // drops a search under way
 }
@@ -172,10 +192,16 @@ func (app *app) buildCommands() {
 	if line.query == query && line.selected >= 0 && line.selected < len(line.entries) {
 		kept = line.entries[line.selected]
 	}
-	if query != line.query && line.editing == nil {
+	if query != line.query && line.editing == nil && line.picking == nil {
 		app.scheduleGrep(query)
 	}
 	line.query = query
+	if line.picking != nil {
+		line.entries = append([]*commandEntry{{heading: true, label: line.picking.heading}}, line.picking.entries(query)...)
+		line.selected, line.top = -1, 0
+		line.move(1)
+		return
+	}
 	if line.editing != nil {
 		line.entries = app.editEntries()
 		line.selected, line.top = -1, 0
@@ -390,7 +416,9 @@ func (app *app) runCommand() {
 		}
 		return
 	}
-	line.lastQuery = line.query
+	if line.picking == nil {
+		line.lastQuery = line.query // a pick is no search to come back to
+	}
 	app.closeCommandLine()
 	if entry.recent.Kind != "" {
 		app.rememberCommand(entry.recent)
@@ -431,6 +459,9 @@ func (app *app) actions() []coreframe.Action {
 	if file != nil && change >= 0 && app.asker != nil && app.asker.agentErr == nil {
 		target := app.changeTarget(file, change, "")
 		actions = append(actions, coreframe.Action{Name: "Explain this change", Run: func() { app.askNowAbout(target, app.explain.Change) }})
+	}
+	if file != nil && change >= 0 && app.canMoveChanges() {
+		actions = append(actions, coreframe.Action{Name: "Move this change to a group…", Run: func() { app.startMoveToGroup(file, change) }})
 	}
 	if app.grouper != nil && app.grouper.running {
 		actions = append(actions, coreframe.Action{Name: "Stop grouping", Key: "esc", Run: app.stopGrouping})

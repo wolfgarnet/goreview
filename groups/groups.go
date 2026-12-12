@@ -5,6 +5,7 @@ package groups
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 )
@@ -44,6 +45,61 @@ type Set struct {
 	Made  time.Time `json:"made"`
 	// Repairs are what was fixed in the agent's answer.
 	Repairs Repairs `json:"repairs"`
+	// Moved are the changes the reviewer moved to another group by hand.
+	Moved []Ref `json:"moved,omitempty"`
+}
+
+// Move puts a change in target, out of the group it was in, and records
+// it as moved by hand. A target the set doesn't hold, a new group or
+// Ungrouped, joins it at the top. A group left empty is dropped. Two
+// changes of the same content share a Ref, and move together.
+func (set *Set) Move(ref Ref, target *Group) {
+	count := 0
+	var takeOut func(groups []*Group) []*Group
+	takeOut = func(groups []*Group) []*Group {
+		var kept []*Group
+		for _, group := range groups {
+			hadAny := len(group.Changes) > 0 || len(group.Groups) > 0
+			remaining := group.Changes[:0:0]
+			for _, held := range group.Changes {
+				if held == ref {
+					count++
+					continue
+				}
+				remaining = append(remaining, held)
+			}
+			group.Changes = remaining
+			group.Groups = takeOut(group.Groups)
+			if group == target || !hadAny || len(group.Changes) > 0 || len(group.Groups) > 0 {
+				kept = append(kept, group)
+			}
+		}
+		return kept
+	}
+	set.Groups = takeOut(set.Groups)
+	if !set.holds(target) {
+		set.Groups = append(set.Groups, target)
+	}
+	for range max(count, 1) {
+		target.Changes = append(target.Changes, ref)
+	}
+	if !slices.Contains(set.Moved, ref) {
+		set.Moved = append(set.Moved, ref)
+	}
+}
+
+// holds says whether target is one of the set's groups, at any depth.
+func (set *Set) holds(target *Group) bool {
+	var find func(groups []*Group) bool
+	find = func(groups []*Group) bool {
+		for _, group := range groups {
+			if group == target || find(group.Groups) {
+				return true
+			}
+		}
+		return false
+	}
+	return find(set.Groups)
 }
 
 // Repairs count what was wrong in an agent's answer and was fixed.
