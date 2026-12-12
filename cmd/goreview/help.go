@@ -58,6 +58,7 @@ var keySections = []help.Section{
 		{Key: "g", Does: "list the changes by group or by file"},
 		{Key: "G", Does: "group the changes by what they do, with the AI agent"},
 		{Key: "- / +", Does: "broader / finer groups"},
+		{Key: "o", Does: "an overview of the groups: their changes, lines and checks"},
 	}},
 	{Name: "Pull requests", Keys: []help.Key{
 		{Key: "p", Does: "list open pull requests and open one"},

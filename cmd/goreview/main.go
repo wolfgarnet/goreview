@@ -243,6 +243,8 @@ type app struct {
 	commands *commandLine
 	// grouper shows the changes by group.
 	grouper *grouper
+	// overview shows every group at a glance; nil until first opened.
+	overview *groupOverview
 	// listCharacter is the width of a character in the lists' font.
 	listCharacter float64
 	// pull is the pull request under review, or nil.

@@ -119,6 +119,7 @@ func (app *app) newGrouper(face *text.Face, checksPath string) {
 	app.view.Stepper = app.stepInGroup
 	app.view.OnGroupMark = app.groupMark
 	app.view.OnGroupZoom = app.zoomGroups
+	app.view.OnGroupOverview = app.openGroupOverview
 
 	grouper.byFile = app.newButton(face, "By file", "List the changed files. g switches between files and groups.", func() { app.showByGroup(false) })
 	grouper.byRows = app.newButton(face, "By group", "List the changes in groups by what they do. g switches; Shift+G asks the AI to group them.", func() { app.showByGroup(true) })
@@ -129,7 +130,8 @@ func (app *app) newGrouper(face *text.Face, checksPath string) {
 		widget.TextOpts.Text("", face, theme.Dim),
 		widget.TextOpts.Padding(&widget.Insets{Left: int(6 * scale), Top: int(3 * scale)}),
 	)
-	buttons.AddChild(grouper.byFile, grouper.byRows, grouper.zoom)
+	overview := app.newButton(face, "Overview", "Every group at a glance: its changes, the lines they touch and how many are checked. o does the same.", app.openGroupOverview)
+	buttons.AddChild(grouper.byFile, grouper.byRows, overview, grouper.zoom)
 	grouper.line = widget.NewText(
 		widget.TextOpts.Text("", face, theme.Dim),
 		widget.TextOpts.Padding(&widget.Insets{Left: int(2 * scale), Top: int(3 * scale)}),
@@ -783,6 +785,9 @@ func (app *app) finishGrouping() {
 		}
 	}
 	app.useNodes(groups.Place(set, app.view.Review()), app.view.Review())
+	if len(grouper.nodes) > overviewFrom && app.window.TopOverlay() == nil {
+		app.openGroupOverview() // too many to take in from the list
+	}
 }
 
 // stopGrouping stops the agent grouping, keeping the groups on show.

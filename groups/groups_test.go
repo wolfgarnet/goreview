@@ -176,6 +176,11 @@ func TestPlace(t *testing.T) {
 	require.NoError(t, reviewed.SetChecked(reviewed.Files[0], 1, true))
 	checked, total := nodes[2].Progress()
 	assert.Equal(t, [2]int{1, 2}, [2]int{checked, total})
+
+	added, removed := nodes[2].Lines()
+	assert.Equal(t, [2]int{2, 1}, [2]int{added, removed}, "y's line changed and c.txt's added")
+	added, removed = nodes[0].Lines()
+	assert.Equal(t, [2]int{1, 1}, [2]int{added, removed}, "counted through the groups in it")
 }
 
 func TestByFolder(t *testing.T) {

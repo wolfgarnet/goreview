@@ -59,11 +59,17 @@ func fakeAgent(t *testing.T, folder string, answer string) ask.Agent {
 // folder.
 func groupsApp(t *testing.T, folder string, agent ask.Agent) *app {
 	t.Helper()
+	return groupsAppOn(t, folder, agent, groupsDiff)
+}
+
+// groupsAppOn is the app on a diff of the test's own.
+func groupsAppOn(t *testing.T, folder string, agent ask.Agent, diffText string) *app {
+	t.Helper()
 	source, err := text.NewGoTextFaceSource(bytes.NewReader(gomono.TTF))
 	require.NoError(t, err)
 	codeFace := &text.GoTextFace{Source: source, Size: 12}
 	face := text.Face(codeFace)
-	files, err := diff.Parse(strings.NewReader(groupsDiff))
+	files, err := diff.Parse(strings.NewReader(diffText))
 	require.NoError(t, err)
 	reviewed := review.New(files)
 	application := newApp(reviewed, codeFace, &face, 1, codeview.DefaultSettings)

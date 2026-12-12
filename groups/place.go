@@ -98,6 +98,17 @@ func (node *Node) All() []Change {
 	return all
 }
 
+// Lines is how many lines the node's changes add and remove, all the
+// way down.
+func (node *Node) Lines() (added int, removed int) {
+	for _, change := range node.All() {
+		counted := change.File.Changes[change.Index]
+		added += counted.Added
+		removed += counted.Removed
+	}
+	return added, removed
+}
+
 // Progress is how many of the node's changes are checked, of all.
 func (node *Node) Progress() (int, int) {
 	checked := 0

@@ -190,6 +190,8 @@ type CodeView struct {
 	OnGroupMark func(file *review.File, change int) GroupMark
 	// OnGroupZoom is - and +: broader groups (-1) or finer (1).
 	OnGroupZoom func(direction int)
+	// OnGroupOverview is o: every group at a glance, in a modal.
+	OnGroupOverview func()
 	// scope names the commit reviewed in the header, or "" for the range.
 	scope string
 	// canBack and canForward say whether there is somewhere to go back
@@ -804,6 +806,8 @@ func (view *CodeView) handleFileless() bool {
 		view.OnDescription()
 	case typed('d') && view.OnDiscussion != nil:
 		view.OnDiscussion()
+	case typed('o') && view.OnGroupOverview != nil:
+		view.OnGroupOverview()
 	case typed('.') && view.OnStepThread != nil:
 		view.OnStepThread(1)
 	case typed(',') && view.OnStepThread != nil:
@@ -1800,7 +1804,7 @@ var help = []HelpKey{
 	{"n N", "change"}, {"u", "unreviewed"}, {"x", "review+next"}, {"space", "toggle+next"}, {"shift shift", "anything"}, {"?", "keys"}, {"shift+space", "file"},
 	{"right-click", "menu"}, {"a", "ask AI"}, {"c", "note"},
 	{"/", "find"}, {"< >", "commit"}, {"ctrl+click", "definition"}, {"alt+←", "back"},
-	{"g G", "groups"}, {"- +", "zoom"}, {"m", "export"}, {"e", "folds"}, {"s", "split"}, {"[ ]", "file"}, {"ctrl+q", "quit"},
+	{"g G", "groups"}, {"o", "overview"}, {"- +", "zoom"}, {"m", "export"}, {"e", "folds"}, {"s", "split"}, {"[ ]", "file"}, {"ctrl+q", "quit"},
 }
 
 // helpExtraAt is where ExtraHelp goes in the help line: after the review
