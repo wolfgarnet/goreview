@@ -1,6 +1,6 @@
 # Charts
 
-Status: **phase 5 done**. Phases wait for confirmation.
+Status: **phase 6 done**. All phases done. Phases wait for confirmation.
 
 ## Goal
 Charts in `coreframe`, drawn by the framework in the theme's colours:
@@ -235,6 +235,10 @@ app's own `Format`.
 6. **Keys, links, table view; guide.** Keyboard movement, links to
    detail modals, `t` for the table; `GUIDE.md` section; the example
    app's chart.
+   *Done:* `keys.go` (keys, links, the table view, Escape), `grid.go`
+   (the chart's numbers as a table). `Table.Escape` is exported, so the
+   chart's table view goes back a step at a time. The example's charts
+   open their fruit.
 
 ## Decisions
 - **Box plots** are the box diagrams: median, quartiles, whiskers at
@@ -246,6 +250,12 @@ app's own `Format`.
   over them.
 - **Series colours** are the app theme's when it has them; the
   framework's theme gains no colours (goreview has no charts).
+
+## Later
+- **Lines named at their ends** instead of a legend, for up to four
+  lines whose ends sit apart.
+- **Settings for series colours**, when the payroll app wants users to
+  set them: its theme's `SeriesColours`.
 
 ## Open questions
 1. **Week as a period?** Payroll runs monthly; is a week ever wanted?
@@ -306,3 +316,11 @@ app's own `Format`.
   Marks grow in over 350 ms, eased out; the mouse is matched against
   the whole layout meanwhile. From a table, a donut or pie measures
   one column and splits by none.
+- 2026-12-12: Phase 6 done. A pick made by keys keeps until the mouse
+  moves, and its tooltip sits by its mark. Links come from points; from
+  a table, from the column along the bottom when it has `Link`. The
+  table view is a `table.Table` in the chart's place: a row a place
+  and a column a series, a row a box, or a row a slice with its share;
+  hidden series are in it. `View.IgnoreKeys` for a chart beside a
+  table. Not done: naming up to four lines at their ends instead of a
+  legend; the legend stays (see Later).
