@@ -1,6 +1,6 @@
 # Charts
 
-Status: **phase 1 done**. Phases wait for confirmation.
+Status: **phase 2 done**. Phases wait for confirmation.
 
 ## Goal
 Charts in `coreframe`, drawn by the framework in the theme's colours:
@@ -204,6 +204,11 @@ app's own `Format`.
 2. **The widget; bars and lines.** Layout, axes, grid, legend; grouped,
    stacked and horizontal bars; lines; hover with tooltip, crosshair on
    lines.
+   *Done:* `frame.go` (series lined up on X; points at one place add
+   up), `layout.go` (title, legend, axes, bars, stacks, lines; pure),
+   `hover.go` (what the mouse is on; smooth curves), `view.go` and
+   `draw.go` (the widget). The example app's Chart menu charts its
+   sales in place of the table. `GUIDE.md` has a Charts part.
 3. **"Show as chart" from a table.** `Setup`; turning a table's rows
    into series by it; the form; answers kept; a data source's default.
    The payroll app can use charts from here on.
@@ -244,3 +249,12 @@ app's own `Format`.
   billion, but only as far as the step stays whole (2500, not 2.5k;
   250k, not 0.25M); tooltips write values in full, thousands set apart by a
   space. Quarter added as a period.
+- 2026-12-12: Phase 2 done. `Chart.Smooth` added (monotone curves, so a
+  line never swings past its values), brought forward from "marks".
+  Numbers as categories, as years, are written plainly. Lines' dots
+  show only where points are at least 14 px apart; the one hovered
+  always, ringed in the background. The hovered category is shaded
+  for bars and gets a line down through it for lines; with a series
+  hovered, the others fade. Stacked bars' tooltips add a total. A
+  widget swapped out of a layout keeps its place, so the example
+  clears it; the guide's pitfalls say so.
