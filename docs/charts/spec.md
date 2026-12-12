@@ -1,6 +1,6 @@
 # Charts
 
-Status: **phase 2 done**. Phases wait for confirmation.
+Status: **phase 3 done**. Phases wait for confirmation.
 
 ## Goal
 Charts in `coreframe`, drawn by the framework in the theme's colours:
@@ -212,6 +212,11 @@ app's own `Format`.
 3. **"Show as chart" from a table.** `Setup`; turning a table's rows
    into series by it; the form; answers kept; a data source's default.
    The payroll app can use charts from here on.
+   *Done:* `setup.go` (`Setup`, `Combine`, `Check`, `Guess`,
+   `FromTable`; names in JSON and YAML), `dialog.go` (`Dialog`: the
+   chart over the window, its own form over it). The example's Sales
+   menu has "Show as chart" (Ctrl+G), starting from a setup as a data
+   source would give.
 4. **Area, scatter, box plots.** Gradient areas; scatter (three series
    at most); box plots from raw values or summaries.
 5. **Donut and pie; motion.** Slices with gaps, six at most and the rest
@@ -258,3 +263,11 @@ app's own `Format`.
   hovered, the others fade. Stacked bars' tooltips add a total. A
   widget swapped out of a layout keeps its place, so the example
   clears it; the guide's pitfalls say so.
+- 2026-12-12: Phase 3 done. The data source's default is
+  `Dialog.SetInitial`. The form offers only the kinds drawn so far,
+  and grows as phases add kinds. "Least" and "most" name min and max.
+  Split series go in their values' order, not the rows', so a filter
+  doesn't recolour them. Counting needs no measured column. With no
+  answer yet, the form starts from a guess: the first date column, the
+  columns summed in groups. The chart stays open under the form, so
+  cancelling the form goes back to it; `c` or "Change…" opens it.
