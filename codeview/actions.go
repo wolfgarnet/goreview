@@ -1,15 +1,15 @@
 package codeview
 
-import "github.com/wolfgarnet/goreview/coreframe"
+import "github.com/wolfgarnet/pixframe"
 
 // Actions are the view's actions possible now: those needing a file, a
 // change in focus, a selection or a host hook are left out without one.
 // The view's keys call the same methods, so an action and its key agree.
-func (view *CodeView) Actions() []coreframe.Action {
-	var actions []coreframe.Action
+func (view *CodeView) Actions() []pixframe.Action {
+	var actions []pixframe.Action
 	add := func(possible bool, name string, key string, run func()) {
 		if possible {
-			actions = append(actions, coreframe.Action{Name: name, Key: key, Run: run})
+			actions = append(actions, pixframe.Action{Name: name, Key: key, Run: run})
 		}
 	}
 	hasFile := view.file != nil

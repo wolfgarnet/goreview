@@ -19,7 +19,8 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/wolfgarnet/goreview/coreframe/look"
+	"github.com/wolfgarnet/pixframe/look"
+
 	"github.com/wolfgarnet/goreview/groups"
 	"github.com/wolfgarnet/goreview/scope"
 	"github.com/wolfgarnet/goreview/themes"

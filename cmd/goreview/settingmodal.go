@@ -12,8 +12,9 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 
+	"github.com/wolfgarnet/pixframe/textedit/editor"
+
 	"github.com/wolfgarnet/goreview/config"
-	"github.com/wolfgarnet/goreview/coreframe/textedit/editor"
 )
 
 // thisRun names a value set on the command line, which lasts until

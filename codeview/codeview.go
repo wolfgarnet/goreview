@@ -20,8 +20,9 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 	"github.com/hajimehoshi/ebiten/v2/vector"
 
-	"github.com/wolfgarnet/goreview/coreframe/look"
-	"github.com/wolfgarnet/goreview/coreframe/notice"
+	"github.com/wolfgarnet/pixframe/look"
+	"github.com/wolfgarnet/pixframe/notice"
+
 	"github.com/wolfgarnet/goreview/diff"
 	"github.com/wolfgarnet/goreview/export"
 	"github.com/wolfgarnet/goreview/review"

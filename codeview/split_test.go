@@ -7,7 +7,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/wolfgarnet/goreview/coreframe/notice"
+	"github.com/wolfgarnet/pixframe/notice"
+
 	"github.com/wolfgarnet/goreview/diff"
 )
 

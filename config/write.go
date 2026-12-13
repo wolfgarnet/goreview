@@ -10,8 +10,9 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/wolfgarnet/goreview/coreframe/atomicfile"
-	"github.com/wolfgarnet/goreview/coreframe/look"
+	"github.com/wolfgarnet/pixframe/atomicfile"
+	"github.com/wolfgarnet/pixframe/look"
+
 	"github.com/wolfgarnet/goreview/themes"
 )
 

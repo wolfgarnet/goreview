@@ -42,18 +42,19 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 
+	"github.com/wolfgarnet/pixframe"
+	"github.com/wolfgarnet/pixframe/clip"
+	"github.com/wolfgarnet/pixframe/detail"
+	"github.com/wolfgarnet/pixframe/fonts"
+	"github.com/wolfgarnet/pixframe/help"
+	"github.com/wolfgarnet/pixframe/look"
+	"github.com/wolfgarnet/pixframe/markdown"
+	"github.com/wolfgarnet/pixframe/notice"
+	"github.com/wolfgarnet/pixframe/widgets"
+
 	"github.com/wolfgarnet/goreview/ask"
 	"github.com/wolfgarnet/goreview/codeview"
 	"github.com/wolfgarnet/goreview/config"
-	"github.com/wolfgarnet/goreview/coreframe"
-	"github.com/wolfgarnet/goreview/coreframe/clip"
-	"github.com/wolfgarnet/goreview/coreframe/detail"
-	"github.com/wolfgarnet/goreview/coreframe/fonts"
-	"github.com/wolfgarnet/goreview/coreframe/help"
-	"github.com/wolfgarnet/goreview/coreframe/look"
-	"github.com/wolfgarnet/goreview/coreframe/markdown"
-	"github.com/wolfgarnet/goreview/coreframe/notice"
-	"github.com/wolfgarnet/goreview/coreframe/widgets"
 	"github.com/wolfgarnet/goreview/export"
 	"github.com/wolfgarnet/goreview/github"
 	"github.com/wolfgarnet/goreview/review"
@@ -214,7 +215,7 @@ type app struct {
 	ui *ebitenui.UI
 	// window runs the app: the polls, overlays, Escape, blocks, effects
 	// and notices.
-	window  *coreframe.Window
+	window  *pixframe.Window
 	scale   float64
 	view    *codeview.CodeView
 	list    *widget.List
@@ -312,7 +313,7 @@ func newApp(reviewed *review.Review, codeFace *text.GoTextFace, listFace *text.F
 		)),
 	)
 
-	result.window = &coreframe.Window{Scale: scale, Theme: &result.theme.Theme, OnUpdate: result.updateWindow}
+	result.window = &pixframe.Window{Scale: scale, Theme: &result.theme.Theme, OnUpdate: result.updateWindow}
 	result.window.Effect = func() look.Effect {
 		if !result.settings.Display.Effects {
 			return look.Effect{}

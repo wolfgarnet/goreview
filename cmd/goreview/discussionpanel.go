@@ -13,10 +13,11 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 
+	"github.com/wolfgarnet/pixframe/markdown"
+	"github.com/wolfgarnet/pixframe/widgets"
+
 	"github.com/wolfgarnet/goreview/ask"
 	"github.com/wolfgarnet/goreview/codeview"
-	"github.com/wolfgarnet/goreview/coreframe/markdown"
-	"github.com/wolfgarnet/goreview/coreframe/widgets"
 	"github.com/wolfgarnet/goreview/github"
 	"github.com/wolfgarnet/goreview/navigate"
 	"github.com/wolfgarnet/goreview/review"

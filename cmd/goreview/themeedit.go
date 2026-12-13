@@ -8,8 +8,9 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/wolfgarnet/pixframe/look"
+
 	"github.com/wolfgarnet/goreview/config"
-	"github.com/wolfgarnet/goreview/coreframe/look"
 	"github.com/wolfgarnet/goreview/themes"
 )
 

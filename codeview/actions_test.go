@@ -6,7 +6,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/wolfgarnet/goreview/coreframe"
+	"github.com/wolfgarnet/pixframe"
+
 	"github.com/wolfgarnet/goreview/review"
 )
 
@@ -35,7 +36,7 @@ func hookedView(t *testing.T) *CodeView {
 	return view
 }
 
-func actionKeys(actions []coreframe.Action) map[string]bool {
+func actionKeys(actions []pixframe.Action) map[string]bool {
 	keys := map[string]bool{}
 	for _, action := range actions {
 		keys[action.Key] = true

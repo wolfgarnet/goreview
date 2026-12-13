@@ -11,10 +11,11 @@ import (
 	"github.com/ebitenui/ebitenui/widget"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 
+	"github.com/wolfgarnet/pixframe"
+	"github.com/wolfgarnet/pixframe/markdown"
+	"github.com/wolfgarnet/pixframe/widgets"
+
 	"github.com/wolfgarnet/goreview/codeview"
-	"github.com/wolfgarnet/goreview/coreframe"
-	"github.com/wolfgarnet/goreview/coreframe/markdown"
-	"github.com/wolfgarnet/goreview/coreframe/widgets"
 	"github.com/wolfgarnet/goreview/github"
 	"github.com/wolfgarnet/goreview/review"
 	"github.com/wolfgarnet/goreview/session"
@@ -43,7 +44,7 @@ type pullRequest struct {
 	// with the window blocked by fetchBlock.
 	fetching       chan fetchResult
 	fetchingNumber int
-	fetchBlock     *coreframe.Block
+	fetchBlock     *pixframe.Block
 	// detected says the pull request was found for the branch reviewed
 	// with plain goreview (github.detect): it adds its header, threads and
 	// checks, and leaves the diff, navigation and last review alone.
@@ -302,7 +303,7 @@ func (app *app) fetchPull(number int, reload bool) {
 	pull := app.pull
 	results := make(chan fetchResult, 1)
 	pull.fetching, pull.fetchingNumber = results, number
-	pull.fetchBlock = app.window.Block(fmt.Sprintf("Fetching #%d", number), coreframe.BlockOptions{Cancel: func() {
+	pull.fetchBlock = app.window.Block(fmt.Sprintf("Fetching #%d", number), pixframe.BlockOptions{Cancel: func() {
 		app.cancelFetch()
 		app.notices.Notify("Cancelled")
 	}})

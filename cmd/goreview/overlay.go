@@ -3,8 +3,8 @@ package main
 import (
 	stdimage "image"
 
-	"github.com/wolfgarnet/goreview/coreframe"
-	"github.com/wolfgarnet/goreview/coreframe/widgets"
+	"github.com/wolfgarnet/pixframe"
+	"github.com/wolfgarnet/pixframe/widgets"
 )
 
 // registerOverlays adds goreview's overlays, lowest first. The setting
@@ -12,31 +12,31 @@ import (
 // it; help and the command line open only from the window.
 func (app *app) registerOverlays() {
 	window := app.window
-	window.AddOverlay(coreframe.Overlay{
+	window.AddOverlay(pixframe.Overlay{
 		Open:    app.settingsPageOpen,
 		Update:  app.updateSettingsPage,
 		Draw:    app.drawSettingsPage,
 		TextBox: func(point stdimage.Point) bool { return widgets.TextBoxAt(app.settingsPage.ui.Container, point) },
 	})
-	window.AddOverlay(coreframe.Overlay{
+	window.AddOverlay(pixframe.Overlay{
 		Open:    app.themeEditorOpen,
 		Update:  app.updateThemeEditor,
 		Draw:    app.drawThemeEditor,
 		TextBox: func(point stdimage.Point) bool { return widgets.TextBoxAt(app.themeEditor.ui.Container, point) },
 	})
-	window.AddOverlay(coreframe.Overlay{
+	window.AddOverlay(pixframe.Overlay{
 		Open:    app.settingModalOpen,
 		Update:  app.updateSettingModal,
 		Draw:    app.drawSettingModal,
 		TextBox: func(point stdimage.Point) bool { return widgets.TextBoxAt(app.settingModal.ui.Container, point) },
 	})
-	window.AddOverlay(coreframe.Overlay{
+	window.AddOverlay(pixframe.Overlay{
 		Open:   app.groupOverviewOpen,
 		Update: app.updateGroupOverview,
 		Draw:   app.drawGroupOverview,
 	})
 	app.helpPage.Register(window)
-	window.AddOverlay(coreframe.Overlay{
+	window.AddOverlay(pixframe.Overlay{
 		Open:    app.commandLineOpen,
 		Update:  app.updateCommandLine,
 		Draw:    app.drawCommandLine,

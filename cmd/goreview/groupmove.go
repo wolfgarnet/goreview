@@ -4,7 +4,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/wolfgarnet/goreview/coreframe/palette"
+	"github.com/wolfgarnet/pixframe/palette"
+
 	"github.com/wolfgarnet/goreview/groups"
 	"github.com/wolfgarnet/goreview/review"
 )

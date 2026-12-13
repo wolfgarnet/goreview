@@ -9,7 +9,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/wolfgarnet/goreview/coreframe/fonts"
+	"github.com/wolfgarnet/pixframe/fonts"
+
 	"github.com/wolfgarnet/goreview/groups"
 )
 

@@ -6,7 +6,8 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/wolfgarnet/goreview/coreframe/look"
+	"github.com/wolfgarnet/pixframe/look"
+
 	"github.com/wolfgarnet/goreview/syntax"
 )
 

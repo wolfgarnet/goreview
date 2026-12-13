@@ -10,7 +10,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/wolfgarnet/goreview/coreframe/atomicfile"
+	"github.com/wolfgarnet/pixframe/atomicfile"
 )
 
 // formatVersion is written into the file; a newer one is not read.

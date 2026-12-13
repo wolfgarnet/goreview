@@ -11,11 +11,12 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 
+	"github.com/wolfgarnet/pixframe"
+	"github.com/wolfgarnet/pixframe/markdown"
+	"github.com/wolfgarnet/pixframe/widgets"
+
 	"github.com/wolfgarnet/goreview/ask"
 	"github.com/wolfgarnet/goreview/codeview"
-	"github.com/wolfgarnet/goreview/coreframe"
-	"github.com/wolfgarnet/goreview/coreframe/markdown"
-	"github.com/wolfgarnet/goreview/coreframe/widgets"
 	"github.com/wolfgarnet/goreview/diff"
 	"github.com/wolfgarnet/goreview/export"
 	"github.com/wolfgarnet/goreview/groups"
@@ -77,7 +78,7 @@ type grouper struct {
 	fresh int
 	// block is the window waiting for the grouping, until it ends or the
 	// reviewer sets it aside; nil when it doesn't wait.
-	block *coreframe.Block
+	block *pixframe.Block
 
 	face   *text.Face
 	toggle *widget.Container
@@ -564,7 +565,7 @@ func (app *app) startGrouping() {
 	app.runGroupsAgent(prompt)
 	app.showByGroup(true)
 	app.refreshToggle()
-	grouper.block = app.window.Block("Grouping the changes with "+app.asker.agent.Name, coreframe.BlockOptions{
+	grouper.block = app.window.Block("Grouping the changes with "+app.asker.agent.Name, pixframe.BlockOptions{
 		Cancel: app.stopGrouping,
 		Aside: func() {
 			grouper.block = nil

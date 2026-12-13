@@ -15,13 +15,14 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 
+	"github.com/wolfgarnet/pixframe/keys"
+	"github.com/wolfgarnet/pixframe/look"
+	"github.com/wolfgarnet/pixframe/markdown"
+	"github.com/wolfgarnet/pixframe/palette"
+	"github.com/wolfgarnet/pixframe/textedit/editor"
+	"github.com/wolfgarnet/pixframe/widgets"
+
 	"github.com/wolfgarnet/goreview/config"
-	"github.com/wolfgarnet/goreview/coreframe/keys"
-	"github.com/wolfgarnet/goreview/coreframe/look"
-	"github.com/wolfgarnet/goreview/coreframe/markdown"
-	"github.com/wolfgarnet/goreview/coreframe/palette"
-	"github.com/wolfgarnet/goreview/coreframe/textedit/editor"
-	"github.com/wolfgarnet/goreview/coreframe/widgets"
 	"github.com/wolfgarnet/goreview/syntax"
 	"github.com/wolfgarnet/goreview/themes"
 )

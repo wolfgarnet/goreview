@@ -10,7 +10,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/wolfgarnet/goreview/coreframe/atomicfile"
+	"github.com/wolfgarnet/pixframe/atomicfile"
 )
 
 // Posted is what was sent of each note: a change id and its note's text

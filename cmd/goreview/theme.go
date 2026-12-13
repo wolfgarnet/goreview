@@ -8,8 +8,9 @@ import (
 
 	"github.com/ebitenui/ebitenui/widget"
 
+	"github.com/wolfgarnet/pixframe/widgets"
+
 	"github.com/wolfgarnet/goreview/config"
-	"github.com/wolfgarnet/goreview/coreframe/widgets"
 	"github.com/wolfgarnet/goreview/themes"
 )
 

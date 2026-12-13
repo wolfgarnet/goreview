@@ -14,10 +14,11 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 	"github.com/hajimehoshi/ebiten/v2/vector"
 
-	"github.com/wolfgarnet/goreview/coreframe"
-	"github.com/wolfgarnet/goreview/coreframe/keys"
-	"github.com/wolfgarnet/goreview/coreframe/palette"
-	"github.com/wolfgarnet/goreview/coreframe/textedit/editor"
+	"github.com/wolfgarnet/pixframe"
+	"github.com/wolfgarnet/pixframe/keys"
+	"github.com/wolfgarnet/pixframe/palette"
+	"github.com/wolfgarnet/pixframe/textedit/editor"
+
 	"github.com/wolfgarnet/goreview/store"
 )
 
@@ -157,7 +158,7 @@ func (app *app) closeCommandLine() {
 }
 
 // commandRecent is the recent entry for an action.
-func commandRecent(action coreframe.Action) store.Recent {
+func commandRecent(action pixframe.Action) store.Recent {
 	return store.Recent{Kind: "action", ID: action.Name}
 }
 
@@ -210,11 +211,11 @@ func (app *app) buildCommands() {
 	}
 
 	actions := app.actions()
-	byRecent := map[store.Recent]coreframe.Action{}
+	byRecent := map[store.Recent]pixframe.Action{}
 	for _, action := range actions {
 		byRecent[commandRecent(action)] = action
 	}
-	actionEntry := func(section string, action coreframe.Action) (*commandEntry, int, bool) {
+	actionEntry := func(section string, action pixframe.Action) (*commandEntry, int, bool) {
 		score, positions, ok := palette.Match(query, action.Name)
 		return &commandEntry{section: section, label: action.Name, hint: action.Key, positions: positions, run: action.Run, recent: commandRecent(action)}, score, ok
 	}
@@ -439,45 +440,45 @@ func (app *app) rememberCommand(entry store.Recent) {
 }
 
 // actions are what the command line offers: the view's, and the app's own.
-func (app *app) actions() []coreframe.Action {
+func (app *app) actions() []pixframe.Action {
 	actions := app.view.Actions()
 	if app.helpPage != nil {
-		actions = append(actions, coreframe.Action{Name: "Help: every key", Key: "?", Run: app.helpPage.Open})
+		actions = append(actions, pixframe.Action{Name: "Help: every key", Key: "?", Run: app.helpPage.Open})
 	}
 	if app.settingsPage != nil {
-		actions = append(actions, coreframe.Action{Name: "Settings page", Key: "ctrl+,", Run: app.openSettingsPage})
+		actions = append(actions, pixframe.Action{Name: "Settings page", Key: "ctrl+,", Run: app.openSettingsPage})
 		if app.layerIndex("user") >= 0 {
-			actions = append(actions, coreframe.Action{Name: "Copy the theme to the settings", Run: app.copyTheme})
+			actions = append(actions, pixframe.Action{Name: "Copy the theme to the settings", Run: app.copyTheme})
 			name := "Edit the theme"
 			if _, own := app.settings.Themes[app.settings.Display.Theme]; !own {
 				name = "Edit the theme, as a copy"
 			}
-			actions = append(actions, coreframe.Action{Name: name, Run: app.openThemeEditor})
+			actions = append(actions, pixframe.Action{Name: name, Run: app.openThemeEditor})
 		}
 	}
 	file, change := app.view.File(), app.view.Current()
 	if file != nil && change >= 0 && app.asker != nil && app.asker.agentErr == nil {
 		target := app.changeTarget(file, change, "")
-		actions = append(actions, coreframe.Action{Name: "Explain this change", Run: func() { app.askNowAbout(target, app.explain.Change) }})
+		actions = append(actions, pixframe.Action{Name: "Explain this change", Run: func() { app.askNowAbout(target, app.explain.Change) }})
 	}
 	if file != nil && change >= 0 && app.canMoveChanges() {
-		actions = append(actions, coreframe.Action{Name: "Move this change to a group…", Run: func() { app.startMoveToGroup(file, change) }})
+		actions = append(actions, pixframe.Action{Name: "Move this change to a group…", Run: func() { app.startMoveToGroup(file, change) }})
 	}
 	if app.grouper != nil && app.grouper.running {
-		actions = append(actions, coreframe.Action{Name: "Stop grouping", Key: "esc", Run: app.stopGrouping})
+		actions = append(actions, pixframe.Action{Name: "Stop grouping", Key: "esc", Run: app.stopGrouping})
 	}
 	if app.grouper != nil && app.grouper.byGroup && app.grouper.selected != nil {
 		checked, total := app.grouper.selected.Progress()
 		name := map[bool]string{false: "Approve this group", true: "Unapprove this group"}[checked == total]
-		actions = append(actions, coreframe.Action{Name: name, Run: app.toggleApproveGroup})
+		actions = append(actions, pixframe.Action{Name: name, Run: app.toggleApproveGroup})
 		if app.asker != nil && app.asker.agentErr == nil {
 			actions = append(actions,
-				coreframe.Action{Name: "Explain this group", Run: app.explainGroup},
-				coreframe.Action{Name: "Ask about this group…", Run: app.askAboutGroup},
+				pixframe.Action{Name: "Explain this group", Run: app.explainGroup},
+				pixframe.Action{Name: "Ask about this group…", Run: app.askAboutGroup},
 			)
 		}
 	}
-	return append(actions, coreframe.Action{Name: "Quit goreview", Key: "ctrl+q", Run: app.window.Quit})
+	return append(actions, pixframe.Action{Name: "Quit goreview", Key: "ctrl+q", Run: app.window.Quit})
 }
 
 // commandLineOpen says whether the box is open.

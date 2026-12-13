@@ -8,7 +8,8 @@ import (
 
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 
-	"github.com/wolfgarnet/goreview/coreframe/detail"
+	"github.com/wolfgarnet/pixframe/detail"
+
 	"github.com/wolfgarnet/goreview/groups"
 )
 

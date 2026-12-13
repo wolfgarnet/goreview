@@ -16,9 +16,10 @@ import (
 	"github.com/stretchr/testify/require"
 	"golang.org/x/image/font/gofont/gomono"
 
+	"github.com/wolfgarnet/pixframe"
+
 	"github.com/wolfgarnet/goreview/ask"
 	"github.com/wolfgarnet/goreview/codeview"
-	"github.com/wolfgarnet/goreview/coreframe"
 	"github.com/wolfgarnet/goreview/diff"
 	"github.com/wolfgarnet/goreview/review"
 	"github.com/wolfgarnet/goreview/session"
@@ -53,7 +54,7 @@ func askApp(t *testing.T, agent ask.Agent) *app {
 	reviewed.UseNotes(memoryNotes{})
 	result := &app{scale: 1, title: "HEAD"}
 	result.startTheme(themes.Dark)
-	result.window = &coreframe.Window{Scale: 1}
+	result.window = &pixframe.Window{Scale: 1}
 	result.notices = &result.window.Notices
 	result.view = codeview.New(reviewed, face.(*text.GoTextFace), 1, codeview.DefaultSettings)
 	result.view.Notices = result.notices

@@ -32,37 +32,24 @@ ask/           AI agent profiles, runner and prompts
 groups/        changes grouped by what they do: prompt, answer, folders
 github/        pull requests through gh: read, fetch, worktree
 syntax/        highlighting: Go and JSON our own, the rest through chroma
-themes/        goreview's colours on top of coreframe/look; the built-in themes
+themes/        goreview's colours on top of pixframe/look; the built-in themes
 sample.go      embeds goreview.sample.yaml for the settings' comments
 docs/          living specs
-coreframe/     window framework; imports nothing of goreview's. GUIDE.md
-               is for apps built on it; keep it in step. Window:
-               the loop, overlays, Escape, polls, blocks, effects; Action
-  atomicfile/  files written whole or not at all
-  clip/        clipboard
-  palette/     fuzzy matching for the command line
-  markdown/    Markdown as coloured text (BBCode)
-  look/        window colours: theme, names, expressions, picker, effects
-  notice/      the window's notice and problem, and how long a notice shows
-  help/        a page of an app's keys, in sections, with a filter
-  menu/        the menu bar: menus of actions, submenus, mouse and keys
-  status/      the status bar: the app's state, or a notice or problem
-  detail/      modals of label and value pairs; links open more on top
-  table/       typed rows: sort, filter, groups with sums, marks, links
-  form/        modal forms of typed fields that check what was typed
-  export/      a table's rows as JSON, CSV, Markdown or text; its dialog
-  fonts/       Go Mono in its four styles
-  keys/        shortcuts by physical key, characters as typed
-  dropdown/    a button that opens a list of choices beneath it
-  widgets/     house-style lists, buttons, tooltips, modal, resizable panes,
-               segmented switch, colour picker
-  textedit/    multi-line text: the model, and its widget in editor/
-  example/     the smallest app on the framework; built by its test
 ```
 
 ## Dependencies
 
-- ebitenui is a fork, pinned by commit with a `replace` in `go.mod`.
+- The window framework is pixframe (`github.com/wolfgarnet/pixframe`), a
+  repository of its own, checked out beside this one. Its `GUIDE.md` and
+  `CLAUDE.md` say how to build on it and change it; framework specs live
+  there.
+- To bump pixframe: push it, then
+  `GOWORK=off go get github.com/wolfgarnet/pixframe@<commit>`. To try a
+  change before it is pushed, point a local `go.work` at `../pixframe`;
+  never commit it. Commands here keep `GOWORK=off`, so what is committed
+  builds against what is pinned.
+- ebitenui is a fork, pinned by commit with a `replace` in `go.mod`. It
+  must match pixframe's `replace`.
 - To bump it: push the fork, run
   `GOWORK=off go mod download -json github.com/wolfgarnet/ebitenui@<commit>`,
   and put its `Version` in the `replace` line.

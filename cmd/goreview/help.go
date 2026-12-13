@@ -3,7 +3,7 @@ package main
 import (
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 
-	"github.com/wolfgarnet/goreview/coreframe/help"
+	"github.com/wolfgarnet/pixframe/help"
 )
 
 // keySections are every key goreview has, grouped by where they work.

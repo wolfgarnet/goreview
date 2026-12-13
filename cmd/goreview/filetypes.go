@@ -12,7 +12,8 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 	"gopkg.in/yaml.v3"
 
-	"github.com/wolfgarnet/goreview/coreframe/textedit/editor"
+	"github.com/wolfgarnet/pixframe/textedit/editor"
+
 	"github.com/wolfgarnet/goreview/scope"
 	"github.com/wolfgarnet/goreview/syntax"
 )
