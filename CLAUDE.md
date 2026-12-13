@@ -53,7 +53,9 @@ coreframe/     window framework; imports nothing of goreview's. GUIDE.md
   export/      a table's rows as JSON, CSV, Markdown or text; its dialog
   fonts/       Go Mono in its four styles
   keys/        shortcuts by physical key, characters as typed
-  widgets/     house-style lists, buttons, tooltips, modal, resizable panes
+  dropdown/    a button that opens a list of choices beneath it
+  widgets/     house-style lists, buttons, tooltips, modal, resizable panes,
+               segmented switch, colour picker
   textedit/    multi-line text: the model, and its widget in editor/
   example/     the smallest app on the framework; built by its test
 ```

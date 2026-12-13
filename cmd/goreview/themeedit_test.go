@@ -10,6 +10,7 @@ import (
 
 	"github.com/wolfgarnet/goreview/config"
 	"github.com/wolfgarnet/goreview/coreframe/look"
+	"github.com/wolfgarnet/goreview/coreframe/widgets"
 	"github.com/wolfgarnet/goreview/syntax"
 	"github.com/wolfgarnet/goreview/themes"
 )
@@ -269,16 +270,18 @@ func TestColourPicker(t *testing.T) {
 	require.True(t, editorPage.picking)
 	assert.Same(t, editorPage.picker, editorPage.lineField.Children()[0], "in the line's place")
 	picker := editorPage.picker
-	assert.Equal(t, "", picker.from, "text names no palette entry")
-	assert.Equal(t, []paletteChip{{name: "ink", colour: color.NRGBA{0x40, 0x60, 0x80, 0xff}}}, picker.palette)
+	assert.Equal(t, "", picker.From(), "text names no palette entry")
+	assert.Equal(t, []widgets.Swatch{{Name: "ink", Colour: color.NRGBA{0x40, 0x60, 0x80, 0xff}}}, picker.Palette())
+	assert.NotEmpty(t, picker.InUse(), "the colours the rows end up as")
+	assert.NotContains(t, picker.InUse(), color.Color(color.NRGBA{0x40, 0x60, 0x80, 0xff}), "ink is offered as a palette entry")
 
-	picker.set(2, 0.5) // hue
+	picker.Set(2, 0.5) // hue
 	application.tryThemeEdit()
-	assert.Equal(t, look.Format(picker.pick.Colour()), editorPage.line.GetText(), "a new colour as hex")
-	assert.Equal(t, rgba(picker.pick.Colour()), rgba(application.theme.Text), "the window follows")
+	assert.Equal(t, look.Format(picker.Picked().Colour()), editorPage.line.GetText(), "a new colour as hex")
+	assert.Equal(t, rgba(picker.Picked().Colour()), rgba(application.theme.Text), "the window follows")
 
-	picker.restart("ink", look.PickOf(color.NRGBA{0x40, 0x60, 0x80, 0xff}))
-	picker.set(0, picker.value(0)+0.1)
+	picker.Restart("ink", color.NRGBA{0x40, 0x60, 0x80, 0xff})
+	picker.Set(0, picker.Picked().Lightness+0.1)
 	assert.Equal(t, "lighten(ink, 10%)", editorPage.line.GetText(), "from a palette entry, the link kept")
 	application.acceptThemeEdit()
 	assert.False(t, editorPage.picking, "the line back")
@@ -287,8 +290,8 @@ func TestColourPicker(t *testing.T) {
 
 	selectRow(t, application, rowColour, "accent")
 	application.openPicker()
-	assert.Equal(t, "ink", picker.from, "a row naming an entry starts from it")
-	picker.set(3, 0.5)
+	assert.Equal(t, "ink", picker.From(), "a row naming an entry starts from it")
+	picker.Set(3, 0.5)
 	assert.Equal(t, "alpha(ink, 50%)", editorPage.line.GetText())
 	application.undoThemeEdit()
 	assert.False(t, editorPage.picking)
@@ -296,9 +299,9 @@ func TestColourPicker(t *testing.T) {
 
 	selectRow(t, application, rowPalette, "ink")
 	application.openPicker()
-	assert.Empty(t, picker.palette, "an entry can't start from itself")
-	picker.set(0, 0.9)
-	assert.Equal(t, "ink: "+look.Format(picker.pick.Colour()), editorPage.line.GetText(), "a palette entry keeps its name")
+	assert.Empty(t, picker.Palette(), "an entry can't start from itself")
+	picker.Set(0, 0.9)
+	assert.Equal(t, "ink: "+look.Format(picker.Picked().Colour()), editorPage.line.GetText(), "a palette entry keeps its name")
 	application.undoThemeEdit()
 
 	selectRow(t, application, rowFade, "")

@@ -52,13 +52,14 @@ Each phase is a commit here; the editor's side of it, where there is
 one, is its own work in its repository. Phase 3 is a gate, as the
 second app's was.
 
-1. **A module of its own.** coreframe gets a `go.mod` of its own, module
-   `github.com/wolfgarnet/goreview/coreframe`, so import paths stay as
-   they are. goreview requires it through a `replace` to `./coreframe`,
-   so the two still change together in one commit. `GUIDE.md` says how
-   an app pins it (by commit, as the fork is pinned) and what an app
-   already pinning goreview must change. The framework's tests run on
-   their own: `cd coreframe && go test ./...`.
+1. **A module of its own.** coreframe gets a `go.mod` of its own and a
+   new name, **appframe**: module
+   `github.com/wolfgarnet/goreview/appframe`, its folder and root package
+   renamed, every import changed with it. goreview requires it through a
+   `replace` to `./appframe`, so the two still change together in one
+   commit. `GUIDE.md` says how an app pins it (by commit, as the fork
+   is pinned) and what an app already pinning goreview must change. The
+   framework's tests run on their own: `cd appframe && go test ./...`.
 2. **Faces of the app's choosing.** The kit carries the faces an app
    draws with: a text face, and a monospaced one for code and columns.
    Go Mono stays the default for both, so goreview is unchanged. Every
@@ -100,16 +101,25 @@ second app's was.
    usual keys, run on what is on show and said to be impossible when it
    can't; a yes/no confirm; a file chooser, which the export dialog uses
    too.
-8. **Smaller parts, as asked.** A dropdown picker, a segmented switch,
-   swatches of colours in use in the colour picker, panels that float,
-   fold into a dock and are remembered between runs. Each only when an
-   app asks for it.
+8. **Smaller parts, as asked.** Panels that float, fold into a dock and
+   are remembered between runs, only when an app asks for it. The easy
+   ones were built ahead, in phase 0.
+
+Built ahead of the phases, before the module split:
+
+0. **Easy parts.** ✅ A dropdown (`dropdown`): a button reading
+   "Side: Any ▼" that opens its choices beneath it, or above where more
+   fit, by keys, typing and mouse; one popup registered on the window
+   shows whichever is open. A segmented switch (`widgets.Segmented`) for
+   two to four choices seen at once. The colour picker moves from
+   goreview into the framework (`widgets.ColourPicker`) and offers the
+   colours in use as swatches beside the palette's; goreview's theme
+   editor passes it the colours of its rows.
 
 ## Design notes
-- **Module path.** Keeping `github.com/wolfgarnet/goreview/coreframe`
-  means no import changes. An app that requires both goreview (from
-  before the split) and the new module sees each package twice; it moves
-  its pin to the new module and drops goreview. The guide says so.
+- **Module path.** The rename to appframe changes every import, so it
+  rides with the split: apps change their pin and their imports once.
+  The guide says what an app pinning goreview for the framework changes.
 - **Who owns a key.** While a coreframe overlay is open it has every
   key; the app's input library must not act then. The app asks the
   window (`TopOverlay`, `TakesKeys`) before its own bindings run, and
@@ -144,9 +154,14 @@ second app's was.
   not inside the game's window.
 - The framework takes the editor's generic parts; game-specific parts
   stay with the game.
+- The module is named **appframe** (phase 1): the frame an app is built
+  on, read as `appframe.Window`; no local is called that.
 - A gate after phase 3: the phases after it are trimmed to what the
   editor then asks for.
 
 ## Revision history
 - v1 (2026-12-12): goal, phases and design, from a review of the
   editor's host and tabs.
+- v2 (2026-12-13): the module is named appframe, renamed in phase 1.
+- v3 (2026-12-13): the easy parts of phase 8 built ahead, as phase 0:
+  dropdown, segmented switch, colours in use in the colour picker.

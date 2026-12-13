@@ -42,7 +42,7 @@ type themeEditor struct {
 	// lineField holds the line, or the picker in its place while it is
 	// open: a hidden widget would still take space.
 	lineField *widget.Container
-	picker    *colourPicker
+	picker    *widgets.ColourPicker
 	// picking is set while the picker edits the row, not the line.
 	picking bool
 	// targets are the Save to buttons, one per settings file; target is
@@ -115,7 +115,7 @@ func (app *app) newThemeEditor(face *text.Face) {
 	options := app.editorOptions(face, "Enter edits the selected row: \"#rrggbb\", a name, or mix, alpha, lighten, darken", func(string) { app.acceptThemeEdit() })
 	options.MaxLines = 1
 	editorPage.line = editor.New(options)
-	editorPage.picker = app.newColourPicker(*face, app.pickerChanged)
+	editorPage.picker = app.kit.ColourPicker(*face, app.pickerChanged)
 	field := func(child widget.PreferredSizeLocateableWidget) *widget.Container {
 		row := widget.NewContainer(widget.ContainerOpts.Layout(widget.NewGridLayout(
 			widget.GridLayoutOpts.Columns(1),
@@ -612,14 +612,21 @@ func (app *app) openPicker() {
 	if _, named := editorPage.made.Palette[value]; named {
 		from = value
 	}
-	var chips []paletteChip
+	var chips []widgets.Swatch
 	for _, name := range slices.Sorted(maps.Keys(editorPage.made.Palette)) {
 		if row.kind == rowPalette && name == row.name {
 			continue // an entry from itself is a loop
 		}
-		chips = append(chips, paletteChip{name: name, colour: editorPage.made.Palette[name]})
+		chips = append(chips, widgets.Swatch{Name: name, Colour: editorPage.made.Palette[name]})
 	}
-	editorPage.picker.begin(colour, from, chips)
+	// The colours the theme's rows end up as, so matching one is a click.
+	var inUse []color.Color
+	for _, other := range editorPage.edit.rows(editorPage.made) {
+		if used, ok := themeRowColour(other, editorPage.made); ok {
+			inUse = append(inUse, used)
+		}
+	}
+	editorPage.picker.Begin(colour, from, chips, inUse)
 	editorPage.picking = true
 	editorPage.lineField.RemoveChildren()
 	editorPage.lineField.AddChild(editorPage.picker)
@@ -634,7 +641,7 @@ func (app *app) closePicker() {
 		return
 	}
 	editorPage.picking = false
-	editorPage.picker.focused = false
+	editorPage.picker.Focus(false)
 	editorPage.lineField.RemoveChildren()
 	editorPage.lineField.AddChild(editorPage.line)
 	editorPage.page.RequestRelayout()
@@ -648,7 +655,7 @@ func (app *app) pickerChanged() {
 	if row == nil {
 		return
 	}
-	value := editorPage.picker.expression()
+	value := editorPage.picker.Expression()
 	if row.kind == rowPalette {
 		value = row.name + ": " + value
 	}
