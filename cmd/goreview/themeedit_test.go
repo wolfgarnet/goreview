@@ -255,6 +255,27 @@ func TestThemesRowOpensTheEditor(t *testing.T) {
 	assert.True(t, application.settingModalOpen(), "the YAML box, behind its button")
 }
 
+func TestPickerAfterALineEdit(t *testing.T) {
+	application := settingsApp(t)
+	application.openSettingsPage()
+	application.openThemeEditor()
+	editorPage := application.themeEditor
+
+	selectRow(t, application, rowColour, "text")
+	application.startThemeEdit() // a click on the row, not its swatch
+	application.openPicker()
+	assert.True(t, editorPage.picking, "a line with nothing typed gives way to the picker")
+	application.undoThemeEdit()
+
+	application.startThemeEdit()
+	editorPage.line.SetText("#123456")
+	application.openPicker()
+	assert.False(t, editorPage.picking, "what's typed is kept")
+	assert.Equal(t, "#123456", editorPage.line.GetText(), "nor dropped")
+	assert.NotNil(t, editorPage.editing)
+	assert.Contains(t, editorPage.status.Label, "Enter keeps")
+}
+
 func TestColourPicker(t *testing.T) {
 	application := settingsApp(t)
 	application.openSettingsPage()

@@ -587,13 +587,33 @@ func (app *app) startThemeEdit() {
 	app.setThemeEditorText(editorPage.status, "Enter keeps it · Escape undoes it · an empty value clears the row")
 }
 
+// dropUntouchedEdit ends a line edit with nothing typed, so the picker can
+// take over from it; a click on a row opens one. With something typed it
+// says what to do first, rather than nothing at all, and says no.
+func (app *app) dropUntouchedEdit() bool {
+	editorPage := app.themeEditor
+	row := editorPage.editing
+	if row == nil {
+		return true
+	}
+	if start, _ := editorPage.edit.text(row); editorPage.line.GetText() != start {
+		app.setThemeEditorText(editorPage.status, "Enter keeps what's typed, Escape undoes it; then pick")
+		return false
+	}
+	app.undoThemeEdit()
+	return true
+}
+
 // openPicker edits the selected row's colour with the picker, in the
 // line's place. It starts at the row's colour, from the palette entry the
 // row names, if it names one.
 func (app *app) openPicker() {
 	editorPage := app.themeEditor
+	if editorPage.picking || !app.dropUntouchedEdit() {
+		return
+	}
 	row := app.selectedThemeRow()
-	if row == nil || editorPage.editing != nil {
+	if row == nil {
 		return
 	}
 	colour, ok := themeRowColour(row, editorPage.made)
@@ -866,7 +886,7 @@ func (app *app) updateThemeEditor() {
 	case editorPage.picking && (inpututil.IsKeyJustPressed(ebiten.KeyEnter) || inpututil.IsKeyJustPressed(ebiten.KeyNumpadEnter)):
 		app.acceptThemeEdit()
 		return
-	case keys.ControlPressed(ebiten.KeyP) && editorPage.editing == nil:
+	case keys.ControlPressed(ebiten.KeyP):
 		app.openPicker()
 		return
 	case keys.ControlPressed(ebiten.KeyS):
@@ -919,6 +939,9 @@ func (app *app) updateThemeEditor() {
 	}
 	if inpututil.IsMouseButtonJustReleased(ebiten.MouseButtonLeft) && editorPage.pressed != nil {
 		released, _ := editorPage.list.EntryAt(cursor.X, cursor.Y)
+		if released == editorPage.pressed && editorPage.editing != nil && !editorPage.picking && app.onSwatch(cursor) {
+			app.dropUntouchedEdit()
+		}
 		if released == editorPage.pressed && editorPage.editing == nil {
 			if index := slices.Index(editorPage.shown, released); index >= 0 && released.(*themeRow).kind != rowHeading {
 				app.selectThemeRow(index, 1)
