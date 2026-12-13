@@ -48,18 +48,33 @@ the framework, and its best parts a good source for it.
 - No app is named in the framework's code or docs.
 
 ## Phases
-Each phase is a commit here; the editor's side of it, where there is
-one, is its own work in its repository. Phase 3 is a gate, as the
-second app's was.
+From phase 1 the framework has a repository of its own: a phase is a
+commit there, and a commit in goreview where goreview changes with it.
+The editor's side, where there is one, is its own work in its
+repository. Phase 3 is a gate, as the second app's was.
 
-1. **A module of its own.** coreframe gets a `go.mod` of its own and a
-   new name, **appframe**: module
-   `github.com/wolfgarnet/goreview/appframe`, its folder and root package
-   renamed, every import changed with it. goreview requires it through a
-   `replace` to `./appframe`, so the two still change together in one
-   commit. `GUIDE.md` says how an app pins it (by commit, as the fork
-   is pinned) and what an app already pinning goreview must change. The
-   framework's tests run on their own: `cd appframe && go test ./...`.
+1. **A repository of its own.** coreframe leaves goreview for
+   `github.com/wolfgarnet/pixframe`, renamed **pixframe**:
+   - **The new repository.** `git subtree split --prefix=coreframe`
+     keeps its history. On top of it, one commit: a `go.mod` (module
+     `github.com/wolfgarnet/pixframe`, Go 1.26, the ebitenui `replace`),
+     the root package renamed to `pixframe`, its imports changed, and the
+     standalone test dropped, as a repository of its own can't reach
+     into goreview by accident. `GUIDE.md`, the window-framework spec and
+     this spec move with it; it gets a `CLAUDE.md` of its own (commands,
+     conventions, ebitenui pitfalls, living specs) and a short README.
+     It builds, vets and tests on its own, the example too. Created
+     public on GitHub and pushed, it resolves by commit:
+     `go mod download -json github.com/wolfgarnet/pixframe@<commit>`.
+   - **goreview's commit.** `coreframe/` goes; goreview requires
+     pixframe pinned by commit, as the fork is, and keeps its own
+     ebitenui `replace`. Every import and `coreframe.` qualifier
+     changes. Its `CLAUDE.md` says how to bump pixframe, and that a local
+     `go.work` pointing at `../pixframe` tries a change before it is
+     pushed, never committed. The moved specs leave a one-line pointer.
+   - **The guide's "Getting it"** says how an app pins pixframe, and what
+     an app pinning goreview for coreframe changes: its imports, its
+     `require`, and its ebitenui `replace`.
 2. **Faces of the app's choosing.** The kit carries the faces an app
    draws with: a text face, and a monospaced one for code and columns.
    Go Mono stays the default for both, so goreview is unchanged. Every
@@ -105,7 +120,7 @@ second app's was.
    are remembered between runs, only when an app asks for it. The easy
    ones were built ahead, in phase 0.
 
-Built ahead of the phases, before the module split:
+Built ahead of the phases, before the split:
 
 0. **Easy parts.** ✅ A dropdown (`dropdown`): a button reading
    "Side: Any ▼" that opens its choices beneath it, or above where more
@@ -117,9 +132,14 @@ Built ahead of the phases, before the module split:
    editor passes it the colours of its rows.
 
 ## Design notes
-- **Module path.** The rename to appframe changes every import, so it
+- **Module path.** The rename to pixframe changes every import, so it
   rides with the split: apps change their pin and their imports once.
   The guide says what an app pinning goreview for the framework changes.
+- **Two repositories.** A framework change is a commit in pixframe,
+  pushed, then a pin bump in goreview, as the ebitenui fork is bumped.
+  While working, an uncommitted `go.work` points goreview at
+  `../pixframe`; goreview's commands keep `GOWORK=off`, so what is
+  committed builds against what is pinned.
 - **Who owns a key.** While a coreframe overlay is open it has every
   key; the app's input library must not act then. The app asks the
   window (`TopOverlay`, `TakesKeys`) before its own bindings run, and
@@ -141,8 +161,8 @@ Built ahead of the phases, before the module split:
 1. **A proportional font built in?** Ship one family (with its licence)
    so apps get a good text face for nothing, or leave the text face to
    each app with Go Mono as the default?
-2. **Versions.** Pin the module by commit only, as the fork is, or tag
-   it (`coreframe/v0.x.y`) once both other apps depend on it?
+2. **Versions.** Pin pixframe by commit only, as the fork is, or tag
+   it (`v0.x.y`) once the other apps depend on it?
 3. **The payroll app's pin.** It moves to the new module in its own
    time; does phase 1 wait for it, or does the guide's note do?
 4. **UI scale.** The editor scales in UI units at the monitor's
@@ -154,8 +174,11 @@ Built ahead of the phases, before the module split:
   not inside the game's window.
 - The framework takes the editor's generic parts; game-specific parts
   stay with the game.
-- The module is named **appframe** (phase 1): the frame an app is built
-  on, read as `appframe.Window`; no local is called that.
+- The framework is named **pixframe** (phase 1): the frame apps are
+  built on, of the same family as the game; read as `pixframe.Window`;
+  no local is called that. It replaces appframe.
+- pixframe is a repository of its own, `github.com/wolfgarnet/pixframe`,
+  public, not a module nested in goreview: its import path names no app.
 - A gate after phase 3: the phases after it are trimmed to what the
   editor then asks for.
 
@@ -165,3 +188,6 @@ Built ahead of the phases, before the module split:
 - v2 (2026-12-13): the module is named appframe, renamed in phase 1.
 - v3 (2026-12-13): the easy parts of phase 8 built ahead, as phase 0:
   dropdown, segmented switch, colours in use in the colour picker.
+- v4 (2026-12-13): the framework is named pixframe and gets a repository
+  of its own, `github.com/wolfgarnet/pixframe`; phase 1 rewritten for
+  it.
