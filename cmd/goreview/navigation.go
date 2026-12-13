@@ -342,7 +342,7 @@ func (app *app) closeReferences() {
 }
 
 func (app *app) newReferenceList(face *text.Face) *widget.List {
-	return app.kit.List(face, 0,
+	return app.kit.List(0,
 		func(entry any) string {
 			reference := entry.(navigate.Reference)
 			return fmt.Sprintf("%s:%d   %s", reference.Path, reference.Line, strings.TrimSpace(reference.Text))

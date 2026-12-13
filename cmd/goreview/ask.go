@@ -526,7 +526,7 @@ func (app *app) askHasKeys() bool {
 func (app *app) newButton(face *text.Face, label string, tooltip string, clicked func()) *widget.Button {
 	theme := app.theme
 	return widget.NewButton(
-		widget.ButtonOpts.WidgetOpts(widget.WidgetOpts.ToolTip(app.kit.Tooltip(face, tooltip))),
+		widget.ButtonOpts.WidgetOpts(widget.WidgetOpts.ToolTip(app.kit.Tooltip(tooltip))),
 		widget.ButtonOpts.Image(app.kit.ToggleImage(false)),
 		widget.ButtonOpts.Text(label, face, &widget.ButtonTextColor{Idle: theme.Text, Hover: theme.Text, Pressed: theme.Text, Disabled: theme.Dim}),
 		widget.ButtonOpts.TextPadding(&widget.Insets{Left: int(10 * app.scale), Right: int(10 * app.scale), Top: int(3 * app.scale), Bottom: int(3 * app.scale)}),

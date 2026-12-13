@@ -102,5 +102,5 @@ var keySections = []help.Section{
 
 // newHelpPage makes the page that lists goreview's keys.
 func (app *app) newHelpPage(face *text.Face) {
-	app.helpPage = help.New(app.kit, face, keySections)
+	app.helpPage = help.New(app.kit, keySections)
 }

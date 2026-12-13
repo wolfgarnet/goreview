@@ -23,7 +23,7 @@ const (
 
 // newDetails makes the stack of detail modals, over every other modal.
 func (app *app) newDetails(face *text.Face) {
-	app.details = detail.New(app.kit, face)
+	app.details = detail.New(app.kit)
 	app.details.OnLink = app.openDetailLink
 }
 

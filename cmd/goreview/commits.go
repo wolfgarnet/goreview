@@ -63,7 +63,7 @@ func (entry *pickerEntry) text(mark func(text string) string) string {
 func (app *app) newCommitPicker(face *text.Face) {
 	picker := &commitPicker{}
 	app.picker = picker
-	picker.list = app.kit.List(face, 0,
+	picker.list = app.kit.List(0,
 		func(entry any) string { return entry.(*pickerEntry).text(app.listMark) },
 		func(entry any) {
 			if picker.following {

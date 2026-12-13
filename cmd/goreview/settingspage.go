@@ -103,7 +103,7 @@ func (app *app) newSettingsPage(face *text.Face) {
 		)),
 	)
 	row.AddChild(page.input)
-	page.list = app.kit.List(face, 0,
+	page.list = app.kit.List(0,
 		func(entry any) string { return app.settingLabel(entry.(*settingRow).key) },
 		func(entry any) {
 			if page.following {

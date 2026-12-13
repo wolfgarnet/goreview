@@ -116,7 +116,7 @@ func (app *app) newThemeEditor(face *text.Face) {
 	options := app.editorOptions(face, "Enter edits the selected row: \"#rrggbb\", a name, or mix, alpha, lighten, darken", func(string) { app.acceptThemeEdit() })
 	options.MaxLines = 1
 	editorPage.line = editor.New(options)
-	editorPage.picker = app.kit.ColourPicker(*face, app.pickerChanged)
+	editorPage.picker = app.kit.ColourPicker(app.pickerChanged)
 	field := func(child widget.PreferredSizeLocateableWidget) *widget.Container {
 		row := widget.NewContainer(widget.ContainerOpts.Layout(widget.NewGridLayout(
 			widget.GridLayoutOpts.Columns(1),
@@ -126,7 +126,7 @@ func (app *app) newThemeEditor(face *text.Face) {
 		row.AddChild(child)
 		return row
 	}
-	editorPage.list = app.kit.List(face, 0,
+	editorPage.list = app.kit.List(0,
 		func(entry any) string { return app.themeRowLabel(entry.(*themeRow)) },
 		func(entry any) {
 			// The list tells of a selection after the update, so this also

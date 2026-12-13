@@ -97,7 +97,7 @@ func (app *app) openGroupOverview() {
 	overview := &groupOverview{face: face}
 	inner := widgets.ModalRect(app.windowBounds(), widgets.ModalMargin).Dx() - int(2*widgets.EntryPadding*scale)
 	overview.columns = max(0, int(float64(inner)/text.Advance("x", *face))-2) // the scroll bar
-	overview.list = app.kit.List(face, 0,
+	overview.list = app.kit.List(0,
 		func(entry any) string {
 			return overviewLabel(entry.(*overviewRow), overview.titleWidth(app.grouper.nodes), app.listMark)
 		},

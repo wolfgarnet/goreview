@@ -19,7 +19,8 @@ import (
 func (app *app) startTheme(theme themes.Theme) {
 	app.palette = theme
 	app.theme = app.palette.Live()
-	app.kit = widgets.Kit{Theme: &app.theme.Theme, Scale: app.scale}
+	// The parts draw with the lists' face; Go Mono, so it is monospaced too.
+	app.kit = widgets.Kit{Theme: &app.theme.Theme, Scale: app.scale, Text: app.face}
 }
 
 // switchTheme colours the window with another theme, keeping everything

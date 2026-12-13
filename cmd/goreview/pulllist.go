@@ -77,7 +77,7 @@ func (app *app) newPullList(face *text.Face) {
 		)),
 	)
 	row.AddChild(panel.input)
-	panel.list = app.kit.List(face, 0,
+	panel.list = app.kit.List(0,
 		func(entry any) string { return app.pullLabel(entry.(github.Listed), time.Now()) },
 		func(entry any) {
 			if panel.following {

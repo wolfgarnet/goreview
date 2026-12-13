@@ -68,7 +68,7 @@ func (app *app) newDiscussionPanel(face *text.Face) {
 		widget.TextOpts.Text("", face, theme.Dim),
 		widget.TextOpts.Padding(&widget.Insets{Left: int(10 * scale), Top: int(4 * scale), Bottom: int(4 * scale)}),
 	)
-	panel.list = app.kit.List(face, 0,
+	panel.list = app.kit.List(0,
 		func(entry any) string { return entry.(*discussionEntry).line(time.Now()) },
 		func(entry any) { app.selectDiscussion(entry.(*discussionEntry)) },
 		widget.ListOpts.AllowReselect(),

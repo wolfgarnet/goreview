@@ -301,7 +301,7 @@ type app struct {
 }
 
 func newApp(reviewed *review.Review, codeFace *text.GoTextFace, listFace *text.Face, scale float64, viewSettings codeview.Settings) *app {
-	result := &app{scale: scale, tabWidth: viewSettings.TabWidth}
+	result := &app{scale: scale, tabWidth: viewSettings.TabWidth, face: listFace}
 	result.startTheme(viewSettings.Theme)
 
 	root := widget.NewContainer(
@@ -485,7 +485,7 @@ func (app *app) showReview(reviewed *review.Review) {
 
 func (app *app) newFileList(face *text.Face) *widget.List {
 	app.listCharacter = text.Advance("x", *face)
-	return app.kit.List(face, 0,
+	return app.kit.List(0,
 		func(entry any) string {
 			switch entry := entry.(type) {
 			case *otherNotes:
