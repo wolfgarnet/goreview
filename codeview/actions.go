@@ -45,6 +45,7 @@ func (view *CodeView) Actions() []pixframe.Action {
 	add(view.OnExport != nil, "Export notes as Markdown", "m", view.OnExport)
 	add(view.OnGroups != nil, "Show changes by group or by file", "g", func() { view.OnGroups(false) })
 	add(view.OnGroups != nil, "Group changes by what they do (AI)", "G", func() { view.OnGroups(true) })
+	add(view.OnActivity != nil, "Activity: who did what, over time", "A", view.OnActivity)
 	add(view.OnFilesByPackage != nil, "List files by package or in one list", "P", view.OnFilesByPackage)
 	add(view.OnGroupOverview != nil, "Overview of the groups", "o", view.OnGroupOverview)
 	add(view.OnGroupZoom != nil, "Broader groups (zoom out)", "-", func() { view.OnGroupZoom(-1) })

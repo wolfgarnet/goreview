@@ -35,6 +35,17 @@ func (app *app) registerOverlays() {
 		Update: app.updateGroupOverview,
 		Draw:   app.drawGroupOverview,
 	})
+	window.AddOverlay(pixframe.Overlay{
+		Open:   app.activityOpen,
+		Update: app.updateActivity,
+		Draw:   app.drawActivity,
+		Cursor: func(point stdimage.Point) pixframe.Cursor {
+			if app.activity == nil {
+				return pixframe.CursorDefault
+			}
+			return app.activity.chart.CursorAt(point)
+		},
+	})
 	app.helpPage.Register(window)
 	window.AddOverlay(pixframe.Overlay{
 		Open:    app.commandLineOpen,

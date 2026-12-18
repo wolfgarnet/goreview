@@ -258,6 +258,8 @@ type app struct {
 	grouper *grouper
 	// overview shows every group at a glance; nil until first opened.
 	overview *groupOverview
+	// activity shows what the team did over time; nil until first opened.
+	activity *activityView
 	// details are modals of label and value pairs, over every other.
 	details *detail.Stack
 	// listCharacter is the width of a character in the lists' font.
@@ -345,6 +347,7 @@ func newApp(reviewed *review.Review, codeFace *text.GoTextFace, listFace *text.F
 		result.selectListFile(result.view.Review().Files[index])
 	}
 	result.view.OnFilesByPackage = result.toggleFilesByPackage
+	result.view.OnActivity = result.openActivity
 	result.view.OnProgress = func(file *review.File) {
 		result.list.UpdateEntry(file)
 		result.refreshPackage(file)

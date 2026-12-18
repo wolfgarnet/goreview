@@ -1,0 +1,424 @@
+package main
+
+import (
+	"fmt"
+	stdimage "image"
+	"math"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/ebitenui/ebitenui"
+	"github.com/ebitenui/ebitenui/image"
+	"github.com/ebitenui/ebitenui/widget"
+	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2/inpututil"
+
+	"github.com/wolfgarnet/pixframe/chart"
+	"github.com/wolfgarnet/pixframe/keys"
+	"github.com/wolfgarnet/pixframe/markdown"
+	"github.com/wolfgarnet/pixframe/widgets"
+
+	"github.com/wolfgarnet/goreview/activity"
+	"github.com/wolfgarnet/goreview/session"
+)
+
+// activityMeasure is what the activity chart counts.
+type activityMeasure struct {
+	value string
+	label string
+	// title says what the chart shows, per period: "Commits per week".
+	title string
+	of    func(totals activity.Totals) int
+}
+
+var activityMeasures = []activityMeasure{
+	{value: "commits", label: "Commits", title: "Commits", of: func(totals activity.Totals) int { return totals.Commits }},
+	{value: "lines", label: "Lines", title: "Lines changed (added + removed, generated files left out)", of: func(totals activity.Totals) int { return totals.Lines }},
+	{value: "files", label: "Files", title: "Files touched", of: func(totals activity.Totals) int { return totals.Files }},
+	{value: "days", label: "Active days", title: "Active days (days with a commit)", of: func(totals activity.Totals) int { return totals.ActiveDays }},
+}
+
+// activityRange is how far back the activity reaches, and by which period
+// it is counted.
+type activityRange struct {
+	value  string
+	label  string
+	weeks  int
+	period chart.Period
+}
+
+var activityRanges = []activityRange{
+	{value: "4", label: "4 weeks", weeks: 4, period: chart.Week},
+	{value: "12", label: "12 weeks", weeks: 12, period: chart.Week},
+	{value: "26", label: "26 weeks", weeks: 26, period: chart.Week},
+	// A year of weeks is too many bars to read: months.
+	{value: "52", label: "A year", weeks: 52, period: chart.Month},
+}
+
+// Defaults: the last 12 weeks, by commits.
+const (
+	activityDefaultRange   = "12"
+	activityDefaultMeasure = "commits"
+)
+
+// since is the start of the first period the range shows, the current
+// one counted in.
+func (shown activityRange) since(now time.Time) time.Time {
+	if shown.period == chart.Month {
+		return chart.Month.Start(now).AddDate(0, -(shown.weeks/52*12 - 1), 0)
+	}
+	return chart.Week.Start(now).AddDate(0, 0, -7*(shown.weeks-1))
+}
+
+// noun is the period in words, for titles.
+func (shown activityRange) noun() string {
+	if shown.period == chart.Month {
+		return "month"
+	}
+	return "week"
+}
+
+// activityRead is the history read for a range, or why it couldn't be.
+type activityRead struct {
+	rangeValue string
+	commits    int
+	summary    activity.Summary
+	err        error
+}
+
+// activityView shows what the team did over time, in a modal over the
+// window: a chart per period split by person, and each person's totals.
+// The history is read in the background, once per range while it is open.
+type activityView struct {
+	ui      *ebitenui.UI
+	page    *widget.Container
+	heading *widget.Text
+	status  *widget.Text
+	chart   *chart.View
+	people  *widget.List
+	measure *widgets.Segmented
+	span    *widgets.Segmented
+	open    bool
+	// opening says it opened this tick, so the key that opened it doesn't
+	// close it.
+	opening bool
+	// read are the histories read, by range; reading, the ranges under
+	// way; results, where they arrive.
+	read    map[string]*activityRead
+	reading map[string]bool
+	results chan *activityRead
+	// now is the time the view opened at: every range counts back from
+	// it, so switching doesn't move the periods.
+	now time.Time
+}
+
+// openActivity shows the activity of the history under review; with it
+// open, it closes it.
+func (app *app) openActivity() {
+	if app.activityOpen() {
+		app.activity.open = false
+		return
+	}
+	theme := app.theme
+	scale := app.scale
+	face := app.face
+	view := &activityView{read: map[string]*activityRead{}, reading: map[string]bool{}, results: make(chan *activityRead, len(activityRanges)), now: time.Now()}
+	padding := &widget.Insets{Left: int(widgets.EntryPadding * scale), Right: int(widgets.EntryPadding * scale), Top: int(4 * scale), Bottom: int(4 * scale)}
+	line := func(label string) *widget.Text {
+		return widget.NewText(widget.TextOpts.Text(label, face, theme.Dim), widget.TextOpts.Padding(padding))
+	}
+	view.heading = widget.NewText(widget.TextOpts.Text("Activity", face, theme.Text), widget.TextOpts.Padding(padding))
+	view.status = line("")
+
+	var measures, ranges []widgets.Choice
+	for _, measure := range activityMeasures {
+		measures = append(measures, widgets.Choice{Label: measure.label, Value: measure.value})
+	}
+	for _, shown := range activityRanges {
+		ranges = append(ranges, widgets.Choice{Label: shown.label, Value: shown.value})
+	}
+	view.measure = app.kit.Segmented(measures, activityDefaultMeasure, func(string) { app.showActivity() })
+	view.span = app.kit.Segmented(ranges, activityDefaultRange, func(string) { app.showActivity() })
+	switches := widget.NewContainer(widget.ContainerOpts.Layout(widget.NewGridLayout(
+		widget.GridLayoutOpts.Columns(3),
+		widget.GridLayoutOpts.Stretch([]bool{true, false, false}, []bool{false}),
+		widget.GridLayoutOpts.Spacing(int(12*scale), 0),
+		widget.GridLayoutOpts.Padding(&widget.Insets{Left: int(widgets.EntryPadding * scale), Right: int(widgets.EntryPadding * scale), Top: int(6 * scale), Bottom: int(2 * scale)}),
+	)))
+	switches.AddChild(view.heading, view.measure.Container(), view.span.Container())
+
+	view.chart = chart.New(app.kit)
+	view.chart.Still = true // switching measures redraws at once
+	view.people = app.kit.List(0,
+		func(entry any) string { return entry.(string) },
+		func(any) {},
+		widget.ListOpts.EntryProcessBBCode(true),
+	)
+	peopleBox := &widgets.FixedHeight{
+		Container: widget.NewContainer(widget.ContainerOpts.Layout(widget.NewGridLayout(
+			widget.GridLayoutOpts.Columns(1),
+			widget.GridLayoutOpts.Stretch([]bool{true}, []bool{true}),
+		))),
+		Height: int(150 * scale),
+	}
+	peopleBox.AddChild(view.people)
+
+	view.page = widget.NewContainer(
+		widget.ContainerOpts.BackgroundImage(image.NewNineSliceColor(theme.HeaderBackground)),
+		widget.ContainerOpts.Layout(widget.NewGridLayout(
+			widget.GridLayoutOpts.Columns(1),
+			// The switches, what is shown, the chart, the people, the keys.
+			widget.GridLayoutOpts.Stretch([]bool{true}, []bool{false, false, true, false, false}),
+		)),
+	)
+	view.page.AddChild(
+		switches,
+		view.status,
+		view.chart,
+		peopleBox,
+		line("m measure · r range · t numbers · ← → ↑ ↓ pick · a click on a name hides it · A, Escape or a click outside closes"),
+	)
+	view.ui = app.kit.WindowModal(view.page)
+	view.open, view.opening = true, true
+	app.activity = view
+	app.showActivity()
+}
+
+// activityOpen says whether the activity is on show.
+func (app *app) activityOpen() bool {
+	return app.activity != nil && app.activity.open
+}
+
+// activityDirectory is the repository whose history is read.
+func (app *app) activityDirectory() string {
+	if root := app.repositoryRoot(); root != "" {
+		return root
+	}
+	return app.loader.Directory
+}
+
+// showActivity shows the measure and range picked, reading the range's
+// history first if it isn't read yet.
+func (app *app) showActivity() {
+	view := app.activity
+	shown := pickedRange(view.span.Value())
+	read := view.read[shown.value]
+	if read == nil {
+		view.status.Label = "Reading the history of the last " + shown.label + "…"
+		if shown.weeks == 52 {
+			view.status.Label = "Reading the history of the last year…"
+		}
+		app.readActivity(shown)
+		return
+	}
+	measure := pickedMeasure(view.measure.Value())
+	view.status.Label = activityStatus(read, shown)
+	view.heading.Label = "Activity · HEAD"
+	view.chart.SetChart(activityChart(read.summary, measure, shown, view.now))
+	view.people.SetEntries(activityRows(read.summary, app.listMark))
+}
+
+// readActivity reads a range's history in the background, once.
+func (app *app) readActivity(shown activityRange) {
+	view := app.activity
+	if view.reading[shown.value] {
+		return
+	}
+	view.reading[shown.value] = true
+	directory := app.activityDirectory()
+	patterns := app.settings.Generated
+	since := shown.since(view.now)
+	results := view.results
+	go func() {
+		read := &activityRead{rangeValue: shown.value}
+		commits, err := activity.Read(directory, activity.Options{
+			Since: since,
+			Generated: func(paths []string) map[string]bool {
+				return session.GeneratedByName(directory, paths, patterns)
+			},
+		})
+		if err != nil {
+			read.err = err
+		} else {
+			read.commits = len(commits)
+			read.summary = activity.Summarize(commits, shown.period.Start)
+		}
+		results <- read
+	}()
+}
+
+// pollActivity takes in the histories read since the last tick.
+func (app *app) pollActivity() {
+	view := app.activity
+	for {
+		select {
+		case read := <-view.results:
+			view.read[read.rangeValue] = read
+			delete(view.reading, read.rangeValue)
+			if read.rangeValue == view.span.Value() {
+				app.showActivity()
+			}
+		default:
+			return
+		}
+	}
+}
+
+// updateActivity runs while the activity is the top overlay.
+func (app *app) updateActivity() {
+	view := app.activity
+	opening := view.opening
+	view.opening = false
+	app.pollActivity()
+	cursor := stdimage.Pt(ebiten.CursorPosition())
+	outside := inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) && !cursor.In(view.page.GetWidget().Rect)
+	// The numbers' table owns the letters, m marking rows.
+	typing := view.chart.Typing() || view.chart.TableShown()
+	switch {
+	case opening:
+	case inpututil.IsKeyJustPressed(ebiten.KeyEscape):
+		if !view.chart.Escape() {
+			view.open = false
+		}
+		return
+	case outside, !view.chart.Typing() && keys.Typed('A'):
+		view.open = false
+		return
+	case !typing && keys.Typed('m'):
+		view.measure.Step(1)
+	case !typing && keys.Typed('r'):
+		view.span.Step(1)
+	}
+	view.ui.Update()
+}
+
+// drawActivity draws the activity over the window.
+func (app *app) drawActivity(screen *ebiten.Image) {
+	if app.activityOpen() {
+		app.activity.ui.Draw(screen)
+	}
+}
+
+// pickedMeasure is the measure of a switch's value, the first for none.
+func pickedMeasure(value string) activityMeasure {
+	for _, measure := range activityMeasures {
+		if measure.value == value {
+			return measure
+		}
+	}
+	return activityMeasures[0]
+}
+
+// pickedRange is the range of a switch's value, the default for none.
+func pickedRange(value string) activityRange {
+	for _, shown := range activityRanges {
+		if shown.value == value {
+			return shown
+		}
+	}
+	return pickedRange(activityDefaultRange)
+}
+
+// activityStatus says what was read, or why nothing was.
+func activityStatus(read *activityRead, shown activityRange) string {
+	label := "the last " + shown.label
+	if shown.weeks == 52 {
+		label = "the last year"
+	}
+	switch {
+	case read.err != nil:
+		return "Can't read the history: " + read.err.Error()
+	case read.commits == 0:
+		return "No commits in " + label
+	}
+	people := plural(len(read.summary.People), "person")
+	if len(read.summary.People) != 1 {
+		people = fmt.Sprintf("%d people", len(read.summary.People))
+	}
+	return fmt.Sprintf("%s by %s in %s, merges and bots left out", plural(read.commits, "commit"), people, label)
+}
+
+// activityChart is a measure per period, a stack per person, over the
+// whole range: periods with nothing in them show, as gaps.
+func activityChart(summary activity.Summary, measure activityMeasure, shown activityRange, now time.Time) chart.Chart {
+	made := chart.Chart{
+		Kind:   chart.StackedBars,
+		Title:  measure.title + " per " + shown.noun(),
+		YLabel: measure.label,
+		X:      chart.Times,
+		Period: shown.period,
+		Format: func(value float64) string { return strconv.Itoa(int(math.Round(value))) },
+	}
+	for _, person := range summary.People {
+		series := chart.Series{Name: person.Name}
+		for period, totals := range summary.ByPeriod[person] {
+			series.Points = append(series.Points, chart.Point{Time: period, Y: float64(measure.of(totals))})
+		}
+		made.Series = append(made.Series, series)
+	}
+	if len(made.Series) > 0 {
+		// Zeros at both ends, so the range shows whole.
+		ends := []chart.Point{{Time: calendarDay(shown.since(now))}, {Time: calendarDay(shown.period.Start(now))}}
+		made.Series[0].Points = append(made.Series[0].Points, ends...)
+	}
+	return made
+}
+
+// calendarDay is a moment's day as midnight UTC, as the summary keys its
+// periods.
+func calendarDay(moment time.Time) time.Time {
+	year, month, day := moment.Date()
+	return time.Date(year, month, day, 0, 0, 0, 0, time.UTC)
+}
+
+// The widths of the people's number columns, the gap before each included.
+const (
+	activityNumber  = 12
+	activityMaxName = 28
+)
+
+// activityRows are the people's lines: a heading, then each person's
+// totals over the range, in the summary's order.
+func activityRows(summary activity.Summary, mark func(text string) string) []any {
+	// A name is anyone's text: what reads as a colour tag stays text.
+	// Escaped before measured, so the columns line up after it.
+	names := make([]string, len(summary.People))
+	nameWidth := len("Person")
+	for index, person := range summary.People {
+		names[index] = markdown.Text(person.Name, "")
+		nameWidth = max(nameWidth, min(activityMaxName, utf8.RuneCountInString(names[index])))
+	}
+	row := func(name string, cells []string) string {
+		var line strings.Builder
+		line.WriteString(fitName(name, nameWidth))
+		for _, cell := range cells {
+			line.WriteString(fmt.Sprintf("%*s", activityNumber, cell))
+		}
+		return line.String()
+	}
+	var headings []string
+	for _, measure := range activityMeasures {
+		headings = append(headings, measure.label)
+	}
+	rows := []any{mark(row("Person", headings))}
+	for index, person := range summary.People {
+		totals := summary.Overall[person]
+		var cells []string
+		for _, measure := range activityMeasures {
+			cells = append(cells, strconv.Itoa(measure.of(totals)))
+		}
+		rows = append(rows, row(names[index], cells))
+	}
+	return rows
+}
+
+// fitName pads or cuts a name to width characters.
+func fitName(name string, width int) string {
+	runes := []rune(name)
+	if len(runes) > width {
+		return string(runes[:width-1]) + "…"
+	}
+	return name + strings.Repeat(" ", width-len(runes))
+}

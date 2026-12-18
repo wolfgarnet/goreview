@@ -1,6 +1,6 @@
 # Activity — Living Spec
 
-Status: **phase 1 built**, waiting for confirmation.
+Status: **phase 2 built**, waiting for confirmation.
 
 ## Goal
 A technical lead opens goreview on a repository and sees, over time, what
@@ -98,6 +98,30 @@ Per person, per period:
 - On goreview's own history: 153 commits over 12 weeks read and summed
   in under half a second.
 
+## Built (phase 2)
+- `cmd/goreview/activity.go`: the Activity modal over the window. `A`
+  opens and closes it, and the command line lists it as "Activity: who
+  did what, over time"; the help page has an Activity section.
+- At the top, two switches: the measure (Commits, Lines, Files, Active
+  days) and the range (4, 12, 26 weeks by week; a year by month). `m`
+  and `r` step them. Under them, what was read: "153 commits by 3
+  people in the last 12 weeks, merges and bots left out", or why
+  nothing was.
+- The chart: pixframe's stacked bars, a series per person, every
+  period of the range shown, empty ones as gaps, the current period
+  counted in. Its own keys work: ← → ↑ ↓ pick, `t` the numbers as a
+  table, a click on a name hides that person. It shows at once, not
+  grown in, so switching measures doesn't flicker.
+- Under the chart, a line per person: Commits, Lines, Files, Active
+  days over the range, in the summary's order (most active days first).
+- Each range's history is read once per opening, in the background;
+  the periods count back from the moment it opened, so switching
+  ranges doesn't move them.
+- Differed from the plan: the people are a list with columns, as the
+  group overview's, not a pixframe table. A table and a chart both take
+  the arrows, and a window holds one table; sorting people can come
+  with a table later.
+
 ## Design notes
 - **Who is a person.** Author, not committer: the author wrote it.
   Name and address after mailmap; series named by name, people with the
@@ -134,3 +158,4 @@ Per person, per period:
 ## Revision history
 - v1 (2026-12-18): goal, measures, phases and design.
 - v2 (2026-12-18): open questions decided; phase 1 built.
+- v3 (2026-12-18): phase 2 built; people as a list, not a table.

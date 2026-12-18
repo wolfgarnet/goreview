@@ -61,6 +61,14 @@ var keySections = []help.Section{
 		{Key: "- / +", Does: "broader / finer groups"},
 		{Key: "o", Does: "an overview of the groups: their changes, lines and checks"},
 	}},
+	{Name: "Activity", Keys: []help.Key{
+		{Key: "A", Does: "what the team did over time: commits, lines, files and active days per person"},
+		{Key: "m / r", Does: "the next measure / range"},
+		{Key: "← → ↑ ↓", Does: "pick a period and a person; the tooltip gives the numbers"},
+		{Key: "t", Does: "the chart's numbers as a table"},
+		{Key: "click a name", Does: "hide or show that person"},
+		{Key: "esc or A", Does: "close"},
+	}},
 	{Name: "Group overview", Keys: []help.Key{
 		{Key: "↑ ↓", Does: "pick a group"},
 		{Key: "→ / ←, click", Does: "fold a group out / in"},
