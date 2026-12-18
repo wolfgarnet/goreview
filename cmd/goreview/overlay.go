@@ -46,6 +46,7 @@ func (app *app) registerOverlays() {
 			return app.activity.chart.CursorAt(point)
 		},
 	})
+	app.popup.Register(window) // the activity's measure opens over it
 	app.helpPage.Register(window)
 	window.AddOverlay(pixframe.Overlay{
 		Open:    app.commandLineOpen,

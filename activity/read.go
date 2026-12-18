@@ -38,8 +38,11 @@ type FileChange struct {
 
 // Commit is a commit and what it touched.
 type Commit struct {
-	Hash    string
-	Author  Person
+	Hash   string
+	Author Person
+	// Written is the author's address as the commit has it, before
+	// mailmap, as GitHub knows it.
+	Written string
 	When    time.Time // the author's date, in the author's zone
 	Subject string
 	Files   []FileChange
@@ -85,7 +88,7 @@ func Read(directory string, options Options) ([]Commit, error) {
 		revision = "HEAD"
 	}
 	arguments := []string{"-C", directory, "log", "--no-merges", "--use-mailmap", "--numstat", "-z", "-M",
-		"--format=" + "%x1e%H%x1f%aN%x1f%aE%x1f%aI%x1f%s"}
+		"--format=" + "%x1e%H%x1f%aN%x1f%aE%x1f%ae%x1f%aI%x1f%s"}
 	if !options.Since.IsZero() {
 		arguments = append(arguments, "--since="+options.Since.Format(time.RFC3339))
 	}
@@ -136,14 +139,14 @@ func parseLog(output string) ([]Commit, error) {
 		}
 		tokens := strings.Split(record, "\x00")
 		fields := strings.Split(tokens[0], fieldSeparator)
-		if len(fields) != 5 {
-			return nil, fmt.Errorf("read the history: a commit has %d fields, not 5", len(fields))
+		if len(fields) != 6 {
+			return nil, fmt.Errorf("read the history: a commit has %d fields, not 6", len(fields))
 		}
-		when, err := time.Parse(time.RFC3339, fields[3])
+		when, err := time.Parse(time.RFC3339, fields[4])
 		if err != nil {
 			return nil, fmt.Errorf("read the history: the date of %s: %w", fields[0], err)
 		}
-		commit := Commit{Hash: fields[0], Author: Person{Name: fields[1], Email: fields[2]}, When: when, Subject: fields[4]}
+		commit := Commit{Hash: fields[0], Author: Person{Name: fields[1], Email: fields[2]}, Written: fields[3], When: when, Subject: fields[5]}
 		for index := 1; index < len(tokens); index++ {
 			line := strings.TrimLeft(tokens[index], "\n")
 			if line == "" {

@@ -132,6 +132,7 @@ func TestRead(t *testing.T) {
 	assert.Equal(t, 2, lockCommit.Lines(), "the lock file's lines left out")
 	assert.Equal(t, "2026-12-01T22:30:00-08:00", lockCommit.When.Format(time.RFC3339), "the author's date in the author's zone")
 	assert.Equal(t, Person{Name: "Ada", Email: "ada@example.com"}, lockCommit.Author)
+	assert.Equal(t, "ada@work.example.com", lockCommit.Written, "the address as written, before mailmap")
 }
 
 func TestReadOptions(t *testing.T) {
@@ -166,7 +167,7 @@ func TestSummarize(t *testing.T) {
 	made := team(t)
 	commits, err := Read(made.folder, Options{Generated: generatedLocks})
 	require.NoError(t, err)
-	summary := Summarize(commits, chart.Week.Start)
+	summary := Summarize(commits, nil, time.Time{}, chart.Week.Start)
 
 	ada := Person{Name: "Ada", Email: "ada@example.com"}
 	bob := Person{Name: "Bob", Email: "bob@example.com"}
@@ -184,7 +185,65 @@ func TestSummarize(t *testing.T) {
 }
 
 func TestSummarizeNothing(t *testing.T) {
-	summary := Summarize(nil, chart.Week.Start)
+	summary := Summarize(nil, nil, time.Time{}, chart.Week.Start)
 	assert.Empty(t, summary.People)
 	assert.Empty(t, summary.Periods)
+}
+
+func TestSummarizePulls(t *testing.T) {
+	ada := Person{Name: "Ada", Email: "ada@example.com"}
+	bob := Person{Name: "Bob", Email: "bob@example.com"}
+	day := func(month time.Month, number int) time.Time {
+		return time.Date(2026, month, number, 12, 0, 0, 0, time.UTC)
+	}
+	since := time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC)
+	pulls := []Pull{
+		{Number: 1, Author: ada, Opened: day(12, 1), Merged: day(12, 9), Reviews: []Review{{Reviewer: bob, When: day(12, 2)}, {Reviewer: ada, When: day(12, 2)}}},
+		{Number: 2, Author: bob, Opened: day(11, 20), Merged: day(12, 1), Reviews: []Review{{Reviewer: ada, When: day(11, 21)}, {Reviewer: ada, When: day(12, 1)}}},
+		{Number: 3, Author: bob, Opened: day(12, 8)},
+	}
+	summary := Summarize(nil, pulls, since, chart.Week.Start)
+	firstWeek := time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC)
+	secondWeek := time.Date(2026, 12, 7, 0, 0, 0, 0, time.UTC)
+
+	assert.Equal(t, []time.Time{firstWeek, secondWeek}, summary.Periods, "nothing before since")
+	assert.Equal(t, map[time.Time]Totals{
+		firstWeek:  {Opened: 1, Reviews: 1},
+		secondWeek: {Merged: 1},
+	}, summary.ByPeriod[ada], "a review of her own pull request is none; one before since is left out")
+	assert.Equal(t, map[time.Time]Totals{
+		firstWeek:  {Merged: 1, Reviews: 1},
+		secondWeek: {Opened: 1},
+	}, summary.ByPeriod[bob], "opened before since, merged in it: the merge counts")
+	assert.Equal(t, Totals{Opened: 1, Merged: 1, Reviews: 1}, summary.Overall[ada])
+}
+
+func TestIdentities(t *testing.T) {
+	ada := Person{Name: "Ada", Email: "ada@example.com"}
+	cy := Person{Name: "Cy", Email: "cy@example.com"}
+	identities := NewIdentities([]Commit{
+		{Author: ada, Written: "Ada@Work.example.com"},
+		{Author: cy, Written: "1234+cyrus@users.noreply.github.com"},
+	})
+	tests := []struct {
+		name    string
+		account Account
+		want    Person
+	}{
+		{name: "by an address as written, any case", account: Account{Login: "ada-l", Emails: []string{"ada@work.example.com"}}, want: ada},
+		{name: "by the address after mailmap", account: Account{Login: "ada-l", Emails: []string{"ada@example.com"}}, want: ada},
+		{name: "by the login in a noreply address", account: Account{Login: "cyrus"}, want: cy},
+		{name: "by name", account: Account{Login: "someone", Names: []string{"Ada"}}, want: ada},
+		{name: "unknown: by login", account: Account{Login: "dana"}, want: Person{Name: "dana"}},
+		{name: "a bot stays a bot", account: Account{Login: "app/dependabot", Bot: true}, want: Person{Name: "app/dependabot[bot]"}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got := identities.Person(test.account)
+			assert.Equal(t, test.want, got)
+		})
+	}
+	assert.True(t, identities.Person(Account{Login: "app/dependabot", Bot: true}).Bot())
+	assert.Equal(t, "login", noreplyLogin("login@users.noreply.github.com"))
+	assert.Empty(t, noreplyLogin("login@example.com"))
 }

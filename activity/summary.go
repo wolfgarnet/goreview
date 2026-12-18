@@ -15,13 +15,19 @@ type Totals struct {
 	Files int
 	// ActiveDays are the days with a commit, by the author's calendar.
 	ActiveDays int
+	// Opened and Merged are the pull requests the person opened, and of
+	// theirs merged; Reviews, the reviews they gave on others'.
+	Opened  int
+	Merged  int
+	Reviews int
 }
 
-// Summary is the commits counted per person and period.
+// Summary is the commits, pull requests and reviews counted per person
+// and period.
 type Summary struct {
-	// People are everyone who committed, the most active days first.
+	// People are everyone who did anything, the most active days first.
 	People []Person
-	// Periods are the starts of the periods with a commit, oldest first,
+	// Periods are the starts of the periods with anything in, oldest first,
 	// as dates in UTC: a period is known by the calendar day it starts
 	// on, wherever its commits were made.
 	Periods []time.Time
@@ -32,9 +38,12 @@ type Summary struct {
 	Overall map[Person]Totals
 }
 
-// Summarize counts commits per person and per period, start giving the
-// start of the period a moment falls in, as a chart's period does.
-func Summarize(commits []Commit, start func(moment time.Time) time.Time) Summary {
+// Summarize counts commits, and pull requests opened, merged and reviewed
+// since a moment, per person and per period, start giving the start of
+// the period a moment falls in, as a chart's period does. A pull request
+// opened before since counts only what happened to it after. A review of
+// one's own pull request is no review.
+func Summarize(commits []Commit, pulls []Pull, since time.Time, start func(moment time.Time) time.Time) Summary {
 	type key struct {
 		person Person
 		period time.Time
@@ -59,19 +68,45 @@ func Summarize(commits []Commit, start func(moment time.Time) time.Time) Summary
 	newTally := func() *tally { return &tally{files: map[string]bool{}, days: map[string]bool{}} }
 
 	periods := map[time.Time]bool{}
-	for _, commit := range commits {
-		period := calendarDay(start(commit.When))
+	// at is the tally of a person in the period of a moment, and over the
+	// whole range.
+	at := func(person Person, moment time.Time) (*tally, *tally) {
+		period := calendarDay(start(moment))
 		periods[period] = true
+		place := key{person, period}
+		if tallies[place] == nil {
+			tallies[place] = newTally()
+		}
+		if overall[person] == nil {
+			overall[person] = newTally()
+		}
+		return tallies[place], overall[person]
+	}
+	for _, pull := range pulls {
+		if !pull.Opened.Before(since) {
+			inPeriod, whole := at(pull.Author, pull.Opened)
+			inPeriod.totals.Opened++
+			whole.totals.Opened++
+		}
+		if !pull.Merged.IsZero() && !pull.Merged.Before(since) {
+			inPeriod, whole := at(pull.Author, pull.Merged)
+			inPeriod.totals.Merged++
+			whole.totals.Merged++
+		}
+		for _, review := range pull.Reviews {
+			if review.Reviewer == pull.Author || review.When.Before(since) {
+				continue
+			}
+			inPeriod, whole := at(review.Reviewer, review.When)
+			inPeriod.totals.Reviews++
+			whole.totals.Reviews++
+		}
+	}
+	for _, commit := range commits {
 		day := commit.When.Format(time.DateOnly)
-		at := key{commit.Author, period}
-		if tallies[at] == nil {
-			tallies[at] = newTally()
-		}
-		add(tallies[at], commit, day)
-		if overall[commit.Author] == nil {
-			overall[commit.Author] = newTally()
-		}
-		add(overall[commit.Author], commit, day)
+		inPeriod, whole := at(commit.Author, commit.When)
+		add(inPeriod, commit, day)
+		add(whole, commit, day)
 	}
 
 	summary := Summary{ByPeriod: map[Person]map[time.Time]Totals{}, Overall: map[Person]Totals{}}
@@ -80,11 +115,11 @@ func Summarize(commits []Commit, start func(moment time.Time) time.Time) Summary
 		totals.Files, totals.ActiveDays = len(from.files), len(from.days)
 		return totals
 	}
-	for at, counted := range tallies {
-		if summary.ByPeriod[at.person] == nil {
-			summary.ByPeriod[at.person] = map[time.Time]Totals{}
+	for place, counted := range tallies {
+		if summary.ByPeriod[place.person] == nil {
+			summary.ByPeriod[place.person] = map[time.Time]Totals{}
 		}
-		summary.ByPeriod[at.person][at.period] = finish(counted)
+		summary.ByPeriod[place.person][place.period] = finish(counted)
 	}
 	for person, counted := range overall {
 		summary.Overall[person] = finish(counted)
@@ -95,6 +130,7 @@ func Summarize(commits []Commit, start func(moment time.Time) time.Time) Summary
 		return cmp.Or(
 			cmp.Compare(secondTotals.ActiveDays, firstTotals.ActiveDays),
 			cmp.Compare(secondTotals.Commits, firstTotals.Commits),
+			cmp.Compare(secondTotals.Opened+secondTotals.Reviews, firstTotals.Opened+firstTotals.Reviews),
 			cmp.Compare(first.Name, second.Name),
 			cmp.Compare(first.Email, second.Email),
 		)

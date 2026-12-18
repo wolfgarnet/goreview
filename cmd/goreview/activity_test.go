@@ -13,6 +13,7 @@ import (
 	"github.com/wolfgarnet/pixframe/chart"
 
 	"github.com/wolfgarnet/goreview/activity"
+	"github.com/wolfgarnet/goreview/github"
 )
 
 func TestActivityRangeSince(t *testing.T) {
@@ -93,17 +94,61 @@ func TestActivityChart(t *testing.T) {
 func TestActivityRows(t *testing.T) {
 	rows := activityRows(teamSummary(), plain)
 	assert.Equal(t, []any{
-		"Person                   Commits       Lines       Files Active days",
-		"Ada                            3          15           3           3",
-		"Bob [\u00a0color=#ff0000]           2           4           3           2",
+		"Person                   Commits       Lines       Files Active days      Opened      Merged     Reviews",
+		"Ada                            3          15           3           3           0           0           0",
+		"Bob [\u00a0color=#ff0000]           2           4           3           2           0           0           0",
 	}, rows, "a name is text, never a colour tag, and its columns line up")
 }
 
 func TestActivityStatus(t *testing.T) {
 	shown := pickedRange("12")
-	assert.Equal(t, "5 commits by 2 people in the last 12 weeks, merges and bots left out", activityStatus(&activityRead{commits: 5, summary: teamSummary()}, shown))
-	assert.Equal(t, "No commits in the last year", activityStatus(&activityRead{}, pickedRange("52")))
-	assert.Equal(t, "Can't read the history: broken", activityStatus(&activityRead{err: errors.New("broken")}, shown))
+	commits := &activityRead{commits: make([]activity.Commit, 5)}
+	tests := []struct {
+		name  string
+		read  *activityRead
+		pulls *pullsRead
+		want  string
+	}{
+		{name: "pull requests still reading", read: commits, want: "5 commits in the last 12 weeks · reading the pull requests…"},
+		{name: "both read", read: commits, pulls: &pullsRead{pulls: make([]github.PullActivity, 3)},
+			want: "5 commits in the last 12 weeks · 3 pull requests · by 2 people, merges and bots left out"},
+		{name: "at the limit", read: commits, pulls: &pullsRead{pulls: make([]github.PullActivity, github.ActivityLimit)},
+			want: "5 commits in the last 12 weeks · 1000 pull requests (the latest 1000) · by 2 people, merges and bots left out"},
+		{name: "no gh", read: commits, pulls: &pullsRead{err: github.ErrNoGH}, want: "5 commits in the last 12 weeks · no pull requests: gh is not installed"},
+		{name: "gh fails", read: commits, pulls: &pullsRead{err: errors.New("not a GitHub repository")}, want: "5 commits in the last 12 weeks · no pull requests: not a GitHub repository"},
+		{name: "no commits", read: &activityRead{}, pulls: &pullsRead{}, want: "No commits in the last 12 weeks · 0 pull requests · by 2 people, merges and bots left out"},
+		{name: "history unread", read: &activityRead{err: errors.New("broken")}, want: "Can't read the history: broken"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			assert.Equal(t, test.want, activityStatus(test.read, test.pulls, teamSummary(), shown))
+		})
+	}
+	assert.Equal(t, "No commits in the last year · reading the pull requests…", activityStatus(&activityRead{}, nil, activity.Summary{}, pickedRange("52")))
+}
+
+func TestActivityPulls(t *testing.T) {
+	ada := activity.Person{Name: "Ada", Email: "ada@example.com"}
+	identities := activity.NewIdentities([]activity.Commit{{Author: ada, Written: "ada@work.example.com"}})
+	opened := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+	pulls := activityPulls([]github.PullActivity{
+		{Number: 1, Author: github.Login{Login: "ada-l"}, CreatedAt: opened, Authors: []github.CommitAuthor{{Login: "ada-l", Name: "Ada L", Email: "ada@work.example.com"}}},
+		{Number: 2, Author: github.Login{Login: "bob"}, CreatedAt: opened, Reviews: []github.ReviewGiven{
+			{Author: github.Login{Login: "ada-l"}, State: "APPROVED", SubmittedAt: opened},
+			{Author: github.Login{Login: "ada-l"}, State: "PENDING"},
+		}},
+		{Number: 3, Author: github.Login{Login: "app/dependabot", IsBot: true}, CreatedAt: opened},
+	}, identities)
+	require.Len(t, pulls, 3)
+	assert.Equal(t, ada, pulls[0].Author, "a login joined to the history by its commits' address")
+	assert.Equal(t, activity.Person{Name: "bob"}, pulls[1].Author, "one the history doesn't know is named by login")
+	assert.Equal(t, []activity.Review{{Reviewer: ada, When: opened}}, pulls[1].Reviews, "a reviewer joined by what their own pull requests say; a pending review left out")
+	assert.True(t, pulls[2].Author.Bot())
+
+	summary := activitySummary(&activityRead{}, &pullsRead{pulls: []github.PullActivity{
+		{Number: 3, Author: github.Login{Login: "app/dependabot", IsBot: true}, CreatedAt: time.Now()},
+	}}, pickedRange("4"), time.Now())
+	assert.Empty(t, summary.People, "bots left out")
 }
 
 func TestActivityView(t *testing.T) {
@@ -127,20 +172,29 @@ func TestActivityView(t *testing.T) {
 	run("add", ".")
 	run("commit", "-qm", "First")
 	application.loader.Directory = repository
+	fakeGH := filepath.Join(folder, "gh")
+	require.NoError(t, os.WriteFile(fakeGH, []byte("#!/bin/sh\necho '[{\"number\": 7, \"title\": \"Add a\", \"state\": \"OPEN\", \"author\": {\"login\": \"ada\"}, \"createdAt\": \"'$(date -u +%Y-%m-%dT%H:%M:%SZ)'\", \"commits\": [{\"authors\": [{\"login\": \"ada\", \"name\": \"Ada\", \"email\": \"ada@example.com\"}]}]}]'\n"), 0o755))
+	application.ghProgram = fakeGH
 
 	application.openActivity()
 	require.True(t, application.activityOpen())
 	assert.Contains(t, application.activity.status.Label, "Reading the history of the last 12 weeks")
 
 	deadline := time.Now().Add(10 * time.Second)
-	for len(application.activity.read) == 0 {
+	for len(application.activity.read) == 0 || len(application.activity.pulls) == 0 {
 		require.True(t, time.Now().Before(deadline), "the history was not read")
 		application.pollActivity()
 		time.Sleep(5 * time.Millisecond)
 	}
-	assert.Equal(t, "1 commit by 1 person in the last 12 weeks, merges and bots left out", application.activity.status.Label)
+	assert.Equal(t, "1 commit in the last 12 weeks · 1 pull request · by 1 person, merges and bots left out", application.activity.status.Label)
 	assert.Len(t, application.activity.people.Entries(), 2, "a heading and Ada")
 	assert.Equal(t, "Commits per week", application.activity.chart.Chart().Title)
+
+	application.activity.measure.Pick("opened")
+	assert.Equal(t, "Pull requests opened per week", application.activity.chart.Chart().Title)
+	assert.Contains(t, application.activity.people.Entries()[1], "Ada", "the pull request's author is Ada of the history: one person")
+	assert.Equal(t, "merged", nextMeasure("opened"))
+	assert.Equal(t, "commits", nextMeasure("reviews"), "round to the first")
 
 	application.activity.measure.Pick("days")
 	assert.Equal(t, "Active days (days with a commit) per week", application.activity.chart.Chart().Title, "a measure picked shows at once")

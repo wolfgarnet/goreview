@@ -45,6 +45,7 @@ import (
 	"github.com/wolfgarnet/pixframe"
 	"github.com/wolfgarnet/pixframe/clip"
 	"github.com/wolfgarnet/pixframe/detail"
+	"github.com/wolfgarnet/pixframe/dropdown"
 	"github.com/wolfgarnet/pixframe/fonts"
 	"github.com/wolfgarnet/pixframe/help"
 	"github.com/wolfgarnet/pixframe/look"
@@ -260,6 +261,11 @@ type app struct {
 	overview *groupOverview
 	// activity shows what the team did over time; nil until first opened.
 	activity *activityView
+	// popup is where dropdowns open their choices.
+	popup *dropdown.Popup
+	// ghProgram is the gh command run, "" for gh on PATH: tests give a
+	// fake one.
+	ghProgram string
 	// details are modals of label and value pairs, over every other.
 	details *detail.Stack
 	// listCharacter is the width of a character in the lists' font.
@@ -396,6 +402,7 @@ func newApp(reviewed *review.Review, codeFace *text.GoTextFace, listFace *text.F
 	// widgets: nothing in the window is reached by Tab.
 	result.ui = &ebitenui.UI{Container: root, DisableDefaultFocus: true}
 	result.window.UI = result.ui
+	result.popup = dropdown.New(result.kit)
 	result.registerOverlays()
 	result.registerEscapes()
 	result.registerKeyTakers()

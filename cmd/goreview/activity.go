@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	stdimage "image"
 	"math"
@@ -16,11 +17,13 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 
 	"github.com/wolfgarnet/pixframe/chart"
+	"github.com/wolfgarnet/pixframe/dropdown"
 	"github.com/wolfgarnet/pixframe/keys"
 	"github.com/wolfgarnet/pixframe/markdown"
 	"github.com/wolfgarnet/pixframe/widgets"
 
 	"github.com/wolfgarnet/goreview/activity"
+	"github.com/wolfgarnet/goreview/github"
 	"github.com/wolfgarnet/goreview/session"
 )
 
@@ -38,6 +41,9 @@ var activityMeasures = []activityMeasure{
 	{value: "lines", label: "Lines", title: "Lines changed (added + removed, generated files left out)", of: func(totals activity.Totals) int { return totals.Lines }},
 	{value: "files", label: "Files", title: "Files touched", of: func(totals activity.Totals) int { return totals.Files }},
 	{value: "days", label: "Active days", title: "Active days (days with a commit)", of: func(totals activity.Totals) int { return totals.ActiveDays }},
+	{value: "opened", label: "Opened", title: "Pull requests opened", of: func(totals activity.Totals) int { return totals.Opened }},
+	{value: "merged", label: "Merged", title: "Pull requests merged, by their author", of: func(totals activity.Totals) int { return totals.Merged }},
+	{value: "reviews", label: "Reviews", title: "Reviews given on others' pull requests", of: func(totals activity.Totals) int { return totals.Reviews }},
 }
 
 // activityRange is how far back the activity reaches, and by which period
@@ -83,8 +89,15 @@ func (shown activityRange) noun() string {
 // activityRead is the history read for a range, or why it couldn't be.
 type activityRead struct {
 	rangeValue string
-	commits    int
-	summary    activity.Summary
+	commits    []activity.Commit
+	err        error
+}
+
+// pullsRead are the pull requests read for a range, or why they couldn't
+// be.
+type pullsRead struct {
+	rangeValue string
+	pulls      []github.PullActivity
 	err        error
 }
 
@@ -98,7 +111,7 @@ type activityView struct {
 	status  *widget.Text
 	chart   *chart.View
 	people  *widget.List
-	measure *widgets.Segmented
+	measure *dropdown.Dropdown
 	span    *widgets.Segmented
 	open    bool
 	// opening says it opened this tick, so the key that opened it doesn't
@@ -109,6 +122,10 @@ type activityView struct {
 	read    map[string]*activityRead
 	reading map[string]bool
 	results chan *activityRead
+	// pulls, pullsReading and pullsResults are the same for pull requests.
+	pulls        map[string]*pullsRead
+	pullsReading map[string]bool
+	pullsResults chan *pullsRead
 	// now is the time the view opened at: every range counts back from
 	// it, so switching doesn't move the periods.
 	now time.Time
@@ -124,7 +141,11 @@ func (app *app) openActivity() {
 	theme := app.theme
 	scale := app.scale
 	face := app.face
-	view := &activityView{read: map[string]*activityRead{}, reading: map[string]bool{}, results: make(chan *activityRead, len(activityRanges)), now: time.Now()}
+	view := &activityView{
+		read: map[string]*activityRead{}, reading: map[string]bool{}, results: make(chan *activityRead, len(activityRanges)),
+		pulls: map[string]*pullsRead{}, pullsReading: map[string]bool{}, pullsResults: make(chan *pullsRead, len(activityRanges)),
+		now: time.Now(),
+	}
 	padding := &widget.Insets{Left: int(widgets.EntryPadding * scale), Right: int(widgets.EntryPadding * scale), Top: int(4 * scale), Bottom: int(4 * scale)}
 	line := func(label string) *widget.Text {
 		return widget.NewText(widget.TextOpts.Text(label, face, theme.Dim), widget.TextOpts.Padding(padding))
@@ -139,7 +160,7 @@ func (app *app) openActivity() {
 	for _, shown := range activityRanges {
 		ranges = append(ranges, widgets.Choice{Label: shown.label, Value: shown.value})
 	}
-	view.measure = app.kit.Segmented(measures, activityDefaultMeasure, func(string) { app.showActivity() })
+	view.measure = app.popup.Dropdown("", measures, activityDefaultMeasure, func(string) { app.showActivity() })
 	view.span = app.kit.Segmented(ranges, activityDefaultRange, func(string) { app.showActivity() })
 	switches := widget.NewContainer(widget.ContainerOpts.Layout(widget.NewGridLayout(
 		widget.GridLayoutOpts.Columns(3),
@@ -147,7 +168,7 @@ func (app *app) openActivity() {
 		widget.GridLayoutOpts.Spacing(int(12*scale), 0),
 		widget.GridLayoutOpts.Padding(&widget.Insets{Left: int(widgets.EntryPadding * scale), Right: int(widgets.EntryPadding * scale), Top: int(6 * scale), Bottom: int(2 * scale)}),
 	)))
-	switches.AddChild(view.heading, view.measure.Container(), view.span.Container())
+	switches.AddChild(view.heading, view.measure.Button(), view.span.Container())
 
 	view.chart = chart.New(app.kit)
 	view.chart.Still = true // switching measures redraws at once
@@ -211,13 +232,75 @@ func (app *app) showActivity() {
 			view.status.Label = "Reading the history of the last year…"
 		}
 		app.readActivity(shown)
+		app.readPulls(shown)
 		return
 	}
+	pulls := view.pulls[shown.value]
+	summary := activitySummary(read, pulls, shown, view.now)
 	measure := pickedMeasure(view.measure.Value())
-	view.status.Label = activityStatus(read, shown)
+	view.status.Label = activityStatus(read, pulls, summary, shown)
 	view.heading.Label = "Activity · HEAD"
-	view.chart.SetChart(activityChart(read.summary, measure, shown, view.now))
-	view.people.SetEntries(activityRows(read.summary, app.listMark))
+	view.chart.SetChart(activityChart(summary, measure, shown, view.now))
+	view.people.SetEntries(activityRows(summary, app.listMark))
+}
+
+// activitySummary counts what was read for a range: the commits, and the
+// pull requests once read, bots left out.
+func activitySummary(read *activityRead, pulls *pullsRead, shown activityRange, now time.Time) activity.Summary {
+	var counted []activity.Pull
+	if pulls != nil && pulls.err == nil {
+		counted = activityPulls(pulls.pulls, activity.NewIdentities(read.commits))
+	}
+	summary := activity.Summarize(read.commits, counted, shown.since(now), shown.period.Start)
+	people := summary.People[:0:0]
+	for _, person := range summary.People {
+		if !person.Bot() {
+			people = append(people, person)
+		}
+	}
+	summary.People = people
+	return summary
+}
+
+// activityPulls are pull requests as the activity counts them, their
+// authors and reviewers joined to the people of the history: by the
+// names and addresses on the commits each login wrote, in any of them.
+func activityPulls(pulls []github.PullActivity, identities activity.Identities) []activity.Pull {
+	accounts := map[string]*activity.Account{}
+	account := func(login github.Login) *activity.Account {
+		if accounts[login.Login] == nil {
+			accounts[login.Login] = &activity.Account{Login: login.Login}
+		}
+		found := accounts[login.Login]
+		found.Bot = found.Bot || login.IsBot
+		return found
+	}
+	for _, pull := range pulls {
+		account(pull.Author)
+		for _, author := range pull.Authors {
+			if author.Login == "" {
+				continue
+			}
+			found := account(github.Login{Login: author.Login})
+			found.Names = append(found.Names, author.Name)
+			found.Emails = append(found.Emails, author.Email)
+		}
+	}
+	person := func(login github.Login) activity.Person { return identities.Person(*account(login)) }
+	counted := make([]activity.Pull, 0, len(pulls))
+	for _, pull := range pulls {
+		made := activity.Pull{Number: pull.Number, Title: pull.Title, URL: pull.URL, State: pull.State,
+			Author: person(pull.Author), Opened: pull.CreatedAt, Merged: pull.MergedAt}
+		for _, review := range pull.Reviews {
+			// A review still pending isn't given yet.
+			if review.State == "PENDING" || review.SubmittedAt.IsZero() {
+				continue
+			}
+			made.Reviews = append(made.Reviews, activity.Review{Reviewer: person(review.Author), When: review.SubmittedAt})
+		}
+		counted = append(counted, made)
+	}
+	return counted
 }
 
 // readActivity reads a range's history in the background, once.
@@ -239,13 +322,24 @@ func (app *app) readActivity(shown activityRange) {
 				return session.GeneratedByName(directory, paths, patterns)
 			},
 		})
-		if err != nil {
-			read.err = err
-		} else {
-			read.commits = len(commits)
-			read.summary = activity.Summarize(commits, shown.period.Start)
-		}
+		read.commits, read.err = commits, err
 		results <- read
+	}()
+}
+
+// readPulls reads a range's pull requests in the background, once.
+func (app *app) readPulls(shown activityRange) {
+	view := app.activity
+	if view.pullsReading[shown.value] {
+		return
+	}
+	view.pullsReading[shown.value] = true
+	client := github.Client{Program: app.ghProgram, Directory: app.activityDirectory()}
+	since := shown.since(view.now)
+	results := view.pullsResults
+	go func() {
+		pulls, err := github.Activity(client, since)
+		results <- &pullsRead{rangeValue: shown.value, pulls: pulls, err: err}
 	}()
 }
 
@@ -258,6 +352,12 @@ func (app *app) pollActivity() {
 			view.read[read.rangeValue] = read
 			delete(view.reading, read.rangeValue)
 			if read.rangeValue == view.span.Value() {
+				app.showActivity()
+			}
+		case pulls := <-view.pullsResults:
+			view.pulls[pulls.rangeValue] = pulls
+			delete(view.pullsReading, pulls.rangeValue)
+			if pulls.rangeValue == view.span.Value() && view.read[pulls.rangeValue] != nil {
 				app.showActivity()
 			}
 		default:
@@ -287,7 +387,7 @@ func (app *app) updateActivity() {
 		view.open = false
 		return
 	case !typing && keys.Typed('m'):
-		view.measure.Step(1)
+		view.measure.Pick(nextMeasure(view.measure.Value()))
 	case !typing && keys.Typed('r'):
 		view.span.Step(1)
 	}
@@ -311,6 +411,16 @@ func pickedMeasure(value string) activityMeasure {
 	return activityMeasures[0]
 }
 
+// nextMeasure is the measure after one, round to the first.
+func nextMeasure(value string) string {
+	for index, measure := range activityMeasures {
+		if measure.value == value {
+			return activityMeasures[(index+1)%len(activityMeasures)].value
+		}
+	}
+	return activityMeasures[0].value
+}
+
 // pickedRange is the range of a switch's value, the default for none.
 func pickedRange(value string) activityRange {
 	for _, shown := range activityRanges {
@@ -321,23 +431,37 @@ func pickedRange(value string) activityRange {
 	return pickedRange(activityDefaultRange)
 }
 
-// activityStatus says what was read, or why nothing was.
-func activityStatus(read *activityRead, shown activityRange) string {
+// activityStatus says what was read, or why nothing was: the commits,
+// then the pull requests.
+func activityStatus(read *activityRead, pulls *pullsRead, summary activity.Summary, shown activityRange) string {
 	label := "the last " + shown.label
 	if shown.weeks == 52 {
 		label = "the last year"
 	}
-	switch {
-	case read.err != nil:
+	if read.err != nil {
 		return "Can't read the history: " + read.err.Error()
-	case read.commits == 0:
-		return "No commits in " + label
 	}
-	people := plural(len(read.summary.People), "person")
-	if len(read.summary.People) != 1 {
-		people = fmt.Sprintf("%d people", len(read.summary.People))
+	people := plural(len(summary.People), "person")
+	if len(summary.People) != 1 {
+		people = fmt.Sprintf("%d people", len(summary.People))
 	}
-	return fmt.Sprintf("%s by %s in %s, merges and bots left out", plural(read.commits, "commit"), people, label)
+	commits := fmt.Sprintf("%s in %s", plural(len(read.commits), "commit"), label)
+	if len(read.commits) == 0 {
+		commits = "No commits in " + label
+	}
+	switch {
+	case pulls == nil:
+		return commits + " · reading the pull requests…"
+	case errors.Is(pulls.err, github.ErrNoGH):
+		return commits + " · no pull requests: gh is not installed"
+	case pulls.err != nil:
+		return commits + " · no pull requests: " + pulls.err.Error()
+	}
+	note := ""
+	if len(pulls.pulls) >= github.ActivityLimit {
+		note = fmt.Sprintf(" (the latest %d)", github.ActivityLimit)
+	}
+	return fmt.Sprintf("%s · %s%s · by %s, merges and bots left out", commits, plural(len(pulls.pulls), "pull request"), note, people)
 }
 
 // activityChart is a measure per period, a stack per person, over the

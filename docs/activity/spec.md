@@ -1,6 +1,6 @@
 # Activity — Living Spec
 
-Status: **phase 2 built**, waiting for confirmation.
+Status: **phase 3 built**, waiting for confirmation.
 
 ## Goal
 A technical lead opens goreview on a repository and sees, over time, what
@@ -122,6 +122,31 @@ Per person, per period:
   the arrows, and a window holds one table; sorting people can come
   with a table later.
 
+## Built (phase 3)
+- `github/activity.go`: `Activity` runs one `gh pr list --state all
+  --search updated:>=<since>` for at most 1000 pull requests: number,
+  title, state, author, opened, merged, reviews, and the authors of
+  their commits. gh's `null` and zero `mergedAt` both read as not
+  merged.
+- `activity/pulls.go`: `Pull` and `Review`; `Identities` join a GitHub
+  login to a person of the history: by the addresses on the commits
+  that login wrote (as written, or after mailmap), then by the login in
+  a `noreply` address, then by name. A login found by none is a person
+  of its own, named by the login.
+- `Summarize` takes pull requests and the range's start too: Opened by
+  when opened, Merged (credited to the author) by when merged, Reviews
+  by when given. A pull request opened before the range counts what
+  happened to it in the range. A review on one's own pull request, and
+  one still pending, isn't counted.
+- The view reads pull requests beside the history, in the background.
+  The measure is now a dropdown of seven: Commits, Lines, Files, Active
+  days, Opened, Merged, Reviews; `m` still steps it. The people's lines
+  gain the three columns. The status line says the pull requests read,
+  "(the latest 1000)" at the limit, or why there are none: gh missing,
+  or gh's own words (not on GitHub, not logged in).
+- Bots are left out after counting, so a person's reviews on a bot's
+  pull request still count.
+
 ## Design notes
 - **Who is a person.** Author, not committer: the author wrote it.
   Name and address after mailmap; series named by name, people with the
@@ -159,3 +184,5 @@ Per person, per period:
 - v1 (2026-12-18): goal, measures, phases and design.
 - v2 (2026-12-18): open questions decided; phase 1 built.
 - v3 (2026-12-18): phase 2 built; people as a list, not a table.
+- v4 (2026-12-18): phase 3 built; logins joined to people by their
+  commits; the measure became a dropdown.
