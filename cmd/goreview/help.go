@@ -57,6 +57,7 @@ var keySections = []help.Section{
 		{Key: "a", Does: "ask an AI agent about the change in focus"},
 		{Key: "g", Does: "list the changes by group or by file"},
 		{Key: "G", Does: "group the changes by what they do, with the AI agent"},
+		{Key: "P", Does: "list the files under their packages (folders) or in one list; a click on a package folds it"},
 		{Key: "- / +", Does: "broader / finer groups"},
 		{Key: "o", Does: "an overview of the groups: their changes, lines and checks"},
 	}},

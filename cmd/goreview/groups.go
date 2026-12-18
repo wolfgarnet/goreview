@@ -305,7 +305,7 @@ func (app *app) showByGroup(byGroup bool) {
 	} else {
 		grouper.selected = nil
 		app.hideGroupHeader()
-		app.list.SetEntries(app.entries)
+		app.showFiles()
 		app.selectShownFile()
 	}
 	app.refreshToggle()

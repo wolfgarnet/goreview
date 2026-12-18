@@ -72,6 +72,9 @@ type Config struct {
 		// Effects draws themes' effects, as Retro's scanlines; false
 		// turns every one off.
 		Effects bool `yaml:"effects"`
+		// FilesByPackage lists the files under their packages: a heading
+		// per folder.
+		FilesByPackage bool `yaml:"filesByPackage"`
 	} `yaml:"display"`
 
 	// Themes are the reviewer's own themes by name.

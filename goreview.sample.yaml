@@ -37,6 +37,8 @@ display:
                       # colours; 0 colours none
   effects: true       # draws themes' effects, as retro's scanlines; false
                       # turns every one off
+  filesByPackage: false # lists the files under a heading per folder
+                      # (P switches)
 
 themes: {}            # your own themes, each a base, built-in or yours, and
                       # the colours it changes. A colour is "#rrggbb" or

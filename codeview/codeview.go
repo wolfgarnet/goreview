@@ -182,6 +182,9 @@ type CodeView struct {
 	// OnGroups is g, listing the changes by group or by file, and with
 	// regroup, Shift+G, grouping them by what they do.
 	OnGroups func(regroup bool)
+	// OnFilesByPackage is P, listing the files under their packages or in
+	// one list.
+	OnFilesByPackage func()
 	// Stepper, when set, steps between changes in its own order: n, N, u,
 	// Space and x ask it first, and step through the files only when it
 	// reports false.
@@ -939,6 +942,8 @@ func (view *CodeView) handleKeys() {
 		view.OnGroups(false)
 	case typed('G') && view.OnGroups != nil:
 		view.OnGroups(true)
+	case typed('P') && view.OnFilesByPackage != nil:
+		view.OnFilesByPackage()
 	case typed('m') && view.OnExport != nil:
 		view.OnExport()
 	}

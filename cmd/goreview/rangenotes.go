@@ -152,14 +152,10 @@ func (other *otherNotes) label() string {
 // selectShownFile selects the shown file in the file list again, without
 // showing it anew.
 func (app *app) selectShownFile() {
-	if app.grouper != nil && app.grouper.byGroup {
-		return // the list shows groups
+	files := app.view.Review().Files
+	if index := app.view.FileIndex(); index >= 0 && index < len(files) {
+		app.selectListFile(files[index])
 	}
-	app.following = true
-	if index := app.view.FileIndex(); index >= 0 && index < len(app.entries) {
-		app.list.SetSelectedEntry(app.entries[index])
-	}
-	app.following = false
 }
 
 // showOtherNotes lists the notes on files outside the review in the

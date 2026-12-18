@@ -181,6 +181,12 @@ func main() {
 	app.quick, app.explain = settings.AI.Quick, settings.AI.Explain
 	app.settings = settings
 	app.layers = layers
+	app.packages.on = settings.Display.FilesByPackage
+	app.findPackages(app.view.Review())
+	if app.grouper == nil || !app.grouper.byGroup {
+		app.showFiles()
+		app.selectShownFile()
+	}
 	app.markViewed = settings.GitHub.MarkViewed
 	app.view.OnContextMenu = app.contextMenu
 	app.newCommandLine(&listFace, store.RecentPath(checksPath))
@@ -220,6 +226,11 @@ type app struct {
 	view    *codeview.CodeView
 	list    *widget.List
 	entries []any
+	// packages are the files by package, for the list.
+	packages filePackages
+	// fittedColumns is the list's width in characters its paths were last
+	// fit to.
+	fittedColumns int
 	// right holds the code view, and the note editor while it is open.
 	right  *widget.Container
 	editor *noteEditor
@@ -331,12 +342,12 @@ func newApp(reviewed *review.Review, codeFace *text.GoTextFace, listFace *text.F
 		if result.grouper != nil && result.grouper.byGroup {
 			return // the list shows groups
 		}
-		result.following = true
-		result.list.SetSelectedEntry(result.entries[index])
-		result.following = false
+		result.selectListFile(result.view.Review().Files[index])
 	}
+	result.view.OnFilesByPackage = result.toggleFilesByPackage
 	result.view.OnProgress = func(file *review.File) {
 		result.list.UpdateEntry(file)
+		result.refreshPackage(file)
 		result.refreshGroups()
 		result.markSeen()
 		result.syncViewed(file)
@@ -412,7 +423,8 @@ func (app *app) setEntries(reviewed *review.Review) {
 	if elsewhere := export.Elsewhere(reviewed); len(elsewhere) > 0 {
 		app.entries = append(app.entries, &otherNotes{notes: elsewhere})
 	}
-	app.list.SetEntries(app.entries)
+	app.findPackages(reviewed)
+	app.showFiles()
 	app.placeGroups(reviewed)
 }
 
@@ -492,8 +504,10 @@ func (app *app) newFileList(face *text.Face) *widget.List {
 				return entry.label()
 			case *groupRow:
 				return groupLabel(entry, app.listMark)
+			case *packageRow:
+				return app.packageLabel(entry)
 			}
-			return fileLabel(entry.(*review.File), app.listMark)
+			return app.listedFileLabel(entry.(*review.File), app.listMark)
 		},
 		func(entry any) {
 			if app.following {
@@ -501,6 +515,10 @@ func (app *app) newFileList(face *text.Face) *widget.List {
 			}
 			if row, ok := entry.(*groupRow); ok {
 				app.pickGroupRow(row)
+				return
+			}
+			if row, ok := entry.(*packageRow); ok {
+				app.togglePackage(row)
 				return
 			}
 			if notes, ok := entry.(*otherNotes); ok {
@@ -530,7 +548,43 @@ func (app *app) newFileList(face *text.Face) *widget.List {
 func (app *app) onFileBox() bool {
 	x, _ := ebiten.CursorPosition()
 	left := float64(app.list.GetWidget().Rect.Min.X) + widgets.EntryPadding*app.scale
+	if app.packages.on {
+		left += float64(len(packageIndent)) * app.listCharacter // set in under its package
+	}
 	return float64(x) >= left-2*app.scale && float64(x) < left+fileBox*app.listCharacter
+}
+
+// listColumns is how many characters fit on a line of the file list, 0
+// before it is laid out.
+func (app *app) listColumns() int {
+	width := float64(app.list.GetWidget().Rect.Dx())
+	if width <= 0 || app.listCharacter <= 0 {
+		return 0
+	}
+	// Padding either side of an entry, and the scrollbar.
+	width -= (2*widgets.EntryPadding + listScrollbar) * app.scale
+	return max(0, int(width/app.listCharacter))
+}
+
+// listScrollbar is the width of the list's scrollbar, before scaling.
+const listScrollbar = 16
+
+// fitListWidth lays the file list's lines out again when its width
+// changes, so paths show more of their folders as it widens.
+func (app *app) fitListWidth() {
+	columns := app.listColumns()
+	if columns == app.fittedColumns {
+		return
+	}
+	app.fittedColumns = columns
+	if app.grouper != nil && app.grouper.byGroup {
+		return // group titles aren't cut
+	}
+	for _, entry := range app.list.Entries() {
+		if _, ok := entry.(*review.File); ok {
+			app.list.UpdateEntry(entry)
+		}
+	}
 }
 
 // fileBox is how many columns of a file's label are its box, "[x] ".
@@ -538,29 +592,33 @@ const fileBox = 4
 
 // fileLabel is a file's line in the list: a done mark or its progress, a
 // star when it has new changes still open, its status, and its path,
-// shortened from the left to fit.
+// shortened from the left to fit 30 characters.
 func fileLabel(file *review.File, mark func(text string) string) string {
+	return pathLabel(file, file.Diff.Path(), "", 0, mark)
+}
+
+// pathLabel is a file's line in the list with name as its path, set in by
+// indent, and fit to columns: the path is shortened from the left only as
+// far as it must be. Columns of 0, not known yet, fit the path to 30.
+func pathLabel(file *review.File, name string, indent string, columns int, mark func(text string) string) string {
 	progress := fmt.Sprintf("%d/%d", file.Reviewed(), len(file.Changes))
-	name := file.Diff.Path()
-	const room = 30
-	// Counted and cut in characters: a byte count would cut one in half.
-	if utf8.RuneCountInString(name) > room {
-		base := path.Base(name)
-		directory := []rune(path.Dir(name))
-		keep := max(0, room-utf8.RuneCountInString(base)-4)
-		if len(directory) > keep {
-			directory = append([]rune("..."), directory[len(directory)-keep:]...)
-		}
-		name = string(directory) + "/" + base
+	generated := ""
+	if file.Generated != "" {
+		generated = " · gen"
 	}
+	room := 30
+	if columns > 0 {
+		// What comes before the path: indent, box, progress, marker and
+		// status, "[ ] 0/2    M ".
+		before := len(indent) + fileBox + max(5, len(progress)) + 4
+		room = max(minimumPath, columns-before-utf8.RuneCountInString(generated))
+	}
+	name = shortenPath(name, room)
 	// A path is anyone's text: what reads as a colour tag stays text.
 	name = markdown.Text(name, "")
 	marker := " "
 	if file.FreshOpen() > 0 {
 		marker = "*"
-	}
-	if file.Generated != "" {
-		name += " · gen"
 	}
 	box := "[ ] "
 	switch {
@@ -572,7 +630,27 @@ func fileLabel(file *review.File, mark func(text string) string) string {
 		box = "[-] "
 	}
 	padding := strings.Repeat(" ", max(0, 5-len(progress)))
-	return mark(box+progress) + padding + marker + " " + mark(file.Diff.Status.Letter()) + " " + name
+	return indent + mark(box+progress) + padding + marker + " " + mark(file.Diff.Status.Letter()) + " " + name + generated
+}
+
+// minimumPath is the fewest characters of a path shown, however narrow the
+// list: enough to tell a file by.
+const minimumPath = 12
+
+// shortenPath cuts a path to room characters, folders first from the left,
+// the file's name kept whole while it fits.
+func shortenPath(name string, room int) string {
+	// Counted and cut in characters: a byte count would cut one in half.
+	if utf8.RuneCountInString(name) <= room {
+		return name
+	}
+	base := path.Base(name)
+	directory := []rune(path.Dir(name))
+	keep := max(0, room-utf8.RuneCountInString(base)-4)
+	if len(directory) > keep {
+		directory = append([]rune("..."), directory[len(directory)-keep:]...)
+	}
+	return string(directory) + "/" + base
 }
 
 // listMark colours a mark at the start of a list entry, in the colour the
@@ -614,6 +692,7 @@ func (app *app) updateWindow(typing bool) {
 	app.discussionMenu()
 	app.updateSearch()
 	app.updateAsk()
+	app.fitListWidth()
 	// The view's keys pause while typing goes to the note editor, the search
 	// or the question.
 	app.view.Suspended = typing

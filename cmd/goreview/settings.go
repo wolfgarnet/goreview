@@ -285,6 +285,10 @@ func (app *app) useSettings(changed config.Config) {
 		switch {
 		case key == "display.layout":
 			app.view.SetSplit(changed.Display.Layout == "split")
+		case key == "display.filesByPackage":
+			if app.packages.on != changed.Display.FilesByPackage {
+				app.toggleFilesByPackage()
+			}
 		case key == "display.theme" || key == "themes":
 			// A theme's colours changed, perhaps the one in use: switch to
 			// it as it is now. The settings were checked, so it is there.
