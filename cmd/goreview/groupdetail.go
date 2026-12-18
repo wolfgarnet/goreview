@@ -139,6 +139,10 @@ func (app *app) groupByID(id string) *groups.Node {
 // top; going, explaining and asking close every modal and select the
 // group first, so the answer is read beside its code.
 func (app *app) openDetailLink(link detail.Link) {
+	if strings.HasPrefix(link.Kind, linkActivity) {
+		app.openActivityLink(link)
+		return
+	}
 	node := app.groupByID(link.ID)
 	if node == nil {
 		app.notices.Notify("That group is gone: the groups changed")

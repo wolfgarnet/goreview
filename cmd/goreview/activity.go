@@ -129,6 +129,17 @@ type activityView struct {
 	// now is the time the view opened at: every range counts back from
 	// it, so switching doesn't move the periods.
 	now time.Time
+	// aliases make one person of several, from the settings at opening.
+	aliases activity.Aliases
+	// shown is what the chart shows, to say what a bar holds.
+	shown activityShown
+}
+
+// activityRow is a line of the people's list: a person's place among the
+// people, -1 for the heading.
+type activityRow struct {
+	label  string
+	person int
 }
 
 // openActivity shows the activity of the history under review; with it
@@ -146,6 +157,8 @@ func (app *app) openActivity() {
 		pulls: map[string]*pullsRead{}, pullsReading: map[string]bool{}, pullsResults: make(chan *pullsRead, len(activityRanges)),
 		now: time.Now(),
 	}
+	// The settings were checked as they were read: they parse.
+	view.aliases, _ = activity.ParseAliases(app.settings.Activity.People)
 	padding := &widget.Insets{Left: int(widgets.EntryPadding * scale), Right: int(widgets.EntryPadding * scale), Top: int(4 * scale), Bottom: int(4 * scale)}
 	line := func(label string) *widget.Text {
 		return widget.NewText(widget.TextOpts.Text(label, face, theme.Dim), widget.TextOpts.Padding(padding))
@@ -172,9 +185,10 @@ func (app *app) openActivity() {
 
 	view.chart = chart.New(app.kit)
 	view.chart.Still = true // switching measures redraws at once
+	view.chart.OnLink = app.openActivityLink
 	view.people = app.kit.List(0,
-		func(entry any) string { return entry.(string) },
-		func(any) {},
+		func(entry any) string { return entry.(*activityRow).label },
+		func(entry any) { app.focusActivityPerson(entry.(*activityRow).person) },
 		widget.ListOpts.EntryProcessBBCode(true),
 	)
 	peopleBox := &widgets.FixedHeight{
@@ -199,7 +213,7 @@ func (app *app) openActivity() {
 		view.status,
 		view.chart,
 		peopleBox,
-		line("m measure · r range · t numbers · ← → ↑ ↓ pick · a click on a name hides it · A, Escape or a click outside closes"),
+		line("m measure · r range · t numbers · ← → ↑ ↓ pick, Enter or a click on a bar says what was done · a click on a person shows only them · A or Escape closes"),
 	)
 	view.ui = app.kit.WindowModal(view.page)
 	view.open, view.opening = true, true
@@ -236,7 +250,8 @@ func (app *app) showActivity() {
 		return
 	}
 	pulls := view.pulls[shown.value]
-	summary := activitySummary(read, pulls, shown, view.now)
+	summary, counted := activitySummary(read, pulls, shown, view.now, view.aliases)
+	view.shown = activityShown{summary: summary, commits: read.commits, pulls: counted, since: shown.since(view.now), period: shown.period}
 	measure := pickedMeasure(view.measure.Value())
 	view.status.Label = activityStatus(read, pulls, summary, shown)
 	view.heading.Label = "Activity · HEAD"
@@ -245,11 +260,12 @@ func (app *app) showActivity() {
 }
 
 // activitySummary counts what was read for a range: the commits, and the
-// pull requests once read, bots left out.
-func activitySummary(read *activityRead, pulls *pullsRead, shown activityRange, now time.Time) activity.Summary {
+// pull requests once read, bots left out. It gives the pull requests as
+// counted, their people joined to the history's.
+func activitySummary(read *activityRead, pulls *pullsRead, shown activityRange, now time.Time, aliases activity.Aliases) (activity.Summary, []activity.Pull) {
 	var counted []activity.Pull
 	if pulls != nil && pulls.err == nil {
-		counted = activityPulls(pulls.pulls, activity.NewIdentities(read.commits))
+		counted = activityPulls(pulls.pulls, activity.NewIdentities(read.commits, aliases))
 	}
 	summary := activity.Summarize(read.commits, counted, shown.since(now), shown.period.Start)
 	people := summary.People[:0:0]
@@ -259,7 +275,7 @@ func activitySummary(read *activityRead, pulls *pullsRead, shown activityRange, 
 		}
 	}
 	summary.People = people
-	return summary
+	return summary, counted
 }
 
 // activityPulls are pull requests as the activity counts them, their
@@ -313,11 +329,13 @@ func (app *app) readActivity(shown activityRange) {
 	directory := app.activityDirectory()
 	patterns := app.settings.Generated
 	since := shown.since(view.now)
+	aliases := view.aliases
 	results := view.results
 	go func() {
 		read := &activityRead{rangeValue: shown.value}
 		commits, err := activity.Read(directory, activity.Options{
-			Since: since,
+			Since:   since,
+			Aliases: aliases,
 			Generated: func(paths []string) map[string]bool {
 				return session.GeneratedByName(directory, paths, patterns)
 			},
@@ -475,10 +493,10 @@ func activityChart(summary activity.Summary, measure activityMeasure, shown acti
 		Period: shown.period,
 		Format: func(value float64) string { return strconv.Itoa(int(math.Round(value))) },
 	}
-	for _, person := range summary.People {
+	for index, person := range summary.People {
 		series := chart.Series{Name: person.Name}
 		for period, totals := range summary.ByPeriod[person] {
-			series.Points = append(series.Points, chart.Point{Time: period, Y: float64(measure.of(totals))})
+			series.Points = append(series.Points, chart.Point{Time: period, Y: float64(measure.of(totals)), Link: activityPointLink(index, period)})
 		}
 		made.Series = append(made.Series, series)
 	}
@@ -526,14 +544,14 @@ func activityRows(summary activity.Summary, mark func(text string) string) []any
 	for _, measure := range activityMeasures {
 		headings = append(headings, measure.label)
 	}
-	rows := []any{mark(row("Person", headings))}
+	rows := []any{&activityRow{label: mark(row("Person", headings)), person: -1}}
 	for index, person := range summary.People {
 		totals := summary.Overall[person]
 		var cells []string
 		for _, measure := range activityMeasures {
 			cells = append(cells, strconv.Itoa(measure.of(totals)))
 		}
-		rows = append(rows, row(names[index], cells))
+		rows = append(rows, &activityRow{label: row(names[index], cells), person: index})
 	}
 	return rows
 }
@@ -545,4 +563,30 @@ func fitName(name string, width int) string {
 		return string(runes[:width-1]) + "…"
 	}
 	return name + strings.Repeat(" ", width-len(runes))
+}
+
+// focusActivityPerson shows only a person's series in the chart, or
+// everyone's again when theirs is the only one shown. The heading, -1,
+// shows everyone.
+func (app *app) focusActivityPerson(person int) {
+	view := app.activity
+	series := view.chart.Chart().Series
+	target := -1
+	if person >= 0 && person < len(view.shown.summary.People) {
+		name := view.shown.summary.People[person].Name
+		for index, one := range series {
+			if one.Name == name && !one.Rest {
+				target = index
+			}
+		}
+	}
+	alone := target >= 0 && !view.chart.Hidden(target)
+	for index := range series {
+		if index != target && !view.chart.Hidden(index) {
+			alone = false
+		}
+	}
+	for index := range series {
+		view.chart.SetHidden(index, target >= 0 && !alone && index != target)
+	}
 }

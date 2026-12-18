@@ -192,3 +192,13 @@ func TestLoadExplain(t *testing.T) {
 	assert.Equal(t, "Explain this change for a newcomer.\nMention the tests that cover it.\n", config.AI.Explain.Change, "several lines with |")
 	assert.Equal(t, Default().AI.Explain.Unit, config.AI.Explain.Unit, "a key left out keeps its default")
 }
+
+func TestActivityPeople(t *testing.T) {
+	changed, err := Default().With("activity.people", `{"Ada <ada@example.com>": [ada@home.example.com, "@ada-l"]}`)
+	require.NoError(t, err)
+	assert.Equal(t, map[string][]string{"Ada <ada@example.com>": {"ada@home.example.com", "@ada-l"}}, changed.Activity.People)
+
+	_, err = Default().With("activity.people", `{"Ada": [ada@home.example.com]}`)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "activity.people: \"Ada\" is no person; write Name <address>")
+}

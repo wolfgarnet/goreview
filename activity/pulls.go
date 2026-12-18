@@ -38,6 +38,7 @@ type Account struct {
 // Identities join GitHub accounts to the people of the history, so a
 // person's pull requests and commits are one series.
 type Identities struct {
+	aliases Aliases
 	byEmail map[string]Person
 	byName  map[string]Person
 	byLogin map[string]Person
@@ -45,9 +46,9 @@ type Identities struct {
 
 // NewIdentities learns who is who from the commits read: their addresses
 // as written and after mailmap, their names, and the login in a GitHub
-// noreply address.
-func NewIdentities(commits []Commit) Identities {
-	identities := Identities{byEmail: map[string]Person{}, byName: map[string]Person{}, byLogin: map[string]Person{}}
+// noreply address; and from the aliases, which come first.
+func NewIdentities(commits []Commit, aliases Aliases) Identities {
+	identities := Identities{aliases: aliases, byEmail: map[string]Person{}, byName: map[string]Person{}, byLogin: map[string]Person{}}
 	for _, commit := range commits {
 		for _, email := range []string{commit.Written, commit.Author.Email} {
 			email = strings.ToLower(email)
@@ -61,11 +62,14 @@ func NewIdentities(commits []Commit) Identities {
 	return identities
 }
 
-// Person is the person of the history an account is, found by its
-// commits' addresses, its login in a noreply address, or its commits'
-// names, in that order. An account found by none is a person of its own,
-// named by its login.
+// Person is the person of the history an account is, found by its login
+// among the aliases, its commits' addresses, its login in a noreply
+// address, or its commits' names, in that order. An account found by none
+// is a person of its own, named by its login, unless the aliases name it.
 func (identities Identities) Person(account Account) Person {
+	if person, ok := identities.aliases.Login(account.Login); ok {
+		return person
+	}
 	for _, email := range account.Emails {
 		if person, ok := identities.byEmail[strings.ToLower(email)]; ok {
 			return person
@@ -79,7 +83,10 @@ func (identities Identities) Person(account Account) Person {
 			return person
 		}
 	}
-	person := Person{Name: account.Login}
+	person := identities.aliases.Person(Person{Name: account.Login}, account.Emails...)
+	if person.Name != account.Login {
+		return person
+	}
 	if account.Bot && !person.Bot() {
 		person.Name += "[bot]"
 	}

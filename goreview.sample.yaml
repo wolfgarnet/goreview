@@ -111,6 +111,13 @@ ai:
     maxPrompt: 300000 # bytes in one prompt; larger reviews are described file by file first
     byCommit: false   # tell the agent which commit each change came from; misleads with a messy history
 
+activity:
+  people: {}          # one person under several names in the activity (A),
+                      # after .mailmap: the person as "Name <address>", and
+                      # the addresses, names and GitHub logins that are
+                      # theirs too, as:
+                      #   "Ada <ada@example.com>": [ada@home.example.com, "@ada-l"]
+
 github:
   detect: false       # plain goreview looks up the branch's pull request
                       # through gh, for its header, threads and checks

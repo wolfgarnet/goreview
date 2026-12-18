@@ -69,6 +69,8 @@ type Options struct {
 	Revision string
 	// Bots keeps commits by bot accounts, left out otherwise.
 	Bots bool
+	// Aliases make one person of several, after mailmap.
+	Aliases Aliases
 	// Generated says which paths a tool made; nil takes none as made.
 	Generated func(paths []string) map[string]bool
 }
@@ -103,6 +105,9 @@ func Read(directory string, options Options) ([]Commit, error) {
 	commits, err := parseLog(string(output))
 	if err != nil {
 		return nil, err
+	}
+	for index := range commits {
+		commits[index].Author = options.Aliases.Person(commits[index].Author, commits[index].Written)
 	}
 	if !options.Bots {
 		kept := commits[:0]

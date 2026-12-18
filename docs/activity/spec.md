@@ -1,6 +1,6 @@
 # Activity — Living Spec
 
-Status: **phase 3 built**, waiting for confirmation.
+Status: **phase 4 built**, waiting for confirmation. All phases built.
 
 ## Goal
 A technical lead opens goreview on a repository and sees, over time, what
@@ -147,6 +147,31 @@ Per person, per period:
 - Bots are left out after counting, so a person's reviews on a bot's
   pull request still count.
 
+## Built (phase 4)
+- `cmd/goreview/activitydetail.go`: each person's bar in a period links
+  to a detail over the activity (a click, or Enter on a bar picked by
+  keys): their address and totals that period, then their commits
+  (day, subject, lines, files), the pull requests they opened or had
+  merged, and the reviews they gave, 40 of each at most and the rest
+  counted.
+- A commit's link reviews it in place of what is on show
+  (`<hash>^!`), the activity and details closed. The first commit,
+  having nothing before it, says so instead. In `goreview pr` the
+  session is the pull request's, so it says to run `goreview
+  <hash>^!`.
+- A pull request's link opens it as the pull list does, in `goreview
+  pr`; elsewhere it says to run `goreview pr <number>`.
+- A click on a person's line shows only their series in the chart;
+  again, or on the heading, everyone's.
+- Asked for along the way: **`activity.people`**, a setting that makes
+  one person of several, after `.mailmap`, for a reviewer who would
+  rather not change the repository: each person as `"Name <address>"`,
+  with the addresses, names and GitHub logins (`@login`) that are theirs
+  too. Applied to commits as read (by the address as written, then
+  after mailmap, then the name) and to GitHub logins before anything
+  else. An alias claimed by two people, a person written without an
+  address, or an empty alias is refused when the settings are read.
+
 ## Design notes
 - **Who is a person.** Author, not committer: the author wrote it.
   Name and address after mailmap; series named by name, people with the
@@ -176,6 +201,8 @@ Per person, per period:
 - Bots left out by default.
 - A modal over the review, as the group overview.
 - `A` opens it.
+- People can be merged by the `activity.people` setting as well as by
+  `.mailmap`.
 - Generated files are told by name only (attributes, lock files,
   patterns): reading every file's first lines over months of history
   costs too much.
@@ -186,3 +213,4 @@ Per person, per period:
 - v3 (2026-12-18): phase 2 built; people as a list, not a table.
 - v4 (2026-12-18): phase 3 built; logins joined to people by their
   commits; the measure became a dropdown.
+- v5 (2026-12-18): phase 4 built; `activity.people` added on request.

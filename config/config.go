@@ -21,6 +21,7 @@ import (
 
 	"github.com/wolfgarnet/pixframe/look"
 
+	"github.com/wolfgarnet/goreview/activity"
 	"github.com/wolfgarnet/goreview/groups"
 	"github.com/wolfgarnet/goreview/scope"
 	"github.com/wolfgarnet/goreview/themes"
@@ -109,6 +110,13 @@ type Config struct {
 			ByCommit bool `yaml:"byCommit"`
 		} `yaml:"groups"`
 	} `yaml:"ai"`
+
+	Activity struct {
+		// People make one person of several in the activity, after
+		// .mailmap: each person, as "Name <address>", and the addresses,
+		// names and GitHub logins ("@login") that are theirs too.
+		People map[string][]string `yaml:"people"`
+	} `yaml:"activity"`
 
 	GitHub struct {
 		// Detect looks up the pull request of the branch reviewed with plain
@@ -308,6 +316,7 @@ func Default() Config {
 	config.AI.Groups.MaxPrompt = groups.DefaultMaxPrompt
 	config.FileTypes = map[string]string{}
 	config.AI.Environment = map[string]string{}
+	config.Activity.People = map[string][]string{}
 	return config
 }
 
@@ -475,6 +484,9 @@ func decodeLayer(layer Layer, data []byte, config *Config) ([]string, error) {
 }
 
 func (config Config) validate() error {
+	if _, err := activity.ParseAliases(config.Activity.People); err != nil {
+		return fmt.Errorf("activity.people: %w", err)
+	}
 	positive := []struct {
 		key   string
 		value int

@@ -66,7 +66,9 @@ var keySections = []help.Section{
 		{Key: "m / r", Does: "the next measure / range"},
 		{Key: "← → ↑ ↓", Does: "pick a period and a person; the tooltip gives the numbers"},
 		{Key: "t", Does: "the chart's numbers as a table"},
-		{Key: "click a name", Does: "hide or show that person"},
+		{Key: "enter, click a bar", Does: "what that person did then: commits and pull requests, each opened from there"},
+		{Key: "click a person", Does: "show only them in the chart; again, everyone"},
+		{Key: "click a name", Does: "in the legend: hide or show that person"},
 		{Key: "esc or A", Does: "close"},
 	}},
 	{Name: "Group overview", Keys: []help.Key{

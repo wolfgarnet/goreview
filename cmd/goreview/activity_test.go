@@ -5,12 +5,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/wolfgarnet/pixframe/chart"
+	"github.com/wolfgarnet/pixframe/detail"
 
 	"github.com/wolfgarnet/goreview/activity"
 	"github.com/wolfgarnet/goreview/github"
@@ -92,8 +94,13 @@ func TestActivityChart(t *testing.T) {
 }
 
 func TestActivityRows(t *testing.T) {
-	rows := activityRows(teamSummary(), plain)
-	assert.Equal(t, []any{
+	var rows []string
+	for index, entry := range activityRows(teamSummary(), plain) {
+		row := entry.(*activityRow)
+		assert.Equal(t, index-1, row.person, "each line knows its person; the heading none")
+		rows = append(rows, row.label)
+	}
+	assert.Equal(t, []string{
 		"Person                   Commits       Lines       Files Active days      Opened      Merged     Reviews",
 		"Ada                            3          15           3           3           0           0           0",
 		"Bob [\u00a0color=#ff0000]           2           4           3           2           0           0           0",
@@ -129,7 +136,7 @@ func TestActivityStatus(t *testing.T) {
 
 func TestActivityPulls(t *testing.T) {
 	ada := activity.Person{Name: "Ada", Email: "ada@example.com"}
-	identities := activity.NewIdentities([]activity.Commit{{Author: ada, Written: "ada@work.example.com"}})
+	identities := activity.NewIdentities([]activity.Commit{{Author: ada, Written: "ada@work.example.com"}}, activity.Aliases{})
 	opened := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
 	pulls := activityPulls([]github.PullActivity{
 		{Number: 1, Author: github.Login{Login: "ada-l"}, CreatedAt: opened, Authors: []github.CommitAuthor{{Login: "ada-l", Name: "Ada L", Email: "ada@work.example.com"}}},
@@ -145,9 +152,9 @@ func TestActivityPulls(t *testing.T) {
 	assert.Equal(t, []activity.Review{{Reviewer: ada, When: opened}}, pulls[1].Reviews, "a reviewer joined by what their own pull requests say; a pending review left out")
 	assert.True(t, pulls[2].Author.Bot())
 
-	summary := activitySummary(&activityRead{}, &pullsRead{pulls: []github.PullActivity{
+	summary, _ := activitySummary(&activityRead{}, &pullsRead{pulls: []github.PullActivity{
 		{Number: 3, Author: github.Login{Login: "app/dependabot", IsBot: true}, CreatedAt: time.Now()},
-	}}, pickedRange("4"), time.Now())
+	}}, pickedRange("4"), time.Now(), activity.Aliases{})
 	assert.Empty(t, summary.People, "bots left out")
 }
 
@@ -188,11 +195,21 @@ func TestActivityView(t *testing.T) {
 	}
 	assert.Equal(t, "1 commit in the last 12 weeks · 1 pull request · by 1 person, merges and bots left out", application.activity.status.Label)
 	assert.Len(t, application.activity.people.Entries(), 2, "a heading and Ada")
+
+	points := application.activity.chart.Chart().Series[0].Points
+	require.NotEmpty(t, points)
+	require.NotNil(t, points[0].Link, "a bar links to what was done")
+	application.openActivityLink(*points[0].Link)
+	require.True(t, application.details.IsOpen(), "a click on a bar opens its detail")
+	application.details.CloseAll()
+
+	application.openActivityPull(7)
+	assert.Equal(t, "To review #7, run goreview pr 7", application.notices.Notice(), "outside goreview pr, it says how")
 	assert.Equal(t, "Commits per week", application.activity.chart.Chart().Title)
 
 	application.activity.measure.Pick("opened")
 	assert.Equal(t, "Pull requests opened per week", application.activity.chart.Chart().Title)
-	assert.Contains(t, application.activity.people.Entries()[1], "Ada", "the pull request's author is Ada of the history: one person")
+	assert.Contains(t, application.activity.people.Entries()[1].(*activityRow).label, "Ada", "the pull request's author is Ada of the history: one person")
 	assert.Equal(t, "merged", nextMeasure("opened"))
 	assert.Equal(t, "commits", nextMeasure("reviews"), "round to the first")
 
@@ -204,4 +221,95 @@ func TestActivityView(t *testing.T) {
 
 	application.openActivity()
 	assert.False(t, application.activityOpen(), "A again closes it")
+
+	first := strings.TrimSpace(gitOutput(t, repository, "rev-parse", "HEAD"))
+	application.openActivityLink(detail.Link{Kind: linkActivityCommit, ID: first})
+	assert.Contains(t, application.notices.Notice(), "is the first commit", "nothing to compare the first commit with")
+
+	require.NoError(t, os.WriteFile(filepath.Join(repository, "b.go"), []byte("package a\n"), 0o644))
+	run("add", ".")
+	run("commit", "-qm", "Second")
+	application.newCommitPicker(application.face) // as the app makes it
+	application.openActivity()
+	hash := strings.TrimSpace(gitOutput(t, repository, "rev-parse", "HEAD"))
+	application.openActivityLink(detail.Link{Kind: linkActivityCommit, ID: hash})
+	assert.False(t, application.activityOpen(), "opening a commit closes the activity")
+	assert.Equal(t, []string{hash + "^!"}, application.loader.Arguments, "and reviews it")
+	require.Len(t, application.view.Review().Files, 1)
+	assert.Equal(t, "b.go", application.view.Review().Files[0].Diff.Path(), "the commit's own change")
+}
+
+// gitOutput runs git in a folder and gives what it printed.
+func gitOutput(t *testing.T, folder string, arguments ...string) string {
+	t.Helper()
+	command := exec.Command("git", arguments...)
+	command.Dir = folder
+	output, err := command.Output()
+	require.NoError(t, err)
+	return string(output)
+}
+
+func TestActivityDetail(t *testing.T) {
+	summary := teamSummary()
+	ada, bob := summary.People[0], summary.People[1]
+	first := time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC)
+	when := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	shown := activityShown{
+		summary: summary,
+		since:   time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC),
+		period:  chart.Week,
+		commits: []activity.Commit{
+			{Hash: "aaa", Author: ada, When: when, Subject: "Start", Files: []activity.FileChange{{Path: "a.go", Added: 3, Removed: 1}, {Path: "go.sum", Added: 40, Generated: true}}},
+			{Hash: "bbb", Author: ada, When: when.AddDate(0, 0, 7), Subject: "Next week"},
+			{Hash: "ccc", Author: bob, When: when, Subject: "Bob's"},
+		},
+		pulls: []activity.Pull{
+			{Number: 1, Title: "Search", Author: ada, Opened: when, Merged: when.Add(time.Hour)},
+			{Number: 2, Title: "Fix", Author: bob, Opened: when, Reviews: []activity.Review{{Reviewer: ada, When: when}, {Reviewer: ada, When: when.Add(time.Hour)}}},
+			{Number: 3, Title: "Old", Author: ada, Opened: time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC), Merged: when},
+		},
+	}
+	made := activityDetail(shown, ada, first)
+	assert.Equal(t, "Ada · 2026 W49", made.Title)
+	require.Len(t, made.Sections, 4)
+	assert.Equal(t, "In all", made.Sections[0].Name)
+	assert.Equal(t, detail.Field{Label: "Address", Value: "ada@example.com"}, made.Sections[0].Fields[0])
+	assert.Equal(t, []detail.Field{
+		{Label: "Tue 1 Dec", Value: "Start · +3 -1 · 2 files", Link: &detail.Link{Kind: linkActivityCommit, ID: "aaa"}},
+	}, made.Sections[1].Fields, "her commits that week, generated lines left out")
+	assert.Equal(t, []detail.Field{
+		{Label: "#1", Value: "Search · opened and merged", Link: &detail.Link{Kind: linkActivityPull, ID: "1"}},
+		{Label: "#3", Value: "Old · merged", Link: &detail.Link{Kind: linkActivityPull, ID: "3"}},
+	}, made.Sections[2].Fields, "opened before the range, merged in the week")
+	assert.Equal(t, []detail.Field{
+		{Label: "#2", Value: "Fix · by Bob [color=#ff0000] · 2 reviews", Link: &detail.Link{Kind: linkActivityPull, ID: "2"}},
+	}, made.Sections[3].Fields)
+
+	many := shown
+	many.commits = nil
+	for range activityDetailMost + 3 {
+		many.commits = append(many.commits, activity.Commit{Author: ada, When: when})
+	}
+	fields := activityDetail(many, ada, first).Sections[1].Fields
+	assert.Len(t, fields, activityDetailMost+1)
+	assert.Equal(t, "and 3 more", fields[activityDetailMost].Value)
+}
+
+func TestFocusActivityPerson(t *testing.T) {
+	application := groupsApp(t, t.TempDir(), echoAgent)
+	application.activity = &activityView{chart: chart.New(application.kit)}
+	summary := teamSummary()
+	application.activity.shown = activityShown{summary: summary}
+	application.activity.chart.SetChart(activityChart(summary, pickedMeasure("commits"), pickedRange("4"), time.Date(2026, 12, 9, 0, 0, 0, 0, time.UTC)))
+	view := application.activity.chart
+
+	application.focusActivityPerson(1)
+	assert.True(t, view.Hidden(0), "only Bob shown")
+	assert.False(t, view.Hidden(1))
+	application.focusActivityPerson(1)
+	assert.False(t, view.Hidden(0), "again: everyone")
+	application.focusActivityPerson(0)
+	assert.True(t, view.Hidden(1))
+	application.focusActivityPerson(-1)
+	assert.False(t, view.Hidden(1), "the heading shows everyone")
 }

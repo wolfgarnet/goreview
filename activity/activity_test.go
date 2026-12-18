@@ -224,7 +224,7 @@ func TestIdentities(t *testing.T) {
 	identities := NewIdentities([]Commit{
 		{Author: ada, Written: "Ada@Work.example.com"},
 		{Author: cy, Written: "1234+cyrus@users.noreply.github.com"},
-	})
+	}, Aliases{})
 	tests := []struct {
 		name    string
 		account Account
@@ -246,4 +246,71 @@ func TestIdentities(t *testing.T) {
 	assert.True(t, identities.Person(Account{Login: "app/dependabot", Bot: true}).Bot())
 	assert.Equal(t, "login", noreplyLogin("login@users.noreply.github.com"))
 	assert.Empty(t, noreplyLogin("login@example.com"))
+}
+
+func TestAliases(t *testing.T) {
+	ada := Person{Name: "Ada", Email: "ada@example.com"}
+	aliases, err := ParseAliases(map[string][]string{
+		"Ada <ada@example.com>": {"Ada@Home.example.com", "Ada Lovelace", "@ada-l"},
+	})
+	require.NoError(t, err)
+	tests := []struct {
+		name    string
+		person  Person
+		written []string
+		want    Person
+	}{
+		{name: "by another address, any case", person: Person{Name: "A", Email: "ada@home.example.com"}, want: ada},
+		{name: "by the address as written", person: Person{Name: "A", Email: "mapped@example.com"}, written: []string{"ada@home.example.com"}, want: ada},
+		{name: "by her own address, the name made hers", person: Person{Name: "ada", Email: "ada@example.com"}, want: ada},
+		{name: "by another name", person: Person{Name: "Ada Lovelace", Email: "al@example.com"}, want: ada},
+		{name: "someone else as they are", person: Person{Name: "Bob", Email: "bob@example.com"}, want: Person{Name: "Bob", Email: "bob@example.com"}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			assert.Equal(t, test.want, aliases.Person(test.person, test.written...))
+		})
+	}
+	found, ok := aliases.Login("ADA-L")
+	assert.True(t, ok)
+	assert.Equal(t, ada, found)
+
+	identities := NewIdentities(nil, aliases)
+	assert.Equal(t, ada, identities.Person(Account{Login: "ada-l"}), "a login among the aliases")
+	assert.Equal(t, ada, identities.Person(Account{Login: "other", Emails: []string{"ada@home.example.com"}}), "a login no commit knows, by an alias address")
+}
+
+func TestParseAliasesFails(t *testing.T) {
+	tests := []struct {
+		name   string
+		people map[string][]string
+		want   string
+	}{
+		{name: "no address", people: map[string][]string{"Ada": {"a@example.com"}}, want: `"Ada" is no person; write Name <address>`},
+		{name: "no name", people: map[string][]string{"<a@example.com>": nil}, want: "is no person"},
+		{name: "an empty alias", people: map[string][]string{"Ada <a@example.com>": {" "}}, want: "Ada has an empty alias"},
+		{name: "one alias, two people", people: map[string][]string{"Ada <a@example.com>": {"x@example.com"}, "Bob <b@example.com>": {"x@example.com"}}, want: `"x@example.com" is both`},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			_, err := ParseAliases(test.people)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), test.want)
+		})
+	}
+}
+
+func TestReadAliases(t *testing.T) {
+	made := newRepository(t)
+	made.write("a.go", "a\n")
+	made.commit("Ada <ada@example.com>", "2026-12-01T10:00:00+00:00", "One")
+	made.write("b.go", "b\n")
+	made.commit("ada <ada@home.example.com>", "2026-12-02T10:00:00+00:00", "Two")
+	aliases, err := ParseAliases(map[string][]string{"Ada <ada@example.com>": {"ada@home.example.com"}})
+	require.NoError(t, err)
+	commits, err := Read(made.folder, Options{Aliases: aliases})
+	require.NoError(t, err)
+	require.Len(t, commits, 2)
+	assert.Equal(t, commits[0].Author, commits[1].Author, "two addresses, one person")
+	assert.Equal(t, "ada@home.example.com", commits[0].Written, "as written still")
 }
