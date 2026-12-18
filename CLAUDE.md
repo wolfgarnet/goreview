@@ -30,6 +30,7 @@ export/        notes as Markdown
 navigate/      Go definitions and references (go/packages)
 ask/           AI agent profiles, runner and prompts
 groups/        changes grouped by what they do: prompt, answer, folders
+activity/      what a team did: commits per person and period, for charts
 github/        pull requests through gh: read, fetch, worktree
 syntax/        highlighting: Go and JSON our own, the rest through chroma
 themes/        goreview's colours on top of pixframe/look; the built-in themes

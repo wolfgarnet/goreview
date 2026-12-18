@@ -1,0 +1,190 @@
+package activity
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"github.com/wolfgarnet/pixframe/chart"
+)
+
+// repository is a throwaway repository to commit into.
+type repository struct {
+	t      *testing.T
+	folder string
+}
+
+func newRepository(t *testing.T) *repository {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+	made := &repository{t: t, folder: t.TempDir()}
+	made.git(nil, "init", "-q", "-b", "master")
+	return made
+}
+
+// git runs git in the repository, with environment added.
+func (made *repository) git(environment []string, arguments ...string) string {
+	made.t.Helper()
+	command := exec.Command("git", arguments...)
+	command.Dir = made.folder
+	command.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null",
+		"GIT_COMMITTER_NAME=Committer", "GIT_COMMITTER_EMAIL=committer@example.com")
+	command.Env = append(command.Env, environment...)
+	output, err := command.CombinedOutput()
+	require.NoError(made.t, err, string(output))
+	return string(output)
+}
+
+// write puts text in a file of the repository.
+func (made *repository) write(name string, text string) {
+	made.t.Helper()
+	full := filepath.Join(made.folder, name)
+	require.NoError(made.t, os.MkdirAll(filepath.Dir(full), 0o755))
+	require.NoError(made.t, os.WriteFile(full, []byte(text), 0o644))
+}
+
+// commit commits everything as author at when, a date git reads.
+func (made *repository) commit(author string, when string, subject string) {
+	made.t.Helper()
+	name, email, _ := strings.Cut(author, " <")
+	environment := []string{"GIT_AUTHOR_NAME=" + name, "GIT_AUTHOR_EMAIL=" + strings.TrimSuffix(email, ">"), "GIT_AUTHOR_DATE=" + when, "GIT_COMMITTER_DATE=" + when}
+	made.git(nil, "add", "-A")
+	made.git(environment, "commit", "-q", "--allow-empty", "-m", subject)
+}
+
+// lines are count numbered lines, each ending in a newline.
+func lines(count int) string {
+	var text strings.Builder
+	for number := range count {
+		text.WriteString(strings.Repeat("x", number+1) + "\n")
+	}
+	return text.String()
+}
+
+const (
+	ada   = "Ada <ada@example.com>"
+	adaAt = "Ada L <ada@work.example.com>"
+	bob   = "Bob <bob@example.com>"
+	bot   = "dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>"
+)
+
+// team is a repository of a small team's work over two weeks, in two
+// zones, with a rename, a binary file, a lock file, a bot and a merge.
+func team(t *testing.T) *repository {
+	made := newRepository(t)
+	made.write(".mailmap", "Ada <ada@example.com> Ada L <ada@work.example.com>\n")
+	made.write("main.go", lines(10))
+	made.commit(ada, "2026-11-30T09:00:00+01:00", "Start") // Monday, week 1
+	made.write("main.go", lines(12))
+	made.write("go.sum", lines(50))
+	made.commit(adaAt, "2026-12-01T22:30:00-08:00", "More, and a lock file") // Tuesday where Ada was
+	require.NoError(t, os.MkdirAll(filepath.Join(made.folder, "cmd"), 0o755))
+	made.git(nil, "mv", "main.go", "cmd/main.go")
+	made.write("cmd/main.go", lines(13))
+	made.write("logo.png", "\x00\x01\x02")
+	made.commit(bob, "2026-12-02T10:00:00+00:00", "Move main, add a logo")
+	made.write("deps.txt", "x\n")
+	made.commit(bot, "2026-12-03T10:00:00+00:00", "Bump a dependency")
+	made.git(nil, "checkout", "-q", "-b", "side")
+	made.write("side.go", lines(3))
+	made.commit(bob, "2026-12-08T10:00:00+00:00", "Side work") // Monday, week 2
+	made.git(nil, "checkout", "-q", "master")
+	made.write("other.go", lines(2))
+	made.commit(ada, "2026-12-08T11:00:00+00:00", "Other work")
+	made.git([]string{"GIT_AUTHOR_NAME=Ada", "GIT_AUTHOR_EMAIL=ada@example.com", "GIT_AUTHOR_DATE=2026-12-09T10:00:00+00:00", "GIT_COMMITTER_DATE=2026-12-09T10:00:00+00:00"},
+		"merge", "-q", "--no-ff", "-m", "Merge side", "side")
+	return made
+}
+
+// generatedLocks marks lock files as made by a tool, as session does.
+func generatedLocks(paths []string) map[string]bool {
+	made := map[string]bool{}
+	for _, name := range paths {
+		made[name] = filepath.Base(name) == "go.sum"
+	}
+	return made
+}
+
+func TestRead(t *testing.T) {
+	made := team(t)
+	commits, err := Read(made.folder, Options{Generated: generatedLocks})
+	require.NoError(t, err)
+
+	var subjects []string
+	for _, commit := range commits {
+		subjects = append(subjects, commit.Author.Name+": "+commit.Subject)
+	}
+	assert.Equal(t, []string{"Ada: Other work", "Bob: Side work", "Bob: Move main, add a logo", "Ada: More, and a lock file", "Ada: Start"}, subjects,
+		"newest first; no merge, no bot; mailmap makes Ada L Ada")
+
+	move := commits[2]
+	assert.Equal(t, []FileChange{{Path: "cmd/main.go", Added: 1}, {Path: "logo.png", Binary: true}}, move.Files, "a rename counts its edits; a binary file no lines")
+	assert.Equal(t, 1, move.Lines())
+
+	lockCommit := commits[3]
+	assert.Equal(t, 2, lockCommit.Lines(), "the lock file's lines left out")
+	assert.Equal(t, "2026-12-01T22:30:00-08:00", lockCommit.When.Format(time.RFC3339), "the author's date in the author's zone")
+	assert.Equal(t, Person{Name: "Ada", Email: "ada@example.com"}, lockCommit.Author)
+}
+
+func TestReadOptions(t *testing.T) {
+	made := team(t)
+	tests := []struct {
+		name    string
+		options Options
+		want    int
+	}{
+		{name: "bots kept", options: Options{Bots: true}, want: 6},
+		{name: "since, a moment in any zone", options: Options{Since: time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC)}, want: 4},
+		{name: "until", options: Options{Until: time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC)}, want: 1},
+		{name: "another history", options: Options{Revision: "side"}, want: 4},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			commits, err := Read(made.folder, test.options)
+			require.NoError(t, err)
+			assert.Len(t, commits, test.want)
+		})
+	}
+}
+
+func TestReadFails(t *testing.T) {
+	made := newRepository(t)
+	_, err := Read(made.folder, Options{})
+	require.Error(t, err, "no commits yet")
+	assert.Contains(t, err.Error(), "read the history")
+}
+
+func TestSummarize(t *testing.T) {
+	made := team(t)
+	commits, err := Read(made.folder, Options{Generated: generatedLocks})
+	require.NoError(t, err)
+	summary := Summarize(commits, chart.Week.Start)
+
+	ada := Person{Name: "Ada", Email: "ada@example.com"}
+	bob := Person{Name: "Bob", Email: "bob@example.com"}
+	firstWeek := time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC)
+	secondWeek := time.Date(2026, 12, 7, 0, 0, 0, 0, time.UTC)
+
+	assert.Equal(t, []Person{ada, bob}, summary.People, "the most active days first")
+	assert.Equal(t, []time.Time{firstWeek, secondWeek}, summary.Periods, "weeks by the calendar day they start on")
+	assert.Equal(t, map[time.Time]Totals{
+		firstWeek:  {Commits: 2, Lines: 1 + 10 + 2, Files: 2, ActiveDays: 2}, // .mailmap, main.go
+		secondWeek: {Commits: 1, Lines: 2, Files: 1, ActiveDays: 1},
+	}, summary.ByPeriod[ada], "the lock file counts no lines and no file; the late commit is Tuesday where Ada was")
+	assert.Equal(t, Totals{Commits: 3, Lines: 15, Files: 3, ActiveDays: 3}, summary.Overall[ada])
+	assert.Equal(t, Totals{Commits: 2, Lines: 1 + 3, Files: 3, ActiveDays: 2}, summary.Overall[bob], "the binary file is a file touched")
+}
+
+func TestSummarizeNothing(t *testing.T) {
+	summary := Summarize(nil, chart.Week.Start)
+	assert.Empty(t, summary.People)
+	assert.Empty(t, summary.Periods)
+}

@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/wolfgarnet/goreview/diff"
@@ -59,7 +60,11 @@ var lockFiles = map[string]string{
 // .gitattributes marks linguist-generated, lock files, those matching a
 // pattern, and those whose first lines say so.
 func markGenerated(directory string, files []*review.File, patterns []string) {
-	attributes := generatedAttributes(directory, files)
+	paths := make([]string, len(files))
+	for index, file := range files {
+		paths[index] = file.Diff.Path()
+	}
+	attributes := generatedAttributes(directory, paths)
 	for _, file := range files {
 		name := file.Diff.Path()
 		if found := markerGenerator(file.Diff); found != "" {
@@ -82,6 +87,23 @@ func markGenerated(directory string, files []*review.File, patterns []string) {
 			}
 		}
 	}
+}
+
+// GeneratedByName says which of paths a tool made, by what is known
+// without reading them: .gitattributes, lock files and patterns. Markers
+// in a file's first lines need its content, so they aren't looked for.
+func GeneratedByName(directory string, paths []string, patterns []string) map[string]bool {
+	attributes := generatedAttributes(directory, paths)
+	result := map[string]bool{}
+	for _, name := range paths {
+		// As markGenerated reads them: an attribute set false spares a
+		// lock file, not a pattern.
+		generated, said := attributes[name]
+		_, lock := lockFiles[path.Base(name)]
+		result[name] = generated || (lock && !said) ||
+			slices.ContainsFunc(patterns, func(pattern string) bool { return scope.Matches(pattern, name) })
+	}
+	return result
 }
 
 // markerGenerator finds a generated-file marker in a comment near the top,
@@ -131,13 +153,13 @@ func generatorName(line string) string {
 // generatedAttributes asks git which files .gitattributes marks
 // linguist-generated, as GitHub reads it. A failure marks none: the
 // attribute only adds a label.
-func generatedAttributes(directory string, files []*review.File) map[string]bool {
-	if len(files) == 0 {
+func generatedAttributes(directory string, paths []string) map[string]bool {
+	if len(paths) == 0 {
 		return nil
 	}
 	var input bytes.Buffer
-	for _, file := range files {
-		input.WriteString(file.Diff.Path())
+	for _, name := range paths {
+		input.WriteString(name)
 		input.WriteByte(0)
 	}
 	command := exec.Command("git", "-C", directory, "check-attr", "-z", "--stdin", "linguist-generated")

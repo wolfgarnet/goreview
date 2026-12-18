@@ -3,14 +3,14 @@ module github.com/wolfgarnet/goreview
 go 1.26.0
 
 // A fork of ebitenui, pinned by commit.
-replace github.com/ebitenui/ebitenui => github.com/wolfgarnet/ebitenui v0.0.0-20261213102015-7a8d2f9f84a8
+replace github.com/ebitenui/ebitenui => github.com/wolfgarnet/ebitenui v0.0.0-20261214191452-c36f4c412080
 
 require (
 	github.com/alecthomas/chroma/v2 v2.27.0
 	github.com/ebitenui/ebitenui v0.7.3
 	github.com/hajimehoshi/ebiten/v2 v2.9.1
 	github.com/stretchr/testify v1.11.1
-	github.com/wolfgarnet/pixframe v0.0.0-20261214124030-07ffd49822ad
+	github.com/wolfgarnet/pixframe v0.0.0-20261218204308-b1d6dc80517f
 	golang.org/x/image v0.44.0
 	golang.org/x/tools v0.53.0
 	gopkg.in/yaml.v3 v3.0.1

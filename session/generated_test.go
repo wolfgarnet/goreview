@@ -91,3 +91,22 @@ func TestGeneratedFiles(t *testing.T) {
 		"vendor/go.sum":      "",
 	}, got, "lock files by their tool, unless .gitattributes says otherwise")
 }
+
+func TestGeneratedByName(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+	repository := t.TempDir()
+	git(t, repository, "init", "-q")
+	writeLines(t, filepath.Join(repository, ".gitattributes"), "api/*.json linguist-generated", "vendor/go.sum -linguist-generated")
+
+	got := GeneratedByName(repository, []string{"api/spec.json", "go.sum", "vendor/go.sum", "gen/client.go", "main.go", "models.go"}, []string{"gen/*"})
+	assert.Equal(t, map[string]bool{
+		"api/spec.json": true,
+		"go.sum":        true,
+		"vendor/go.sum": false,
+		"gen/client.go": true,
+		"main.go":       false,
+		"models.go":     false,
+	}, got, "by attributes, lock files and patterns; markers need content")
+}
