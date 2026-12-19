@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"github.com/hajimehoshi/ebiten/v2"
 	stdimage "image"
 	"os"
 	"os/exec"
@@ -282,6 +283,8 @@ func TestActivityView(t *testing.T) {
 	application.details.CloseAll()
 	assert.Equal(t, "Commits per week", application.activity.chart.Chart().Title)
 
+	assertBadgeOverLegend(t, application)
+
 	application.activity.measure.Pick("opened")
 	assert.Equal(t, "Pull requests opened per week", application.activity.chart.Chart().Title)
 	assert.Contains(t, application.activity.people.Entries()[1].(*activityRow).label, "Ada", "the pull request's author is Ada of the history: one person")
@@ -502,4 +505,51 @@ func TestActivityDetailCommitClick(t *testing.T) {
 	assert.False(t, application.activityOpen(), "the click went to the commit")
 	require.Len(t, application.loader.Arguments, 1)
 	assert.True(t, strings.HasSuffix(application.loader.Arguments[0], "^!"))
+}
+
+func TestPersonBadge(t *testing.T) {
+	bob := activity.Person{Name: "Robert", Email: "bob@example.com"}
+	summary := activity.Summary{People: []activity.Person{bob, {Name: "octocat"}}}
+	commits := []activity.Commit{
+		{Author: bob, Named: "Robert", Written: "bob@example.com"},
+		{Author: bob, Named: "bob s", Written: "Bob@Home.example.com"},
+		{Author: bob, Named: "Bob", Written: "bob@example.com"},
+		{Author: activity.Person{Name: "Ada", Email: "ada@example.com"}, Named: "Ada L", Written: "ada@work.example.com"},
+	}
+	assert.Equal(t, "Robert\nbob@example.com\nAlso named: Bob, bob s\nAlso wrote as: bob@home.example.com",
+		personBadgeText(summary, commits, 0), "who they are, and what else their commits say")
+	assert.Equal(t, "octocat\nA GitHub account no commit's author matched", personBadgeText(summary, commits, 1))
+	assert.Empty(t, personBadgeText(summary, commits, -1), "the heading has none")
+}
+
+// assertBadgeOverLegend checks that a person's entry in the chart's
+// legend is a person, and that their badge draws.
+func assertBadgeOverLegend(t *testing.T, application *app) {
+	t.Helper()
+	view := application.activity
+	area := stdimage.Rect(0, 0, 800, 400)
+	view.chart.SetLocation(area)
+	shown := view.chart.Chart()
+	defer view.chart.SetChart(shown)
+	// A legend shows for two people or more.
+	view.chart.SetChart(chart.Chart{Kind: chart.StackedBars, Series: []chart.Series{
+		{Name: "Ada", Points: []chart.Point{{Label: "a", Y: 1}}}, {Name: "Bob", Points: []chart.Point{{Label: "a", Y: 1}}},
+	}})
+	found := stdimage.Point{X: -1}
+	for y := 0; y < 120 && found.X < 0; y += 2 {
+		for x := 0; x < 800; x += 4 {
+			view.chart.Pointer(stdimage.Pt(x, y), false)
+			if view.chart.LegendHovered() >= 0 {
+				found = stdimage.Pt(x, y)
+				break
+			}
+		}
+	}
+	require.GreaterOrEqual(t, found.X, 0, "the legend names Ada")
+	assert.Equal(t, 0, application.personAt(found), "the legend's entry is Ada")
+	view.chart.Pointer(stdimage.Pt(400, 399), false)
+	assert.Equal(t, -1, application.personAt(stdimage.Pt(400, 399)), "the plot is no one")
+
+	view.badge = badge{person: 0, since: time.Now().Add(-time.Second)}
+	application.drawBadge(ebiten.NewImage(800, 600))
 }

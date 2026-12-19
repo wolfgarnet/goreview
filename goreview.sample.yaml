@@ -125,6 +125,8 @@ activity:
                       # the addresses, names and GitHub logins that are
                       # theirs too, as:
                       #   "Ada <ada@example.com>": [ada@home.example.com, "@ada-l"]
+  byAddress: true     # one person for all the names an address goes by,
+                      # named as in their newest commit
 
 github:
   detect: false       # plain goreview looks up the branch's pull request

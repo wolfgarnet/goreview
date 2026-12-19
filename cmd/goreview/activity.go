@@ -18,6 +18,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
+	"github.com/hajimehoshi/ebiten/v2/vector"
 
 	"github.com/wolfgarnet/pixframe/chart"
 	"github.com/wolfgarnet/pixframe/dropdown"
@@ -140,6 +141,7 @@ type activityView struct {
 	status  *widget.Text
 	chart   *chart.View
 	people  *widget.List
+	badge   badge
 	measure *dropdown.Dropdown
 	span    *widgets.Segmented
 	by      *widgets.Segmented
@@ -189,7 +191,7 @@ func (app *app) openActivity() {
 	view := &activityView{
 		read: map[string]*activityRead{}, reading: map[string]bool{}, results: make(chan *activityRead, len(activityRanges)),
 		pulls: map[string]*pullsRead{}, pullsReading: map[string]bool{}, pullsResults: make(chan *pullsRead, len(activityRanges)),
-		now: time.Now(), sorted: activityDefaultSort,
+		now: time.Now(), sorted: activityDefaultSort, badge: badge{person: -1},
 	}
 	// The settings were checked as they were read: they parse.
 	view.aliases, _ = activity.ParseAliases(app.settings.Activity.People)
@@ -369,12 +371,14 @@ func (app *app) readActivity(shown activityRange) {
 	patterns := app.settings.Generated
 	since := shown.since(view.now)
 	aliases := view.aliases
+	byAddress := app.settings.Activity.ByAddress
 	results := view.results
 	go func() {
 		read := &activityRead{rangeValue: shown.key()}
 		commits, err := activity.Read(directory, activity.Options{
-			Since:   since,
-			Aliases: aliases,
+			Since:     since,
+			Aliases:   aliases,
+			ByAddress: byAddress,
 			Generated: func(paths []string) map[string]bool {
 				return session.GeneratedByName(directory, paths, patterns)
 			},
@@ -453,12 +457,14 @@ func (app *app) updateActivity() {
 		app.sortActivity((view.sorted.column + 1) % (len(activityMeasures) + 1))
 	}
 	view.ui.Update()
+	app.trackBadge(cursor)
 }
 
 // drawActivity draws the activity over the window.
 func (app *app) drawActivity(screen *ebiten.Image) {
 	if app.activityOpen() {
 		app.activity.ui.Draw(screen)
+		app.drawBadge(screen)
 	}
 }
 
@@ -741,4 +747,114 @@ func (app *app) focusActivityPerson(person int) {
 	for index := range series {
 		view.chart.SetHidden(index, target >= 0 && !alone && index != target)
 	}
+}
+
+// badge is the card that says who the person under the mouse is, in the
+// people's list or the chart's legend, once the mouse rests on them.
+type badge struct {
+	person int // -1 for none
+	since  time.Time
+}
+
+// personBadgeDelay is how long the mouse rests on a person before their
+// badge shows.
+const personBadgeDelay = 300 * time.Millisecond
+
+// trackBadge notes the person under the mouse, and since when.
+func (app *app) trackBadge(cursor stdimage.Point) {
+	view := app.activity
+	person := app.personAt(cursor)
+	if person != view.badge.person {
+		view.badge = badge{person: person, since: time.Now()}
+	}
+}
+
+// personAt is the person under the mouse: a line of the people's list, or
+// an entry of the chart's legend, whose series are the people in order;
+// -1 for none.
+func (app *app) personAt(cursor stdimage.Point) int {
+	view := app.activity
+	if entry, ok := view.people.EntryAt(cursor.X, cursor.Y); ok {
+		return entry.(*activityRow).person
+	}
+	if !view.chart.TableShown() && cursor.In(view.chart.GetWidget().Rect) {
+		return view.chart.LegendHovered()
+	}
+	return -1
+}
+
+// drawBadge draws the badge by the mouse, kept inside the window.
+func (app *app) drawBadge(screen *ebiten.Image) {
+	view := app.activity
+	summary := view.shown.summary
+	if view.badge.person < 0 || view.badge.person >= len(summary.People) || time.Since(view.badge.since) < personBadgeDelay {
+		return
+	}
+	if ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft) {
+		return
+	}
+	theme := app.kit.Theme
+	face := *app.kit.TextFace()
+	scale := app.kit.Factor()
+	lines := strings.Split(personBadgeText(summary, view.shown.commits, view.badge.person), "\n")
+	width := 0.0
+	for _, line := range lines {
+		advance, _ := text.Measure(line, face, 0)
+		width = max(width, advance)
+	}
+	lineHeight := face.Metrics().HAscent + face.Metrics().HDescent + 2*scale
+	padding := 8 * scale
+	boxWidth, boxHeight := width+2*padding, float64(len(lines))*lineHeight+2*padding
+	x, y := ebiten.CursorPosition()
+	left, top := float64(x)+12*scale, float64(y)+20*scale
+	bounds := screen.Bounds()
+	left = max(0, min(left, float64(bounds.Max.X)-boxWidth))
+	if top+boxHeight > float64(bounds.Max.Y) {
+		top = float64(y) - boxHeight - 4*scale
+	}
+	border := float32(max(1, int(scale)))
+	vector.FillRect(screen, float32(left), float32(top), float32(boxWidth), float32(boxHeight), theme.Border, false)
+	vector.FillRect(screen, float32(left)+border, float32(top)+border, float32(boxWidth)-2*border, float32(boxHeight)-2*border, theme.TooltipBackground, false)
+	for index, line := range lines {
+		colour := theme.Text
+		if index > 0 {
+			colour = theme.Dim
+		}
+		drawText(screen, line, face, left+padding, top+padding+float64(index)*lineHeight, colour)
+	}
+}
+
+// personBadgeText is who a line's person is: name and address, and the
+// other names and addresses their commits were written under; for the
+// heading, what a click on it does.
+func personBadgeText(summary activity.Summary, commits []activity.Commit, person int) string {
+	if person < 0 || person >= len(summary.People) {
+		return ""
+	}
+	who := summary.People[person]
+	if who.Email == "" {
+		return who.Name + "\nA GitHub account no commit's author matched"
+	}
+	lines := []string{who.Name, who.Email}
+	var names, addresses []string
+	for _, commit := range commits {
+		if commit.Author != who {
+			continue
+		}
+		if commit.Named != "" && commit.Named != who.Name && !slices.Contains(names, commit.Named) {
+			names = append(names, commit.Named)
+		}
+		if written := strings.ToLower(commit.Written); written != "" && written != strings.ToLower(who.Email) && !slices.Contains(addresses, written) {
+			addresses = append(addresses, written)
+		}
+	}
+	slices.Sort(names)
+	slices.Sort(addresses)
+	if len(names) > 0 {
+		lines = append(lines, "Also named: "+strings.Join(names, ", "))
+	}
+	if len(addresses) > 0 {
+		lines = append(lines, "Also wrote as: "+strings.Join(addresses, ", "))
+	}
+	return strings.Join(lines, "\n")
 }

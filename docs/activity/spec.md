@@ -228,3 +228,10 @@ Per person, per period:
   with the command to run, copyable, since a notice under the modals
   went unseen. A range of one commit has no picker: a click on that
   commit is on show already.
+- v8 (2026-12-19): one person per address by default (`activity.byAddress`,
+  on): the names an address goes by are merged, after mailmap and the
+  aliases, under the name of its newest commit in the range read.
+- v9 (2026-12-19): a badge over a person in the chart's legend or the
+  list, once the mouse rests there, drawn by the view: name and address,
+  the other names and addresses their commits were written under, or
+  that they are a GitHub account no commit's author matched.

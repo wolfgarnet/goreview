@@ -43,6 +43,9 @@ type Commit struct {
 	// Written is the author's address as the commit has it, before
 	// mailmap, as GitHub knows it.
 	Written string
+	// Named is the author's name after mailmap, before the aliases and
+	// the merge by address made them one person.
+	Named   string
 	When    time.Time // the author's date, in the author's zone
 	Subject string
 	Files   []FileChange
@@ -71,6 +74,9 @@ type Options struct {
 	Bots bool
 	// Aliases make one person of several, after mailmap.
 	Aliases Aliases
+	// ByAddress makes one person of the names one address goes by, named
+	// as in their newest commit, after mailmap and the aliases.
+	ByAddress bool
 	// Generated says which paths a tool made; nil takes none as made.
 	Generated func(paths []string) map[string]bool
 }
@@ -107,7 +113,11 @@ func Read(directory string, options Options) ([]Commit, error) {
 		return nil, err
 	}
 	for index := range commits {
+		commits[index].Named = commits[index].Author.Name
 		commits[index].Author = options.Aliases.Person(commits[index].Author, commits[index].Written)
+	}
+	if options.ByAddress {
+		mergeByAddress(commits)
 	}
 	if !options.Bots {
 		kept := commits[:0]
@@ -196,5 +206,21 @@ func markGenerated(commits []Commit, generated func(paths []string) map[string]b
 		for index := range commit.Files {
 			commit.Files[index].Generated = made[commit.Files[index].Path]
 		}
+	}
+}
+
+// mergeByAddress makes one person of each address, whatever names it
+// went by: the name and address as in the newest commit. A name changed,
+// or written differently on another machine, is still the same person.
+func mergeByAddress(commits []Commit) {
+	newest := map[string]Commit{}
+	for _, commit := range commits {
+		key := strings.ToLower(commit.Author.Email)
+		if seen, ok := newest[key]; !ok || commit.When.After(seen.When) {
+			newest[key] = commit
+		}
+	}
+	for index := range commits {
+		commits[index].Author = newest[strings.ToLower(commits[index].Author.Email)].Author
 	}
 }

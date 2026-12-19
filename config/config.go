@@ -126,6 +126,9 @@ type Config struct {
 		// .mailmap: each person, as "Name <address>", and the addresses,
 		// names and GitHub logins ("@login") that are theirs too.
 		People map[string][]string `yaml:"people"`
+		// ByAddress makes one person of the names one address goes by,
+		// named as in their newest commit.
+		ByAddress bool `yaml:"byAddress"`
 	} `yaml:"activity"`
 
 	GitHub struct {
@@ -339,6 +342,7 @@ func Default() Config {
 	config.FileTypes = map[string]string{}
 	config.AI.Environment = map[string]string{}
 	config.Activity.People = map[string][]string{}
+	config.Activity.ByAddress = true
 	return config
 }
 

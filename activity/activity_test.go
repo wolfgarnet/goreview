@@ -314,3 +314,32 @@ func TestReadAliases(t *testing.T) {
 	assert.Equal(t, commits[0].Author, commits[1].Author, "two addresses, one person")
 	assert.Equal(t, "ada@home.example.com", commits[0].Written, "as written still")
 }
+
+func TestReadByAddress(t *testing.T) {
+	made := newRepository(t)
+	made.write("a.go", "a\n")
+	made.commit("Bob <bob@example.com>", "2026-12-01T10:00:00+00:00", "One")
+	made.write("b.go", "b\n")
+	made.commit("Robert Smith <Bob@Example.com>", "2026-12-03T10:00:00+00:00", "Three")
+	made.write("c.go", "c\n")
+	made.commit("bob s <bob@example.com>", "2026-12-02T10:00:00+00:00", "Two")
+	tests := []struct {
+		name      string
+		byAddress bool
+		want      []string
+	}{
+		{name: "one person, by the newest commit's name", byAddress: true, want: []string{"Robert Smith", "Robert Smith", "Robert Smith"}},
+		{name: "off: each name its own", byAddress: false, want: []string{"bob s", "Robert Smith", "Bob"}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			commits, err := Read(made.folder, Options{ByAddress: test.byAddress})
+			require.NoError(t, err)
+			var names []string
+			for _, commit := range commits {
+				names = append(names, commit.Author.Name)
+			}
+			assert.Equal(t, test.want, names)
+		})
+	}
+}
