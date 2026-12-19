@@ -46,6 +46,8 @@ type Context struct {
 	Notes string
 	// Selection is the text the reviewer selected, if any.
 	Selection string
+	// Docs are the documents the agent is asked to read first.
+	Docs []Doc
 }
 
 // Turn is one question and its answer.
@@ -197,6 +199,9 @@ func writeContext(builder *strings.Builder, context Context) {
 	}
 	if context.Commits != "" {
 		fmt.Fprintf(builder, "\nThe commit messages, oldest first (the author's account, not proof of what the code does):\n%s", context.Commits)
+	}
+	if docs := DocsText(context.Docs); docs != "" {
+		builder.WriteString("\n" + docs)
 	}
 	if context.Subject == "" {
 		fmt.Fprintf(builder, "\nThe change:\n%s", context.Change)

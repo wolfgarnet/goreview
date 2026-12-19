@@ -197,6 +197,8 @@ type askTarget struct {
 	// for a target that is not a change.
 	file   *review.File
 	change int
+	// plain asks about the code alone: no documents are named for it.
+	plain bool
 }
 
 // changeTarget is a change as a target.
@@ -230,6 +232,13 @@ func (app *app) startAskAbout(target askTarget) {
 	}
 	if panel.target.key != target.key || len(panel.turns) == 0 && !panel.running {
 		app.resetAsk()
+		if !target.plain && target.context.Docs == nil {
+			subject := ""
+			if target.file != nil {
+				subject = target.file.Diff.Path()
+			}
+			target.context.Docs = app.relevantDocs(subject)
+		}
 		panel.target = target
 		app.clearAsk()
 	}

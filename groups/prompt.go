@@ -39,6 +39,8 @@ type Request struct {
 	Pull string
 	// Commits are the commit messages, oldest first, "" for none.
 	Commits string
+	// Docs lists the documents to read first, "" for none.
+	Docs string
 	// MaxDiffLines cuts each change's diff.
 	MaxDiffLines int
 	// Unit names the code unit around a change, such as "func fetch"; nil
@@ -123,6 +125,9 @@ func writeAccount(builder *strings.Builder, request Request) {
 	}
 	if request.Commits != "" {
 		fmt.Fprintf(builder, "\nThe commit messages, oldest first:\n%s\n", strings.TrimSpace(request.Commits))
+	}
+	if request.Docs != "" {
+		builder.WriteString("\n" + request.Docs)
 	}
 }
 

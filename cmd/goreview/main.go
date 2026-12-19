@@ -287,6 +287,9 @@ type app struct {
 	activity *activityView
 	// browser shows the repository to read it; nil until first browsed.
 	browser *browser
+	// docs are the repository's files, for the documents AI questions
+	// name.
+	docs repositoryDocs
 	// popup is where dropdowns open their choices.
 	popup *dropdown.Popup
 	// ghProgram is the gh command run, "" for gh on PATH: tests give a
@@ -524,6 +527,7 @@ func (app *app) showReview(reviewed *review.Review) {
 	app.resetAsk() // the change it was about may be gone
 	app.setEntries(reviewed)
 	app.forgetPlaces()
+	app.docs = repositoryDocs{} // documents may have come or gone
 	if app.browsing() {
 		// The review changed under browsing, as when its pull request is
 		// found: the file browsed stays on show.

@@ -598,6 +598,7 @@ func (app *app) groupsRequest() groups.Request {
 		Reviewing:    app.title,
 		Pull:         app.pullBackground(),
 		Commits:      app.commitMessages(),
+		Docs:         ask.DocsText(app.relevantDocs("")),
 		MaxDiffLines: settings.MaxDiffLines,
 		MaxPrompt:    settings.MaxPrompt,
 		Unit:         app.unitName,

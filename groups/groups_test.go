@@ -57,6 +57,7 @@ func TestPrompt(t *testing.T) {
 		Reviewing:    "main..feature",
 		Pull:         "#7 Better values\n\nMakes the values better.",
 		Commits:      "Raise x\n\nAnd y.",
+		Docs:         "Read these first:\n- docs/values.md (changed under review)\n",
 		MaxDiffLines: 1,
 		Unit: func(file *review.File, change int) string {
 			return map[bool]string{true: "var x"}[file.Diff.Path() == "a.go" && change == 0]
@@ -72,6 +73,7 @@ func TestPrompt(t *testing.T) {
 		"not proof of what the code does",
 		"The pull request:\n#7 Better values",
 		"The commit messages, oldest first:\nRaise x\n\nAnd y.",
+		"- docs/values.md (changed under review)",
 		"- lib/c.txt (added)",
 		"[c1] a.go:2 in var x\n-var x = 1\n… (1 more lines)\n",
 		"[c2] a.go:6\n",

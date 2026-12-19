@@ -22,6 +22,7 @@ import (
 	"github.com/wolfgarnet/pixframe/look"
 
 	"github.com/wolfgarnet/goreview/activity"
+	"github.com/wolfgarnet/goreview/ask"
 	"github.com/wolfgarnet/goreview/groups"
 	"github.com/wolfgarnet/goreview/scope"
 	"github.com/wolfgarnet/goreview/themes"
@@ -97,6 +98,15 @@ type Config struct {
 		Quick []Quick `yaml:"quick"`
 		// Explain is what the context menu's Explain entries ask.
 		Explain Explain `yaml:"explain"`
+		// Docs are the repository's documents named with each question,
+		// for the agent to read first.
+		Docs struct {
+			// Patterns say which files are documentation: "docs/" takes a
+			// folder from the top, others match as Generated does.
+			Patterns []string `yaml:"patterns"`
+			// Most is how many are named at most; 0 names none.
+			Most int `yaml:"most"`
+		} `yaml:"docs"`
 		// Groups is how changes are grouped by what they do.
 		Groups struct {
 			// Prompt says how to group; the answer's format is fixed.
@@ -311,6 +321,8 @@ func Default() Config {
 	config.AI.Explain.Selection = "Explain what the selected code does, in the context of the code around it."
 	config.AI.Explain.Group = "Explain what this group of changes does as a whole and how its changes fit together. Say whether the summary matches the code, and point out anything that looks wrong or missing."
 	config.AI.Explain.Thread = "Explain this review thread: what the reviewers ask or point out, whether the code addresses it, and what a good reply or fix would be."
+	config.AI.Docs.Patterns = slices.Clone(ask.DefaultDocPatterns)
+	config.AI.Docs.Most = ask.DefaultMostDocs
 	config.AI.Groups.Prompt = groups.DefaultInstructions
 	config.AI.Groups.MaxDiffLines = groups.DefaultMaxDiffLines
 	config.AI.Groups.MaxPrompt = groups.DefaultMaxPrompt
@@ -556,6 +568,22 @@ func (config Config) validate() error {
 		if _, err := path.Match(pattern, ""); err != nil || pattern == "" {
 			return fmt.Errorf("generated: %q is not a valid pattern", pattern)
 		}
+	}
+	for _, pattern := range config.AI.Docs.Patterns {
+		if _, err := path.Match(strings.TrimSuffix(pattern, "/"), ""); err != nil || strings.Trim(pattern, "/") == "" {
+			return fmt.Errorf("ai.docs.patterns: %q is not a valid pattern", pattern)
+		}
+	}
+	if config.AI.Docs.Most < 0 {
+		return fmt.Errorf("ai.docs.most is %d; use 0 or more", config.AI.Docs.Most)
+	}
+	for _, pattern := range config.AI.Docs.Patterns {
+		if _, err := path.Match(strings.TrimSuffix(pattern, "/"), ""); err != nil || strings.Trim(pattern, "/") == "" {
+			return fmt.Errorf("ai.docs.patterns: %q is not a valid pattern", pattern)
+		}
+	}
+	if config.AI.Docs.Most < 0 {
+		return fmt.Errorf("ai.docs.most is %d; use 0 or more", config.AI.Docs.Most)
 	}
 	for pattern, kind := range config.FileTypes {
 		if _, err := path.Match(pattern, ""); err != nil {

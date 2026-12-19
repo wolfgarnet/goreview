@@ -20,6 +20,7 @@ import (
 
 	"github.com/wolfgarnet/goreview/ask"
 	"github.com/wolfgarnet/goreview/codeview"
+	"github.com/wolfgarnet/goreview/config"
 	"github.com/wolfgarnet/goreview/diff"
 	"github.com/wolfgarnet/goreview/review"
 	"github.com/wolfgarnet/goreview/session"
@@ -273,4 +274,33 @@ func TestNavigationSaysItWaits(t *testing.T) {
 	assert.Equal(t, "indexing Go code…", application.view.Status(), "no worktree to wait for")
 	application.navigate(codeview.Request{})
 	assert.NotContains(t, application.notices.Notice(), navigationWaits)
+}
+
+func TestAskNamesTheDocuments(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+	application := askApp(t, echoAgent)
+	repository := t.TempDir()
+	for name, content := range map[string]string{"README.md": "# a\n", "a.go": "package a\n", "docs/a/spec.md": "# spec\n"} {
+		full := filepath.Join(repository, filepath.FromSlash(name))
+		require.NoError(t, os.MkdirAll(filepath.Dir(full), 0o755))
+		require.NoError(t, os.WriteFile(full, []byte(content), 0o644))
+	}
+	output, err := exec.Command("git", "-C", repository, "init", "-q").CombinedOutput()
+	require.NoError(t, err, string(output))
+	application.navigator = &navigator{root: repository}
+	application.settings = config.Default()
+
+	application.startAsk(application.view.Review().Files[0], 0, "")
+	answer(t, application, "Why one?")
+	prompt := application.asker.turns[0].Answer
+	assert.Contains(t, prompt, "- README.md (beside the code asked about)\n")
+	assert.NotContains(t, prompt, "docs/a/spec.md", "a is too short a word to name a topic")
+
+	application.settings.AI.Docs.Most = 0
+	application.resetAsk()
+	application.startAsk(application.view.Review().Files[0], 0, "")
+	answer(t, application, "Why one?")
+	assert.NotContains(t, application.asker.turns[0].Answer, "documentation", "turned off")
 }

@@ -314,6 +314,15 @@ conversation continues — and use **Save answer as note** or **Copy answer**.
 Answers show their Markdown in colour; copying and saving keep it as text.
 Escape stops an answer under way, and closes the panel when none is.
 
+Every question, and grouping by what changes do, also names the
+repository's documents likeliest to say what the change is for, for the
+agent to read before it answers: those changed under review, those the
+commit messages or pull request name, those beside the code asked about,
+those on its topic (`docs/browse/` for `browse/tree.go`, or for a word of
+the commit messages), and those beside the other changes. Only their paths
+go in the prompt, at most six. `ai.docs.patterns` says which files are
+documents, `ai.docs.most` how many are named; 0 names none.
+
 Right-click a change for a menu: **Explain this change** asks at once, **Ask
 about this change…** opens the question box, and below them are mark
 reviewed, note and copy. Right-click any line, changed or not, also in a file
