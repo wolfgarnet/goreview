@@ -333,7 +333,12 @@ with that unit's code and the changes under review in it. On a Go name, such
 as a function called in a change, **Explain helper** sends its declaration and
 where it is used, and the menu also offers go to definition and find
 references. Inside a selection, **Explain the selection** asks about just
-that, with the change or unit around it. Shift+F10 or the menu key opens the
+that, with the change or unit around it. **Explain the selection's
+mechanics** asks how the selected code works inside its function alone,
+step by step: a loop's conditions, what it changes, when it stops, its edge
+cases. It goes with that function's code and nothing else (no commit
+messages, pull request or documents), so the answer stays with the code,
+not the product; it is offered while browsing too. Shift+F10 or the menu key opens the
 menu for the change in focus. Questions you ask often go in the configuration, each becoming an
 entry in the menu. The label is what the menu shows; the question can be as
 long as you like, over several lines with `|`. Quick questions ask about the

@@ -161,6 +161,9 @@ type Explain struct {
 	Identifier string `yaml:"identifier"`
 	// Selection is asked by Explain the selection.
 	Selection string `yaml:"selection"`
+	// Mechanics is asked by Explain the selection's mechanics: how the
+	// selected code works inside its function, apart from the product.
+	Mechanics string `yaml:"mechanics"`
 	// Thread is asked by Explain this thread, on a review thread.
 	Thread string `yaml:"thread"`
 	// Group is asked by Explain this group, on a group of changes.
@@ -299,6 +302,12 @@ func orList(names []string) string {
 }
 
 // Default is the configuration with no files.
+// DefaultMechanics is what Explain the selection's mechanics asks.
+const DefaultMechanics = "Explain mechanically how the selected code works, step by step, inside the function or block around it: " +
+	"what it reads and changes, how its loops and conditions run, what holds at each step, when it stops, and its edge cases. " +
+	"Stay inside this code: don't explain the product or guess at why it was written. " +
+	"Read another file only to learn what a function it calls does."
+
 func Default() Config {
 	var config Config
 	config.Fold.Minimum = 4
@@ -319,6 +328,7 @@ func Default() Config {
 	config.AI.Explain.Unit = "Explain what this code does: its purpose, how it works, and what uses it. Point out anything surprising."
 	config.AI.Explain.Identifier = "Explain what this is and does, and what it does where it is used here."
 	config.AI.Explain.Selection = "Explain what the selected code does, in the context of the code around it."
+	config.AI.Explain.Mechanics = DefaultMechanics
 	config.AI.Explain.Group = "Explain what this group of changes does as a whole and how its changes fit together. Say whether the summary matches the code, and point out anything that looks wrong or missing."
 	config.AI.Explain.Thread = "Explain this review thread: what the reviewers ask or point out, whether the code addresses it, and what a good reply or fix would be."
 	config.AI.Docs.Patterns = slices.Clone(ask.DefaultDocPatterns)
@@ -540,6 +550,7 @@ func (config Config) validate() error {
 		"unit":       config.AI.Explain.Unit,
 		"identifier": config.AI.Explain.Identifier,
 		"selection":  config.AI.Explain.Selection,
+		"mechanics":  config.AI.Explain.Mechanics,
 		"thread":     config.AI.Explain.Thread,
 		"group":      config.AI.Explain.Group,
 	} {

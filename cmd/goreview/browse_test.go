@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/wolfgarnet/goreview/codeview"
+	"github.com/wolfgarnet/goreview/config"
 	"github.com/wolfgarnet/goreview/navigate"
 	"github.com/wolfgarnet/goreview/session"
 )
@@ -197,4 +198,18 @@ func TestBrowseMissingRevision(t *testing.T) {
 	assert.False(t, application.startBrowse("0123456789012345678901234567890123456789", "", 0))
 	assert.False(t, application.browsing())
 	assert.NotEmpty(t, application.notices.Problem())
+}
+
+func TestBrowseMenuOffersMechanics(t *testing.T) {
+	application, _ := browseRepository(t)
+	application.explain = config.Default().AI.Explain
+	require.True(t, application.startBrowse("", "README.md", 0))
+	target := codeview.Target{File: application.view.File(), Line: 0, Change: -1, Selection: "line"}
+	var found []string
+	for _, item := range application.contextMenu(target) {
+		found = append(found, item.Label)
+	}
+	assert.Contains(t, found, "Explain the selection's mechanics", "it asks nothing of the review")
+	assert.NotContains(t, found, "Explain the selection", "the rest of the AI asks about a review")
+	assert.NotContains(t, found, "Write note on selection…")
 }

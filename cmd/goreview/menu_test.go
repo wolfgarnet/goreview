@@ -14,6 +14,7 @@ import (
 	"github.com/wolfgarnet/goreview/codeview"
 	"github.com/wolfgarnet/goreview/config"
 	"github.com/wolfgarnet/goreview/diff"
+	"github.com/wolfgarnet/goreview/github"
 	"github.com/wolfgarnet/goreview/navigate"
 	"github.com/wolfgarnet/goreview/review"
 )
@@ -174,7 +175,7 @@ func TestSelectionEntries(t *testing.T) {
 	items := application.contextMenu(target)
 	assert.Equal(t, []string{
 		"Write note on selection…",
-		"—", "Explain the selection", "Ask about the selection…",
+		"—", "Explain the selection's mechanics", "Explain the selection", "Ask about the selection…",
 		"Explain this change", "Ask about this change…",
 		"Explain var x", "Ask about var x…",
 		"Risks",
@@ -182,7 +183,7 @@ func TestSelectionEntries(t *testing.T) {
 		"—", "Mark reviewed", "Write note", "Copy as Markdown",
 	}, labels(items))
 
-	items[2].Action()
+	items[3].Action()
 	waitForAnswer(t, application)
 	prompt := application.asker.turns[0].Answer
 	assert.Contains(t, prompt, "selected this text:\nx = 1", "the selection")
@@ -190,9 +191,31 @@ func TestSelectionEntries(t *testing.T) {
 	assert.Contains(t, prompt, application.explain.Selection)
 	assert.Equal(t, 0, application.asker.target.change, "an answer about a selection in a change can be saved as its note")
 
-	items[8].Action() // Risks: a quick question about the selection
+	items[9].Action() // Risks: a quick question about the selection
 	waitForAnswer(t, application)
 	assert.Contains(t, application.asker.target.key, "selection:")
+}
+
+func TestSelectionMechanics(t *testing.T) {
+	application := askApp(t, echoAgent)
+	application.explain = config.Default().AI.Explain
+	application.pull = &pullRequest{opened: github.Opened{Pull: github.Pull{Number: 7, Title: "Better values"}}}
+	file := application.view.Review().Files[0]
+	target := codeview.Target{File: file, Line: 1, Change: 0, Selection: "x = 1"}
+
+	items := application.contextMenu(target)
+	require.Equal(t, "Explain the selection's mechanics", items[2].Label)
+	items[2].Action()
+	waitForAnswer(t, application)
+	prompt := application.asker.turns[0].Answer
+	assert.Contains(t, prompt, application.explain.Mechanics)
+	assert.Contains(t, prompt, "The question is about the selected code, inside var x in a.go.")
+	assert.Contains(t, prompt, "    2  var x = 1", "the unit's code")
+	assert.Contains(t, prompt, "selected this text:\nx = 1")
+	for _, left := range []string{"Better values", "Under review", "The changes under review", "documentation"} {
+		assert.NotContains(t, prompt, left, "the code alone: no review, no pull request, no documents")
+	}
+	assert.True(t, application.asker.target.plain)
 }
 
 func TestFileLabel(t *testing.T) {

@@ -105,6 +105,14 @@ func (app *app) contextMenu(target codeview.Target) []codeview.MenuItem {
 	if app.browsing() {
 		notes, ai = nil, nil // browsing reads: no notes, and the AI asks about a review
 	}
+	if target.Selection != "" && target.File != nil {
+		// How the selection works, in its function alone: also while
+		// browsing, since it asks nothing of the review.
+		mechanics := app.mechanicsTarget(target, found, hasUnit)
+		ai = append([]codeview.MenuItem{{Label: "Explain the selection's mechanics", Action: func() {
+			app.askNowAbout(mechanics, app.explain.Mechanics)
+		}}}, ai...)
+	}
 	var items []codeview.MenuItem
 	for _, group := range [][]codeview.MenuItem{notes, ai, navigation, actions} {
 		if len(group) == 0 {
@@ -148,6 +156,48 @@ func (app *app) selectionTarget(target codeview.Target, around *askTarget) askTa
 	}
 	selected.context.Selection = target.Selection
 	return selected
+}
+
+// mechanicsAround is how many lines either side of a selection in no
+// unit go with it, for its mechanics.
+const mechanicsAround = 15
+
+// mechanicsTarget is the selection asked about mechanically: with the
+// code of the function or block around it, and nothing of the review, the
+// pull request or the documents, so the answer stays inside that code. A
+// selection in no unit goes with the lines around it.
+func (app *app) mechanicsTarget(target codeview.Target, unit unitAsk, hasUnit bool) askTarget {
+	path := target.File.Diff.Path()
+	hash := fnv.New64a()
+	hash.Write([]byte(target.Selection))
+	var context ask.Context
+	if hasUnit {
+		context = unit.context
+		context.Subject = "the selected code, inside " + unit.name + " in " + path
+	} else {
+		first, last, _, ok := app.view.SelectedLines()
+		if !ok {
+			first, last = target.Line, target.Line
+		}
+		lines := len(target.File.Diff.Lines)
+		first, last = max(0, first-mechanicsAround), min(lines-1, last+mechanicsAround)
+		line := min(max(target.Line, first), last)
+		context = ask.UnitContext(target.File, first, last, line, "the code around it", "", "")
+		context.Subject = "the selected code, with the lines around it, in " + path
+	}
+	return askTarget{
+		key:   fmt.Sprintf("mechanics:%s:%x", path, hash.Sum64()),
+		about: "how the selection works in " + path,
+		context: ask.Context{
+			Subject:   context.Subject,
+			Code:      context.Code,
+			Old:       context.Old,
+			Selection: target.Selection,
+		},
+		file:   target.File,
+		change: -1,
+		plain:  true,
+	}
 }
 
 // identifierAsk is a Go identifier under the mouse: where navigation asks
