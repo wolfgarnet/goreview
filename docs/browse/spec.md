@@ -1,6 +1,6 @@
 # Browse — Living Spec
 
-Status: **phase 1 built**, waiting for confirmation.
+Status: **phase 2 built**, waiting for confirmation.
 
 ## Goal
 goreview opens a repository to read it, not only to review a change:
@@ -142,6 +142,49 @@ made it, shown as goreview shows a change for review.
     the code makes is marked and its echo ignored; the hidden lists
     ignore selections while browsing.
 
+## Built (phase 2)
+- `browse.Log`: the history at the revision browsed, newest first, of
+  the branch or one path (`--follow` for a file), a page at a time
+  (`--skip`, `--max-count`), each commit with hash, author, time,
+  subject, body and whether it is a first commit.
+- `cmd/goreview/history.go`: `L` puts the branch's history in the left
+  pane in place of the tree; `F` that of the file or folder picked in
+  the tree (else the file on show). `L` again, `F` on the same path, or
+  Escape puts the tree back as it was. Lines: hash, day, author (cut to
+  14), subject. 300 commits a page; a last line, "Older commits…",
+  reads the next.
+- A click on a commit loads its change through a loader of its own,
+  without checks or notes (against its first parent; a first commit
+  against the empty tree), once per commit, and shows it as a review
+  does: the file on show when the commit changed it, else the history's
+  file or folder, else the first. Its message (who, when, subject, body
+  cut to 8 lines) shows above the code while one of its files is on
+  show, gone over a file browsed.
+- In a commit's change: `<` `>` step the history's commits (reading
+  more at its end), `[` `]` its files, `n` `N` and F7 its changes, `e`
+  its folds; checks are refused, by key or click. Back and forward go
+  between commits and files: a place now remembers its review, and
+  while browsing going back to it brings that review back.
+- Leaving browse puts the review back, its group header too (hidden
+  while browsing); a reload under browsing makes the new review the
+  one returned to.
+- Help and README updated.
+- Tests: `Log` (order, bodies, first commit, paging, following a rename,
+  a folder, from a revision); the history in the pane, a commit's
+  change shown read only, its banner, stepping to the first commit,
+  back through commits to the file, a file's and a folder's history,
+  paging, back to the review; places across reviews; the browse
+  actions.
+- Differed from the plan:
+  - The message shows in a banner above the code, as a pull request's
+    header does: the commit picker has no detail to borrow.
+  - More commits are read by a last line, not on scrolling to the end:
+    the list says nothing of its scroll.
+  - A commit's change is against its first parent, so a merge shows
+    what it brought to the branch.
+  - Found on the way: a place saved before a reload must not bring the
+    old review back; only while browsing does a place switch reviews.
+
 ## Design notes
 - Browse is a mode of the app, not a second app: the loader gets a
   "browse" source beside diff arguments and pull requests, so the
@@ -176,3 +219,4 @@ made it, shown as goreview shows a change for review.
 - v4 (2026-12-19): on trying it: every folder starts folded; a folder
   clicked stays picked, since picking the file on show again scrolled
   the list to it, often to the end (top-level files come last).
+- v5 (2026-12-19): phase 2 built.

@@ -263,3 +263,17 @@ func TestShowSourceTop(t *testing.T) {
 	view.ShowSourceTop(source, 999)
 	assert.Equal(t, 120, view.TopLine(), "a line past the end: the view stays")
 }
+
+func TestRestoreAcrossReviews(t *testing.T) {
+	view := newTestView(t, "+", "-")
+	view.Browsing = true
+	first := view.Review()
+	view.ShowFile(1)
+	place := view.Place()
+	second := newTestView(t, "+").Review()
+	view.SetReview(second)
+	require.Same(t, second, view.Review())
+	view.Restore(place)
+	assert.Same(t, first, view.Review(), "a place goes back to its own review")
+	assert.Equal(t, 1, view.FileIndex())
+}

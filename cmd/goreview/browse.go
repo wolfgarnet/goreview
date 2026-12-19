@@ -32,14 +32,32 @@ type browser struct {
 	generated map[string]bool
 	list      *widget.List
 	heading   *widget.Text
+	// headingRow holds the heading; placeholder stands where the commit
+	// picker is in a review.
+	headingRow  *widget.Container
+	placeholder *widgets.FixedHeight
+	// history is on show in place of the tree, nil for the tree.
+	history *browseHistory
+	// commits are the commits' changes loaded from the history, by hash;
+	// commitOf says which commit a loaded change is.
+	commits  map[string]*review.Review
+	commitOf map[*review.Review]browse.Commit
+	// commitBanner shows the message of the commit on show above the code.
+	commitBanner   *widget.Container
+	commitText     *widget.Text
+	commitBannerOn bool
+	// review is the review left for browsing, put back on return; groups
+	// says its group header was on show.
+	review *review.Review
+	groups bool
 	// sources are the files read, so going back to one doesn't read it
 	// again.
 	sources map[string]*review.File
 	// shown is the path of the file on show.
 	shown string
-	// history is browse's back and forward while the review is on show;
+	// places are browse's back and forward while the review is on show;
 	// reviewHistory and reviewPlace the review's while browsing.
-	history       codeview.History
+	places        codeview.History
 	reviewHistory codeview.History
 	reviewPlace   codeview.Place
 	// following is set while the list is moved to match the file shown,
@@ -120,14 +138,19 @@ func (app *app) startBrowse(revision string, path string, line int) bool {
 	}
 	browser := app.browser
 	browser.on = true
+	browser.review = app.view.Review()
 	browser.reviewPlace = app.view.Place()
 	browser.reviewHistory = app.navigator.history
-	app.navigator.history = browser.history
+	app.navigator.history = browser.places
 	app.view.Browsing = true
 	app.view.SourceTag = browser.name()
 	app.view.SetScope("") // the review's commit picked is not what is browsed
-	app.left.RemoveChildren()
-	app.left.AddChild(&widgets.FixedHeight{Container: widget.NewContainer()}, browser.headingRow(app), browser.list)
+	browser.groups = app.grouper != nil && app.grouper.shown
+	if browser.groups {
+		app.banner.RemoveChild(app.grouper.header) // the review's group, not what is browsed
+		app.grouper.shown = false
+	}
+	app.placeBrowsePane()
 	app.showTree()
 	switch {
 	case path != "" && browser.tree.Reveal(path):
@@ -150,14 +173,20 @@ func (app *app) startBrowse(revision string, path string, line int) bool {
 func (app *app) stopBrowse() {
 	browser := app.browser
 	browser.on = false
-	browser.history = app.navigator.history
+	browser.places = app.navigator.history
 	app.navigator.history = browser.reviewHistory
 	app.view.Browsing = false
 	app.view.SourceTag = ""
+	app.syncCommitBanner()
+	if browser.groups {
+		app.banner.AddChild(app.grouper.header)
+		app.grouper.shown = true
+	}
 	app.setRange(app.picker.commitRange)
-	if len(app.view.Review().Files) == 0 {
-		app.view.SetReview(app.view.Review()) // nothing to return to: show nothing
-	} else {
+	if app.view.Review() != browser.review || len(browser.review.Files) == 0 {
+		app.view.SetReview(browser.review) // a commit's change was on show
+	}
+	if len(browser.review.Files) > 0 {
 		app.view.Restore(browser.reviewPlace)
 	}
 	app.showBack()
@@ -180,11 +209,16 @@ func (app *app) newBrowser(revision string) (*browser, error) {
 		tree:      browse.NewTree(files),
 		generated: session.GeneratedByName(top, files, app.settings.Generated),
 		sources:   map[string]*review.File{},
+		commits:   map[string]*review.Review{},
+		commitOf:  map[*review.Review]browse.Commit{},
 	}
+	browser.placeholder = &widgets.FixedHeight{Container: widget.NewContainer()}
 	browser.heading = widget.NewText(
 		widget.TextOpts.Text("", app.face, app.theme.Dim),
 		widget.TextOpts.Padding(&widget.Insets{Left: int(10 * app.scale), Top: int(4 * app.scale), Bottom: int(4 * app.scale)}),
 	)
+	browser.newHeadingRow(app)
+	app.newCommitBanner(browser)
 	browser.list = app.kit.List(0,
 		func(entry any) string { return app.treeLabel(entry.(*browseRow)) },
 		func(entry any) {
@@ -226,9 +260,9 @@ func (browser *browser) name() string {
 	return shortCommit(browser.revision)
 }
 
-// headingRow is the line over the tree: what is browsed, and the way back.
-func (browser *browser) headingRow(app *app) *widget.Container {
-	browser.heading.Label = "Browsing " + browser.name() + " · B: review"
+// newHeadingRow makes the line over the tree: what is browsed, and the
+// keys.
+func (browser *browser) newHeadingRow(app *app) {
 	row := widget.NewContainer(
 		widget.ContainerOpts.BackgroundImage(image.NewNineSliceColor(app.theme.HeaderBackground)),
 		widget.ContainerOpts.Layout(widget.NewGridLayout(
@@ -237,7 +271,7 @@ func (browser *browser) headingRow(app *app) *widget.Container {
 		)),
 	)
 	row.AddChild(browser.heading)
-	return row
+	browser.headingRow = row
 }
 
 // firstFile is the file to show first: a readme at the top, else the

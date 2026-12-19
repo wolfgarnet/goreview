@@ -21,7 +21,10 @@ type Request struct {
 // Place is where the view was, for going back to: a review file or a source
 // file, and the scroll position and change in focus.
 type Place struct {
-	fileIndex    int
+	fileIndex int
+	// review is the review fileIndex is in: browsing shows the changes of
+	// several commits, each its own review.
+	review       *review.Review
 	source       *review.File
 	scroll       float64
 	scrollColumn int
@@ -204,6 +207,8 @@ func (view *CodeView) Place() Place {
 	}
 	if view.InSource() {
 		place.source = view.file
+	} else {
+		place.review = view.review
 	}
 	// The identifier clicked: under the mouse for a Ctrl+click, else the
 	// one the last jump landed on, as when leaving from the references list.
@@ -224,6 +229,11 @@ func (view *CodeView) Restore(place Place) {
 			view.ShowSource(place.source)
 		}
 	} else {
+		// While browsing, places are in the changes of several commits;
+		// a review's place after a reload stays in the new review.
+		if view.Browsing && place.review != nil && place.review != view.review {
+			view.SetReview(place.review)
+		}
 		if len(view.review.Files) == 0 {
 			return
 		}

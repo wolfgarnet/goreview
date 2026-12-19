@@ -240,6 +240,10 @@ func (app *app) pickCommit(index int) {
 
 // stepCommit picks the next (1) or previous (-1) picker entry, wrapping.
 func (app *app) stepCommit(direction int) {
+	if app.browsing() {
+		app.stepHistory(direction)
+		return
+	}
 	picker := app.picker
 	count := len(picker.entries)
 	if count == 0 {

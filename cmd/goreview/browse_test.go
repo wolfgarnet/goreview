@@ -66,7 +66,7 @@ func browseRepository(t *testing.T) (*app, string) {
 	}
 	run("init", "-q")
 	for _, name := range []string{"README.md", "pkg/a.go", "pkg/b.go"} {
-		require.NoError(t, os.WriteFile(filepath.Join(repository, filepath.FromSlash(name)), []byte(strings.Repeat("line\n", 50)+name+"\n"), 0o644))
+		require.NoError(t, os.WriteFile(filepath.Join(repository, filepath.FromSlash(name)), []byte(strings.Repeat(name+" line\n", 50)+name+"\n"), 0o644))
 		run("add", ".")
 		run("commit", "-qm", "Add "+name)
 	}
@@ -212,4 +212,81 @@ func TestBrowseMenuOffersMechanics(t *testing.T) {
 	assert.Contains(t, found, "Explain the selection's mechanics", "it asks nothing of the review")
 	assert.NotContains(t, found, "Explain the selection", "the rest of the AI asks about a review")
 	assert.NotContains(t, found, "Write note on selection…")
+}
+
+func TestBrowseHistory(t *testing.T) {
+	application, repository := browseRepository(t)
+	require.True(t, application.startBrowse("", "README.md", 0))
+	browser := application.browser
+	reviewed := browser.review
+
+	application.openHistory(false)
+	require.NotNil(t, browser.history)
+	history := browser.history
+	assert.Equal(t, history.list, application.left.Children()[2], "the history in place of the tree")
+	require.Len(t, history.commits, 3)
+	assert.Contains(t, application.historyLabel(history, history.list.Entries()[0].(*historyRow)), "Add pkg/b.go", "newest first")
+
+	require.True(t, application.showHistoryCommit(1, true))
+	assert.False(t, application.view.InSource(), "a commit's change, as a review shows it")
+	assert.Equal(t, "pkg/a.go", application.view.File().Diff.Path())
+	assert.True(t, application.view.Browsing, "read only")
+	application.view.ToggleCurrent()
+	assert.Zero(t, application.view.File().Reviewed(), "no checks on a commit browsed")
+	application.syncCommitBanner()
+	assert.True(t, browser.commitBannerOn, "its message above the code")
+	assert.Contains(t, browser.commitText.Label, "Add pkg/a.go")
+
+	application.stepCommit(-1) // <: the older commit
+	assert.Equal(t, 2, history.shown)
+	assert.Equal(t, "README.md", application.view.File().Diff.Path(), "the first commit, against nothing")
+	application.stepCommit(-1)
+	assert.Contains(t, application.notices.Notice(), "oldest")
+
+	application.goBack()
+	assert.Equal(t, "pkg/a.go", application.view.File().Diff.Path(), "back to the commit before, its own change")
+	application.goBack()
+	assert.True(t, application.view.InSource(), "back to the file browsed")
+	application.syncCommitBanner()
+	assert.False(t, browser.commitBannerOn, "no message over a file")
+
+	application.closeHistory()
+	assert.Equal(t, browser.list, application.left.Children()[2], "the tree back")
+
+	application.showHistoryFor(t, "pkg/b.go")
+	assert.Len(t, browser.history.commits, 1, "the file's history only")
+
+	application.toggleBrowse()
+	assert.Same(t, reviewed, application.view.Review(), "the review back, not a commit's")
+	_ = repository
+}
+
+// showHistoryFor picks a path in the tree and opens its history, as F.
+func (app *app) showHistoryFor(t *testing.T, path string) {
+	t.Helper()
+	app.browser.tree.Reveal(path) // a file's folders unfold; a folder at the top shows
+	app.showTreeAt(path)
+	app.openHistory(true)
+	require.NotNil(t, app.browser.history)
+	require.Equal(t, path, app.browser.history.path)
+}
+
+func TestBrowseHistoryPages(t *testing.T) {
+	application, _ := browseRepository(t)
+	require.True(t, application.startBrowse("", "README.md", 0))
+	application.showHistoryFor(t, "pkg")
+	history := application.browser.history
+	assert.Len(t, history.commits, 2, "a folder's history: the commits that touched it")
+	application.closeHistory()
+
+	application.openHistory(false)
+	history = application.browser.history
+	history.commits, history.more = history.commits[:1], true // as if a page ended there
+	application.listHistory()
+	last := history.list.Entries()[len(history.list.Entries())-1].(*historyRow)
+	assert.True(t, last.more)
+	assert.Contains(t, application.historyLabel(history, last), "Older commits")
+	require.True(t, application.readMoreHistory())
+	assert.Len(t, history.commits, 3, "the rest read after")
+	assert.False(t, history.more)
 }

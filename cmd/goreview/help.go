@@ -67,6 +67,11 @@ var keySections = []help.Section{
 		{Key: "shift shift", Does: "find a file and show it, its folders unfolded"},
 		{Key: "alt+← / alt+→", Does: "back / forward between the files shown"},
 		{Key: "ctrl+click", Does: "go to a definition, in the working tree only"},
+		{Key: "L", Does: "the branch's history in place of the tree, newest first; again or esc, the tree"},
+		{Key: "F", Does: "the history of the file or folder picked in the tree"},
+		{Key: "click a commit", Does: "its change, as a review shows it, read only; its message above the code"},
+		{Key: "< / >", Does: "the older / newer commit of the history"},
+		{Key: "[ ] / n N", Does: "in a commit's change: its files / its changes"},
 	}},
 	{Name: "Activity", Keys: []help.Key{
 		{Key: "A", Does: "what the team did over time: commits, lines, files, active days, pull requests and reviews per person"},

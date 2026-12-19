@@ -384,6 +384,7 @@ func newApp(reviewed *review.Review, codeFace *text.GoTextFace, listFace *text.F
 	result.view.OnFilesByPackage = result.toggleFilesByPackage
 	result.view.OnActivity = result.openActivity
 	result.view.OnBrowse = result.toggleBrowse
+	result.view.OnHistory = result.openHistory
 	result.view.OnProgress = func(file *review.File) {
 		result.list.UpdateEntry(file)
 		result.refreshPackage(file)
@@ -530,10 +531,13 @@ func (app *app) showReview(reviewed *review.Review) {
 	app.docs = repositoryDocs{} // documents may have come or gone
 	if app.browsing() {
 		// The review changed under browsing, as when its pull request is
-		// found: the file browsed stays on show.
+		// found: what is browsed stays on show, and the review returned to
+		// is the new one.
 		browsed := app.view.Place()
 		app.view.SetReview(reviewed)
 		app.view.Restore(browsed)
+		app.browser.review = reviewed
+		app.browser.reviewPlace = app.view.Place()
 	} else {
 		app.view.SetReview(reviewed)
 	}
@@ -742,6 +746,9 @@ func (app *app) updateWindow(typing bool) {
 	app.updateSearch()
 	app.updateAsk()
 	app.fitListWidth()
+	if app.browser != nil {
+		app.syncCommitBanner()
+	}
 	// The view's keys pause while typing goes to the note editor, the search
 	// or the question.
 	app.view.Suspended = typing

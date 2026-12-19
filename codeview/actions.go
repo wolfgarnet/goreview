@@ -84,6 +84,15 @@ func (view *CodeView) browseActions(hasFile bool, selected bool) []pixframe.Acti
 	collect(view.OnForward != nil, "Go forward", "alt+→", view.OnForward)
 	collect(selected && view.OnCopy != nil, "Copy the selection", "ctrl+c", view.copy)
 	collect(view.OnActivity != nil, "Activity: who did what, over time", "A", view.OnActivity)
+	collect(view.OnHistory != nil, "History of the branch", "L", func() { view.OnHistory(false) })
+	collect(view.OnHistory != nil, "History of the file or folder picked", "F", func() { view.OnHistory(true) })
+	inCommit := hasFile && !view.InSource()
+	collect(inCommit, "Next change", "n", func() { view.StepChange(1) })
+	collect(inCommit, "Previous change", "N", func() { view.StepChange(-1) })
+	collect(inCommit, "Next file", "]", func() { view.StepFile(1) })
+	collect(inCommit, "Previous file", "[", func() { view.StepFile(-1) })
+	collect(view.OnStepCommit != nil, "Previous commit", "<", func() { view.OnStepCommit(-1) })
+	collect(view.OnStepCommit != nil, "Next commit", ">", func() { view.OnStepCommit(1) })
 	collect(view.OnBrowse != nil, "Back to the review", "B", view.OnBrowse)
 	return actions
 }

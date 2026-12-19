@@ -159,6 +159,15 @@ commit, or the working tree when the review holds uncommitted changes), at
 the file and line on show; `B` again returns to the review as you left it.
 Started as `goreview browse`, `B` reviews the uncommitted changes.
 
+`L` shows the branch's history in place of the tree, newest first: hash,
+day, author and subject. `F` shows the history of the file or folder picked
+in the tree, a file's followed through its renames. A click on a commit
+shows its change as a review does, read only, with its message above the
+code; `<` and `>` step to the older and newer commit, `[` `]` and `n` `N`
+through its files and changes, and `Alt+←` goes back to where you were.
+`L` again or Escape returns to the tree. The history is read 300 commits at
+a time; its last line reads more.
+
 ## Keys
 
 **Anything, by name.** Tap `Shift` twice to open a box over the code that

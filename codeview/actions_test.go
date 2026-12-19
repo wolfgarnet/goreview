@@ -101,9 +101,12 @@ func TestBrowsingActions(t *testing.T) {
 	assert.True(t, actionKeys(view.Actions())["B"], "B browses from the review")
 	view.Browsing = true
 	keys := actionKeys(view.Actions())
-	for _, key := range []string{"n", "u", "x", "space", "c", "a", "m", "r", "<", "]", "g", "ctrl+s"} {
+	for _, key := range []string{"u", "x", "space", "c", "a", "m", "r", "g", "ctrl+s"} {
 		assert.False(t, keys[key], "%s reviews: off while browsing", key)
 	}
+	assert.True(t, keys["]"], "a commit's change from the history steps its files")
+	view.ShowSource(review.Source("a.go", "package a"))
+	assert.False(t, actionKeys(view.Actions())["]"], "a file browsed has none")
 	for _, key := range []string{"/", "alt+←", "home", "B"} {
 		assert.True(t, keys[key], "%s reads: on while browsing", key)
 	}

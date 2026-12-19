@@ -138,3 +138,49 @@ func TestTree(t *testing.T) {
 	assert.False(t, tree.Reveal("nowhere/file.go"))
 	assert.True(t, tree.Reveal("A.md"), "a file at the top")
 }
+
+func TestLog(t *testing.T) {
+	top, first := repository(t)
+	run := func(arguments ...string) {
+		command := exec.Command("git", arguments...)
+		command.Dir = top
+		command.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_AUTHOR_NAME=Bob", "GIT_AUTHOR_EMAIL=bob@example.com",
+			"GIT_COMMITTER_NAME=Bob", "GIT_COMMITTER_EMAIL=bob@example.com")
+		output, err := command.CombinedOutput()
+		require.NoError(t, err, string(output))
+	}
+	run("add", ".")
+	run("commit", "-qm", "Second\n\nWith a body\nof two lines.")
+	run("mv", "cmd/tool/main.go", "cmd/tool/tool.go")
+	run("commit", "-qm", "Rename the tool")
+
+	commits, err := Log(top, "", "", false, 0, 10)
+	require.NoError(t, err)
+	require.Len(t, commits, 3)
+	assert.Equal(t, "Rename the tool", commits[0].Subject, "newest first")
+	assert.Equal(t, "Bob", commits[1].Author)
+	assert.Equal(t, "With a body\nof two lines.", commits[1].Body)
+	assert.Equal(t, first, commits[2].Hash)
+	assert.True(t, commits[2].Root)
+	assert.False(t, commits[1].Root)
+	assert.False(t, commits[1].When.IsZero())
+	assert.True(t, strings.HasPrefix(commits[2].Hash, commits[2].Short))
+
+	paged, err := Log(top, "", "", false, 1, 1)
+	require.NoError(t, err)
+	require.Len(t, paged, 1)
+	assert.Equal(t, "Second", paged[0].Subject, "skip one, take one")
+
+	followed, err := Log(top, "", "cmd/tool/tool.go", true, 0, 10)
+	require.NoError(t, err)
+	require.Len(t, followed, 2, "a file's history follows its rename")
+	assert.Equal(t, first, followed[1].Hash)
+
+	folder, err := Log(top, "", "cmd", false, 0, 10)
+	require.NoError(t, err)
+	assert.Len(t, folder, 2, "a folder's: the commits that touched it")
+
+	at, err := Log(top, first, "", false, 0, 10)
+	require.NoError(t, err)
+	assert.Len(t, at, 1, "from a revision back")
+}

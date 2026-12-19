@@ -127,5 +127,21 @@ func (view *CodeView) handleBrowseKeys(shift bool, page float64) {
 		view.scrollColumn += 4
 	case typed('A') && view.OnActivity != nil:
 		view.OnActivity()
+	case typed('L') && view.OnHistory != nil:
+		view.OnHistory(false)
+	case typed('F') && view.OnHistory != nil:
+		view.OnHistory(true)
+	// A commit's change, from the history, steps as a review does.
+	case view.InSource():
+	case typed(']'):
+		view.StepFile(1)
+	case typed('['):
+		view.StepFile(-1)
+	case typed('n'), repeating(ebiten.KeyF7) && !shift:
+		view.StepChange(1)
+	case typed('N'), repeating(ebiten.KeyF7) && shift:
+		view.StepChange(-1)
+	case typed('e'):
+		view.ToggleAllFolds()
 	}
 }

@@ -190,6 +190,9 @@ type CodeView struct {
 	// OnBrowse is B, switching between reviewing and browsing the
 	// repository.
 	OnBrowse func()
+	// OnHistory is L while browsing, the branch's history, and F, the
+	// history of the file or folder picked (path true).
+	OnHistory func(path bool)
 	// Browsing turns the review's keys off: the files shown are read, not
 	// reviewed. SourceTag, when set, is what the header says of a file
 	// outside the diff in place of "not in the diff".
@@ -699,8 +702,8 @@ func (view *CodeView) stepFile(direction int) {
 }
 
 func (view *CodeView) setChecked(change int, checked bool) {
-	if view.file.Checked[change] == checked {
-		return
+	if view.Browsing || view.file.Checked[change] == checked {
+		return // a commit browsed is read, not reviewed
 	}
 	if err := view.review.SetChecked(view.file, change, checked); err != nil {
 		view.Notices.SetProblem("Not saved: " + err.Error())
@@ -822,6 +825,15 @@ func (view *CodeView) handleFileless() bool {
 		return true
 	}
 	if view.Browsing {
+		// < and > step the commits of the history.
+		switch {
+		case typed('<') && view.OnStepCommit != nil:
+			view.OnStepCommit(-1)
+			return true
+		case typed('>') && view.OnStepCommit != nil:
+			view.OnStepCommit(1)
+			return true
+		}
 		return false
 	}
 	switch {
