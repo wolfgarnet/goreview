@@ -119,8 +119,8 @@ Per person, per period:
   ranges doesn't move them.
 - Differed from the plan: the people are a list with columns, as the
   group overview's, not a pixframe table. A table and a chart both take
-  the arrows, and a window holds one table; sorting people can come
-  with a table later.
+  the arrows, and a window holds one table. Sorting came later, on the
+  list itself (see revision v6).
 
 ## Built (phase 3)
 - `github/activity.go`: `Activity` runs one `gh pr list --state all
@@ -214,3 +214,17 @@ Per person, per period:
 - v4 (2026-12-18): phase 3 built; logins joined to people by their
   commits; the measure became a dropdown.
 - v5 (2026-12-18): phase 4 built; `activity.people` added on request.
+- v6 (2026-12-19): the people sort: a click on a column's name sorts by
+  it, the most first (names from A), again the other way; `s` steps to
+  the next column. The column sorted by is marked ↓ or ↑. People equal
+  by the sort keep the summary's order; colours stay with people.
+- v7 (2026-12-19): counted by day, week or month, a switch of its own
+  beside the range (`b`); the data starts at the start of the range's
+  first period, so a month shows whole. A year is no longer by month
+  by itself. A commit in a detail goes to its change: picked in the
+  commit picker when the range under review holds it (so in `goreview
+  pr` too), else reviewed in place; only a commit outside a pull
+  request opened with `goreview pr` says why instead: a detail on top
+  with the command to run, copyable, since a notice under the modals
+  went unseen. A range of one commit has no picker: a click on that
+  commit is on show already.

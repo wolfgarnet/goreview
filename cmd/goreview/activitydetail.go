@@ -68,41 +68,80 @@ func (app *app) openActivityLink(link detail.Link) {
 	}
 }
 
-// openActivityCommit reviews a commit in place of what is reviewed, as
-// goreview <hash>^! would. Inside a pull request the review is the pull
-// request's, so it says how instead.
+// openActivityCommit goes to a commit's change: picked in the commit
+// picker when the range under review holds it, as < and > pick one; else
+// reviewed in place of what is on show, as goreview <hash>^! would. A
+// pull request opened with goreview pr keeps its review, so there it says
+// how instead.
 func (app *app) openActivityCommit(hash string) {
 	short := hash[:min(len(hash), 10)]
-	if app.pull != nil {
-		app.notices.Notify("To review the commit, run goreview " + short + "^!")
+	if app.picker != nil {
+		commits := app.picker.commitRange.Commits
+		if len(commits) == 1 && commits[0].Hash == hash && pickerKeys(app.picker.commitRange) == nil {
+			// The range is that commit alone: it is on show already.
+			app.closeActivity()
+			app.notices.Notify("Reviewing " + short + ": the range is this commit")
+			return
+		}
+		for index, key := range pickerKeys(app.picker.commitRange) {
+			if key != hash {
+				continue
+			}
+			app.closeActivity()
+			picker := app.picker
+			picker.following = true
+			picker.list.SetSelectedEntry(picker.entries[index])
+			picker.following = false
+			app.pickCommit(index)
+			return
+		}
+	}
+	if app.pull != nil && !app.pull.detected {
+		app.cantOpen("Can't open "+short, "The commit isn't in the pull request under review, and goreview pr reviews only that.",
+			"goreview "+short+"^!")
 		return
 	}
 	parent := exec.Command("git", "-C", app.loader.Directory, "rev-parse", "--verify", "--quiet", hash+"^")
 	if parent.Run() != nil {
-		app.notices.Notify(short + " is the first commit: there is nothing before it to compare with")
+		app.cantOpen("Can't open "+short, "It is the first commit: there is nothing before it to compare with.", "")
 		return
 	}
-	app.details.CloseAll()
-	if app.activity != nil {
-		app.activity.open = false
-	}
+	app.closeActivity()
 	app.loader.Arguments = []string{hash + "^!"}
 	app.loader.Selected = nil
 	app.rangeTitle = short
 	app.reloadReview("")
+	app.notices.Notify("Reviewing " + short + " · r reloads it; run goreview again for what you were reviewing")
+}
+
+// cantOpen says, over the activity's detail, why something can't open
+// here, and the command that opens it, to copy: a notice under the
+// modals goes unseen.
+func (app *app) cantOpen(title string, why string, command string) {
+	fields := []detail.Field{{Label: "Why", Value: why}}
+	if command != "" {
+		fields = append(fields, detail.Field{Label: "Instead, run", Value: command, Copy: true})
+	}
+	app.details.Show(detail.Detail{Title: title, Sections: []detail.Section{{Name: "Not opened", Fields: fields}}})
+}
+
+// closeActivity closes the activity and the details over it.
+func (app *app) closeActivity() {
+	app.details.CloseAll()
+	if app.activity != nil {
+		app.activity.open = false
+	}
 }
 
 // openActivityPull opens a pull request as the pull list does, in goreview
 // pr; elsewhere it says how.
 func (app *app) openActivityPull(number int) {
 	if app.pull == nil || app.pull.detected {
-		app.notices.Notify(fmt.Sprintf("To review #%d, run goreview pr %d", number, number))
+		app.cantOpen(fmt.Sprintf("Can't open #%d here", number), "Pull requests open in goreview pr, which this isn't.",
+			fmt.Sprintf("goreview pr %d", number))
 		return
 	}
-	app.details.CloseAll()
-	if app.activity != nil {
-		app.activity.open = false
-	}
+	app.closeActivity()
 	app.switchPull(number)
 }
 

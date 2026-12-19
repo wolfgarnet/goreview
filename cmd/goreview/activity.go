@@ -1,10 +1,12 @@
 package main
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	stdimage "image"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -15,6 +17,7 @@ import (
 	"github.com/ebitenui/ebitenui/widget"
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
+	"github.com/hajimehoshi/ebiten/v2/text/v2"
 
 	"github.com/wolfgarnet/pixframe/chart"
 	"github.com/wolfgarnet/pixframe/dropdown"
@@ -55,35 +58,61 @@ type activityRange struct {
 	period chart.Period
 }
 
+// activityRanges are the ranges offered; their period is the one picked
+// beside them (by).
 var activityRanges = []activityRange{
-	{value: "4", label: "4 weeks", weeks: 4, period: chart.Week},
-	{value: "12", label: "12 weeks", weeks: 12, period: chart.Week},
-	{value: "26", label: "26 weeks", weeks: 26, period: chart.Week},
-	// A year of weeks is too many bars to read: months.
-	{value: "52", label: "A year", weeks: 52, period: chart.Month},
+	{value: "4", label: "4 weeks", weeks: 4},
+	{value: "12", label: "12 weeks", weeks: 12},
+	{value: "26", label: "26 weeks", weeks: 26},
+	{value: "52", label: "A year", weeks: 52},
 }
 
-// Defaults: the last 12 weeks, by commits.
+// activityPeriod is what the activity is counted per.
+type activityPeriod struct {
+	value  string
+	label  string
+	period chart.Period
+}
+
+var activityPeriods = []activityPeriod{
+	{value: "day", label: "Day", period: chart.Day},
+	{value: "week", label: "Week", period: chart.Week},
+	{value: "month", label: "Month", period: chart.Month},
+}
+
+// Defaults: the last 12 weeks, by week, by commits.
 const (
 	activityDefaultRange   = "12"
+	activityDefaultPeriod  = "week"
 	activityDefaultMeasure = "commits"
 )
 
-// since is the start of the first period the range shows, the current
-// one counted in.
+// by is the range counted per a period.
+func (shown activityRange) by(period chart.Period) activityRange {
+	shown.period = period
+	return shown
+}
+
+// key names the range and its period, as what is read for them is kept:
+// a month reaches back further than the range's first week.
+func (shown activityRange) key() string {
+	return shown.value + " " + shown.period.String()
+}
+
+// since is the start of the first period the range shows, whole, the
+// current one counted in: the range's first week, or for a year its
+// first month, from the start of the period holding it.
 func (shown activityRange) since(now time.Time) time.Time {
-	if shown.period == chart.Month {
-		return chart.Month.Start(now).AddDate(0, -(shown.weeks/52*12 - 1), 0)
+	start := chart.Week.Start(now).AddDate(0, 0, -7*(shown.weeks-1))
+	if shown.weeks >= 52 {
+		start = chart.Month.Start(now).AddDate(0, -11, 0)
 	}
-	return chart.Week.Start(now).AddDate(0, 0, -7*(shown.weeks-1))
+	return shown.period.Start(start)
 }
 
 // noun is the period in words, for titles.
 func (shown activityRange) noun() string {
-	if shown.period == chart.Month {
-		return "month"
-	}
-	return "week"
+	return shown.period.String()
 }
 
 // activityRead is the history read for a range, or why it couldn't be.
@@ -113,6 +142,7 @@ type activityView struct {
 	people  *widget.List
 	measure *dropdown.Dropdown
 	span    *widgets.Segmented
+	by      *widgets.Segmented
 	open    bool
 	// opening says it opened this tick, so the key that opened it doesn't
 	// close it.
@@ -133,6 +163,10 @@ type activityView struct {
 	aliases activity.Aliases
 	// shown is what the chart shows, to say what a bar holds.
 	shown activityShown
+	// sorted is how the people's lines are sorted; nameWidth, the width of
+	// their name column.
+	sorted    activitySort
+	nameWidth int
 }
 
 // activityRow is a line of the people's list: a person's place among the
@@ -155,7 +189,7 @@ func (app *app) openActivity() {
 	view := &activityView{
 		read: map[string]*activityRead{}, reading: map[string]bool{}, results: make(chan *activityRead, len(activityRanges)),
 		pulls: map[string]*pullsRead{}, pullsReading: map[string]bool{}, pullsResults: make(chan *pullsRead, len(activityRanges)),
-		now: time.Now(),
+		now: time.Now(), sorted: activityDefaultSort,
 	}
 	// The settings were checked as they were read: they parse.
 	view.aliases, _ = activity.ParseAliases(app.settings.Activity.People)
@@ -175,20 +209,25 @@ func (app *app) openActivity() {
 	}
 	view.measure = app.popup.Dropdown("", measures, activityDefaultMeasure, func(string) { app.showActivity() })
 	view.span = app.kit.Segmented(ranges, activityDefaultRange, func(string) { app.showActivity() })
+	var periods []widgets.Choice
+	for _, period := range activityPeriods {
+		periods = append(periods, widgets.Choice{Label: period.label, Value: period.value})
+	}
+	view.by = app.kit.Segmented(periods, activityDefaultPeriod, func(string) { app.showActivity() })
 	switches := widget.NewContainer(widget.ContainerOpts.Layout(widget.NewGridLayout(
-		widget.GridLayoutOpts.Columns(3),
-		widget.GridLayoutOpts.Stretch([]bool{true, false, false}, []bool{false}),
+		widget.GridLayoutOpts.Columns(4),
+		widget.GridLayoutOpts.Stretch([]bool{true, false, false, false}, []bool{false}),
 		widget.GridLayoutOpts.Spacing(int(12*scale), 0),
 		widget.GridLayoutOpts.Padding(&widget.Insets{Left: int(widgets.EntryPadding * scale), Right: int(widgets.EntryPadding * scale), Top: int(6 * scale), Bottom: int(2 * scale)}),
 	)))
-	switches.AddChild(view.heading, view.measure.Button(), view.span.Container())
+	switches.AddChild(view.heading, view.measure.Button(), view.span.Container(), view.by.Container())
 
 	view.chart = chart.New(app.kit)
 	view.chart.Still = true // switching measures redraws at once
 	view.chart.OnLink = app.openActivityLink
 	view.people = app.kit.List(0,
 		func(entry any) string { return entry.(*activityRow).label },
-		func(entry any) { app.focusActivityPerson(entry.(*activityRow).person) },
+		func(entry any) { app.pickActivityRow(entry.(*activityRow)) },
 		widget.ListOpts.EntryProcessBBCode(true),
 	)
 	peopleBox := &widgets.FixedHeight{
@@ -213,7 +252,7 @@ func (app *app) openActivity() {
 		view.status,
 		view.chart,
 		peopleBox,
-		line("m measure · r range · t numbers · ← → ↑ ↓ pick, Enter or a click on a bar says what was done · a click on a person shows only them · A or Escape closes"),
+		line("m measure · r range · b by day, week or month · s sort · t numbers · ← → ↑ ↓ pick, Enter or a click on a bar says what was done · a click on a person shows only them · A or Escape closes"),
 	)
 	view.ui = app.kit.WindowModal(view.page)
 	view.open, view.opening = true, true
@@ -238,8 +277,8 @@ func (app *app) activityDirectory() string {
 // history first if it isn't read yet.
 func (app *app) showActivity() {
 	view := app.activity
-	shown := pickedRange(view.span.Value())
-	read := view.read[shown.value]
+	shown := app.activityRange()
+	read := view.read[shown.key()]
 	if read == nil {
 		view.status.Label = "Reading the history of the last " + shown.label + "…"
 		if shown.weeks == 52 {
@@ -249,14 +288,14 @@ func (app *app) showActivity() {
 		app.readPulls(shown)
 		return
 	}
-	pulls := view.pulls[shown.value]
+	pulls := view.pulls[shown.key()]
 	summary, counted := activitySummary(read, pulls, shown, view.now, view.aliases)
 	view.shown = activityShown{summary: summary, commits: read.commits, pulls: counted, since: shown.since(view.now), period: shown.period}
 	measure := pickedMeasure(view.measure.Value())
 	view.status.Label = activityStatus(read, pulls, summary, shown)
 	view.heading.Label = "Activity · HEAD"
 	view.chart.SetChart(activityChart(summary, measure, shown, view.now))
-	view.people.SetEntries(activityRows(summary, app.listMark))
+	app.showActivityRows()
 }
 
 // activitySummary counts what was read for a range: the commits, and the
@@ -322,17 +361,17 @@ func activityPulls(pulls []github.PullActivity, identities activity.Identities) 
 // readActivity reads a range's history in the background, once.
 func (app *app) readActivity(shown activityRange) {
 	view := app.activity
-	if view.reading[shown.value] {
+	if view.reading[shown.key()] {
 		return
 	}
-	view.reading[shown.value] = true
+	view.reading[shown.key()] = true
 	directory := app.activityDirectory()
 	patterns := app.settings.Generated
 	since := shown.since(view.now)
 	aliases := view.aliases
 	results := view.results
 	go func() {
-		read := &activityRead{rangeValue: shown.value}
+		read := &activityRead{rangeValue: shown.key()}
 		commits, err := activity.Read(directory, activity.Options{
 			Since:   since,
 			Aliases: aliases,
@@ -348,16 +387,16 @@ func (app *app) readActivity(shown activityRange) {
 // readPulls reads a range's pull requests in the background, once.
 func (app *app) readPulls(shown activityRange) {
 	view := app.activity
-	if view.pullsReading[shown.value] {
+	if view.pullsReading[shown.key()] {
 		return
 	}
-	view.pullsReading[shown.value] = true
+	view.pullsReading[shown.key()] = true
 	client := github.Client{Program: app.ghProgram, Directory: app.activityDirectory()}
 	since := shown.since(view.now)
 	results := view.pullsResults
 	go func() {
 		pulls, err := github.Activity(client, since)
-		results <- &pullsRead{rangeValue: shown.value, pulls: pulls, err: err}
+		results <- &pullsRead{rangeValue: shown.key(), pulls: pulls, err: err}
 	}()
 }
 
@@ -369,13 +408,13 @@ func (app *app) pollActivity() {
 		case read := <-view.results:
 			view.read[read.rangeValue] = read
 			delete(view.reading, read.rangeValue)
-			if read.rangeValue == view.span.Value() {
+			if read.rangeValue == app.activityRange().key() {
 				app.showActivity()
 			}
 		case pulls := <-view.pullsResults:
 			view.pulls[pulls.rangeValue] = pulls
 			delete(view.pullsReading, pulls.rangeValue)
-			if pulls.rangeValue == view.span.Value() && view.read[pulls.rangeValue] != nil {
+			if pulls.rangeValue == app.activityRange().key() && view.read[pulls.rangeValue] != nil {
 				app.showActivity()
 			}
 		default:
@@ -408,6 +447,10 @@ func (app *app) updateActivity() {
 		view.measure.Pick(nextMeasure(view.measure.Value()))
 	case !typing && keys.Typed('r'):
 		view.span.Step(1)
+	case !typing && keys.Typed('b'):
+		view.by.Step(1)
+	case !typing && keys.Typed('s'):
+		app.sortActivity((view.sorted.column + 1) % (len(activityMeasures) + 1))
 	}
 	view.ui.Update()
 }
@@ -439,11 +482,28 @@ func nextMeasure(value string) string {
 	return activityMeasures[0].value
 }
 
-// pickedRange is the range of a switch's value, the default for none.
+// activityRange is the range picked, by the period picked.
+func (app *app) activityRange() activityRange {
+	view := app.activity
+	return pickedRange(view.span.Value()).by(pickedPeriod(view.by.Value()))
+}
+
+// pickedPeriod is the period of a switch's value, the default for none.
+func pickedPeriod(value string) chart.Period {
+	for _, period := range activityPeriods {
+		if period.value == value {
+			return period.period
+		}
+	}
+	return pickedPeriod(activityDefaultPeriod)
+}
+
+// pickedRange is the range of a switch's value, the default for none,
+// counted by week until given another period.
 func pickedRange(value string) activityRange {
 	for _, shown := range activityRanges {
 		if shown.value == value {
-			return shown
+			return shown.by(chart.Week)
 		}
 	}
 	return pickedRange(activityDefaultRange)
@@ -517,13 +577,35 @@ func calendarDay(moment time.Time) time.Time {
 
 // The widths of the people's number columns, the gap before each included.
 const (
-	activityNumber  = 12
+	activityNumber  = 14
 	activityMaxName = 28
 )
 
+// activitySort is how the people's lines are sorted: by a column, 0 the
+// name and from 1 the measures in their order, ascending or not.
+type activitySort struct {
+	column    int
+	ascending bool
+}
+
+// activityDefaultSort is the summary's own order: the most active days
+// first.
+var activityDefaultSort = activitySort{column: 4}
+
+// next is the sort a click on a column makes: the same column turned
+// round, or another, names from A and numbers from the most.
+func (sorted activitySort) next(column int) activitySort {
+	if column == sorted.column {
+		return activitySort{column: column, ascending: !sorted.ascending}
+	}
+	return activitySort{column: column, ascending: column == 0}
+}
+
 // activityRows are the people's lines: a heading, then each person's
-// totals over the range, in the summary's order.
-func activityRows(summary activity.Summary, mark func(text string) string) []any {
+// totals over the range, sorted; people equal by the sort keep the
+// summary's order. It gives the name column's width too, to tell which
+// column a click is on.
+func activityRows(summary activity.Summary, sorted activitySort, mark func(text string) string) ([]any, int) {
 	// A name is anyone's text: what reads as a colour tag stays text.
 	// Escaped before measured, so the columns line up after it.
 	names := make([]string, len(summary.People))
@@ -540,12 +622,43 @@ func activityRows(summary activity.Summary, mark func(text string) string) []any
 		}
 		return line.String()
 	}
-	var headings []string
-	for _, measure := range activityMeasures {
-		headings = append(headings, measure.label)
+	arrow := " ↓"
+	if sorted.ascending {
+		arrow = " ↑"
 	}
-	rows := []any{&activityRow{label: mark(row("Person", headings)), person: -1}}
-	for index, person := range summary.People {
+	person := "Person"
+	if sorted.column == 0 {
+		person += arrow
+	}
+	nameWidth = max(nameWidth, utf8.RuneCountInString(person))
+	var headings []string
+	for index, measure := range activityMeasures {
+		heading := measure.label
+		if sorted.column == index+1 {
+			heading += arrow
+		}
+		headings = append(headings, heading)
+	}
+	order := make([]int, len(summary.People))
+	for index := range order {
+		order[index] = index
+	}
+	slices.SortStableFunc(order, func(first int, second int) int {
+		var compared int
+		if sorted.column == 0 {
+			compared = strings.Compare(strings.ToLower(summary.People[first].Name), strings.ToLower(summary.People[second].Name))
+		} else {
+			of := activityMeasures[sorted.column-1].of
+			compared = cmp.Compare(of(summary.Overall[summary.People[first]]), of(summary.Overall[summary.People[second]]))
+		}
+		if !sorted.ascending {
+			compared = -compared
+		}
+		return compared
+	})
+	rows := []any{&activityRow{label: mark(row(person, headings)), person: -1}}
+	for _, index := range order {
+		person := summary.People[index]
 		totals := summary.Overall[person]
 		var cells []string
 		for _, measure := range activityMeasures {
@@ -553,7 +666,46 @@ func activityRows(summary activity.Summary, mark func(text string) string) []any
 		}
 		rows = append(rows, &activityRow{label: row(names[index], cells), person: index})
 	}
-	return rows
+	return rows, nameWidth
+}
+
+// activityColumnAt is the column at a character of a line: 0 the name,
+// from 1 the measures.
+func activityColumnAt(character int, nameWidth int) int {
+	if character < nameWidth {
+		return 0
+	}
+	return min(len(activityMeasures), (character-nameWidth)/activityNumber+1)
+}
+
+// sortActivity sorts the people's lines, as a click on a column's name
+// does.
+func (app *app) sortActivity(column int) {
+	view := app.activity
+	view.sorted = view.sorted.next(column)
+	app.showActivityRows()
+}
+
+// showActivityRows lists the people as sorted.
+func (app *app) showActivityRows() {
+	view := app.activity
+	var rows []any
+	rows, view.nameWidth = activityRows(view.shown.summary, view.sorted, app.listMark)
+	view.people.SetEntries(rows)
+}
+
+// pickActivityRow handles a click on the people's list: on the heading it
+// sorts by the column clicked, on a person it shows only them.
+func (app *app) pickActivityRow(row *activityRow) {
+	if row.person >= 0 {
+		app.focusActivityPerson(row.person)
+		return
+	}
+	view := app.activity
+	x, _ := ebiten.CursorPosition()
+	left := float64(view.people.GetWidget().Rect.Min.X) + widgets.EntryPadding*app.scale
+	character := int((float64(x) - left) / text.Advance("x", *app.face))
+	app.sortActivity(activityColumnAt(character, view.nameWidth))
 }
 
 // fitName pads or cuts a name to width characters.

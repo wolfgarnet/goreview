@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	stdimage "image"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -11,11 +12,13 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/wolfgarnet/pixframe"
 	"github.com/wolfgarnet/pixframe/chart"
 	"github.com/wolfgarnet/pixframe/detail"
 
 	"github.com/wolfgarnet/goreview/activity"
 	"github.com/wolfgarnet/goreview/github"
+	"github.com/wolfgarnet/goreview/session"
 )
 
 func TestActivityRangeSince(t *testing.T) {
@@ -27,13 +30,19 @@ func TestActivityRangeSince(t *testing.T) {
 		{value: "4", want: time.Date(2026, 11, 23, 0, 0, 0, 0, time.UTC)},
 		{value: "12", want: time.Date(2026, 9, 28, 0, 0, 0, 0, time.UTC)},
 		{value: "26", want: time.Date(2026, 6, 22, 0, 0, 0, 0, time.UTC)},
-		{value: "52", want: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)},
+		{value: "52", want: time.Date(2025, 12, 29, 0, 0, 0, 0, time.UTC)},
 	}
 	for _, test := range tests {
 		t.Run(test.value, func(t *testing.T) {
-			assert.Equal(t, test.want, pickedRange(test.value).since(now), "the current period counted in")
+			assert.Equal(t, test.want, pickedRange(test.value).since(now), "by week, the current week counted in")
 		})
 	}
+	assert.Equal(t, time.Date(2026, 11, 23, 0, 0, 0, 0, time.UTC), pickedRange("4").by(chart.Day).since(now), "by day: the first week's Monday")
+	assert.Equal(t, time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC), pickedRange("4").by(chart.Month).since(now), "by month: the first month whole")
+	assert.Equal(t, time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), pickedRange("52").by(chart.Month).since(now))
+	assert.Equal(t, chart.Month, pickedPeriod("month"))
+	assert.Equal(t, chart.Week, pickedPeriod("nonsense"), "the default for an unknown value")
+	assert.NotEqual(t, pickedRange("4").key(), pickedRange("4").by(chart.Month).key(), "a range is read again by another period")
 	assert.Equal(t, "12", pickedRange("nonsense").value, "the default for an unknown value")
 	assert.Equal(t, "commits", pickedMeasure("nonsense").value)
 }
@@ -86,25 +95,90 @@ func TestActivityChart(t *testing.T) {
 	assert.Equal(t, time.Date(2026, 12, 7, 0, 0, 0, 0, time.UTC), latest, "and ends with the current week")
 	assert.Equal(t, "1234", made.Format(1234.4))
 
-	byMonth := activityChart(teamSummary(), pickedMeasure("commits"), pickedRange("52"), now)
+	byMonth := activityChart(teamSummary(), pickedMeasure("commits"), pickedRange("52").by(chart.Month), now)
 	assert.Equal(t, chart.Month, byMonth.Period)
 	assert.Equal(t, "Commits per month", byMonth.Title)
 
 	assert.Empty(t, activityChart(activity.Summary{}, pickedMeasure("commits"), pickedRange("12"), now).Series, "no one, no series")
 }
 
-func TestActivityRows(t *testing.T) {
-	var rows []string
-	for index, entry := range activityRows(teamSummary(), plain) {
-		row := entry.(*activityRow)
-		assert.Equal(t, index-1, row.person, "each line knows its person; the heading none")
-		rows = append(rows, row.label)
+// rowLabelsOf are the labels of the people's lines.
+func rowLabelsOf(rows []any) []string {
+	var labels []string
+	for _, entry := range rows {
+		labels = append(labels, entry.(*activityRow).label)
 	}
+	return labels
+}
+
+func TestActivityRows(t *testing.T) {
+	rows, nameWidth := activityRows(teamSummary(), activityDefaultSort, plain)
+	for index, entry := range rows {
+		assert.Equal(t, index-1, entry.(*activityRow).person, "each line knows its person; the heading none")
+	}
+	assert.Equal(t, 20, nameWidth, "the widest name, escaped")
 	assert.Equal(t, []string{
-		"Person                   Commits       Lines       Files Active days      Opened      Merged     Reviews",
-		"Ada                            3          15           3           3           0           0           0",
-		"Bob [\u00a0color=#ff0000]           2           4           3           2           0           0           0",
-	}, rows, "a name is text, never a colour tag, and its columns line up")
+		"Person                     Commits         Lines         Files Active days ↓        Opened        Merged       Reviews",
+		"Ada                              3            15             3             3             0             0             0",
+		"Bob [\u00a0color=#ff0000]             2             4             3             2             0             0             0",
+	}, rowLabelsOf(rows), "a name is text, never a colour tag, and its columns line up")
+}
+
+func TestActivityRowsSorted(t *testing.T) {
+	summary := teamSummary()
+	cy := activity.Person{Name: "cy", Email: "cy@example.com"}
+	summary.People = append(summary.People, cy)
+	summary.Overall[cy] = activity.Totals{Commits: 2, Lines: 40, Files: 1, ActiveDays: 1, Reviews: 5}
+	people := func(sorted activitySort) []int {
+		rows, _ := activityRows(summary, sorted, plain)
+		var order []int
+		for _, entry := range rows[1:] {
+			order = append(order, entry.(*activityRow).person)
+		}
+		return order
+	}
+	tests := []struct {
+		name   string
+		sorted activitySort
+		want   []int
+	}{
+		{name: "the summary's order", sorted: activityDefaultSort, want: []int{0, 1, 2}},
+		{name: "lines, the most first", sorted: activitySort{column: 2}, want: []int{2, 0, 1}},
+		{name: "commits, ties in the summary's order", sorted: activitySort{column: 1}, want: []int{0, 1, 2}},
+		{name: "commits, the fewest first", sorted: activitySort{column: 1, ascending: true}, want: []int{1, 2, 0}},
+		{name: "names, A first, any case", sorted: activitySort{column: 0, ascending: true}, want: []int{0, 1, 2}},
+		{name: "names, Z first", sorted: activitySort{column: 0}, want: []int{2, 1, 0}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			assert.Equal(t, test.want, people(test.sorted))
+		})
+	}
+	rows, _ := activityRows(summary, activitySort{column: 0, ascending: true}, plain)
+	assert.True(t, strings.HasPrefix(rows[0].(*activityRow).label, "Person ↑ "), "the column sorted by is marked")
+}
+
+func TestActivitySortNext(t *testing.T) {
+	assert.Equal(t, activitySort{column: 2}, activityDefaultSort.next(2), "a number column: the most first")
+	assert.Equal(t, activitySort{column: 2, ascending: true}, activitySort{column: 2}.next(2), "again: the other way")
+	assert.Equal(t, activitySort{column: 0, ascending: true}, activityDefaultSort.next(0), "names: A first")
+}
+
+func TestActivityColumnAt(t *testing.T) {
+	tests := []struct {
+		character int
+		want      int
+	}{
+		{character: 0, want: 0},
+		{character: 24, want: 0},
+		{character: 25, want: 1},
+		{character: 25 + 14, want: 2},
+		{character: 25 + 3*14 + 5, want: 4},
+		{character: 500, want: len(activityMeasures)},
+	}
+	for _, test := range tests {
+		assert.Equal(t, test.want, activityColumnAt(test.character, 25), "character %d", test.character)
+	}
 }
 
 func TestActivityStatus(t *testing.T) {
@@ -204,7 +278,8 @@ func TestActivityView(t *testing.T) {
 	application.details.CloseAll()
 
 	application.openActivityPull(7)
-	assert.Equal(t, "To review #7, run goreview pr 7", application.notices.Notice(), "outside goreview pr, it says how")
+	require.True(t, application.details.IsOpen(), "outside goreview pr, a detail says how")
+	application.details.CloseAll()
 	assert.Equal(t, "Commits per week", application.activity.chart.Chart().Title)
 
 	application.activity.measure.Pick("opened")
@@ -216,6 +291,16 @@ func TestActivityView(t *testing.T) {
 	application.activity.measure.Pick("days")
 	assert.Equal(t, "Active days (days with a commit) per week", application.activity.chart.Chart().Title, "a measure picked shows at once")
 
+	application.activity.by.Pick("day")
+	assert.Contains(t, application.activity.status.Label, "Reading the history", "another period is read again")
+	for application.activity.read[application.activityRange().key()] == nil {
+		require.True(t, time.Now().Before(deadline), "the history was not read")
+		application.pollActivity()
+		time.Sleep(5 * time.Millisecond)
+	}
+	assert.Equal(t, "Active days (days with a commit) per day", application.activity.chart.Chart().Title)
+	application.activity.by.Pick("week")
+
 	application.activity.span.Pick("4")
 	assert.Contains(t, application.activity.status.Label, "Reading the history of the last 4 weeks", "another range is read")
 
@@ -224,7 +309,8 @@ func TestActivityView(t *testing.T) {
 
 	first := strings.TrimSpace(gitOutput(t, repository, "rev-parse", "HEAD"))
 	application.openActivityLink(detail.Link{Kind: linkActivityCommit, ID: first})
-	assert.Contains(t, application.notices.Notice(), "is the first commit", "nothing to compare the first commit with")
+	require.True(t, application.details.IsOpen(), "nothing to compare the first commit with: a detail says so")
+	application.details.CloseAll()
 
 	require.NoError(t, os.WriteFile(filepath.Join(repository, "b.go"), []byte("package a\n"), 0o644))
 	run("add", ".")
@@ -312,4 +398,108 @@ func TestFocusActivityPerson(t *testing.T) {
 	assert.True(t, view.Hidden(1))
 	application.focusActivityPerson(-1)
 	assert.False(t, view.Hidden(1), "the heading shows everyone")
+}
+
+func TestOpenActivityCommitInRange(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+	folder := t.TempDir()
+	application := groupsApp(t, folder, echoAgent)
+	repository := filepath.Join(folder, "repository")
+	require.NoError(t, os.MkdirAll(repository, 0o755))
+	run := func(arguments ...string) {
+		command := exec.Command("git", arguments...)
+		command.Dir = repository
+		command.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_AUTHOR_NAME=Ada", "GIT_AUTHOR_EMAIL=ada@example.com",
+			"GIT_COMMITTER_NAME=Ada", "GIT_COMMITTER_EMAIL=ada@example.com")
+		output, err := command.CombinedOutput()
+		require.NoError(t, err, string(output))
+	}
+	run("init", "-q")
+	for _, name := range []string{"a.go", "b.go", "c.go"} {
+		require.NoError(t, os.WriteFile(filepath.Join(repository, name), []byte("package a\n"), 0o644))
+		run("add", ".")
+		run("commit", "-qm", "Add "+name)
+	}
+	middle := strings.TrimSpace(gitOutput(t, repository, "rev-parse", "HEAD~1"))
+	application.loader.Directory = repository
+	application.loader.Arguments = []string{"HEAD~2..HEAD"}
+	application.newCommitPicker(application.face)
+	application.reloadReview("")
+	require.Len(t, application.view.Review().Files, 2, "the range: b.go and c.go")
+
+	// In a pull request opened with goreview pr, a commit it holds is picked.
+	application.pull = &pullRequest{}
+	application.openActivityCommit(middle)
+	assert.Equal(t, []string{"HEAD~2..HEAD"}, application.loader.Arguments, "the range stays")
+	assert.Equal(t, middle, application.picker.entryHash(), "the commit picked, as < and > pick one")
+	require.Len(t, application.view.Review().Files, 1)
+	assert.Equal(t, "b.go", application.view.Review().Files[0].Diff.Path())
+
+	first := strings.TrimSpace(gitOutput(t, repository, "rev-parse", "HEAD~2"))
+	application.openActivityCommit(first)
+	require.True(t, application.details.IsOpen(), "one outside it: a detail says how, where it is seen")
+}
+
+func TestOpenActivityCommitAlone(t *testing.T) {
+	application := groupsApp(t, t.TempDir(), echoAgent)
+	application.newCommitPicker(application.face)
+	application.picker.commitRange = session.Range{Commits: []session.Commit{{Hash: "abc123"}}}
+	application.pull = &pullRequest{}
+	application.openActivityCommit("abc123")
+	assert.False(t, application.details.IsOpen(), "a pull request of one commit: that commit is on show")
+	assert.Contains(t, application.notices.Notice(), "the range is this commit")
+}
+
+// A click on a commit in a bar's detail goes to the commit, as Enter on
+// it does: found by the hand cursor, pressed and released there.
+func TestActivityDetailCommitClick(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+	folder := t.TempDir()
+	application := groupsApp(t, folder, echoAgent)
+	repository := filepath.Join(folder, "repository")
+	require.NoError(t, os.MkdirAll(repository, 0o755))
+	for _, name := range []string{"a.go", "b.go"} {
+		require.NoError(t, os.WriteFile(filepath.Join(repository, name), []byte("package a\n"), 0o644))
+		for _, arguments := range [][]string{{"init", "-q"}, {"add", "."}, {"commit", "-qm", "Add " + name}} {
+			command := exec.Command("git", arguments...)
+			command.Dir = repository
+			command.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_AUTHOR_NAME=Ada", "GIT_AUTHOR_EMAIL=ada@example.com",
+				"GIT_COMMITTER_NAME=Ada", "GIT_COMMITTER_EMAIL=ada@example.com")
+			output, err := command.CombinedOutput()
+			require.NoError(t, err, string(output))
+		}
+	}
+	application.loader.Directory = repository
+	application.ghProgram = filepath.Join(folder, "no-gh")
+	application.newCommitPicker(application.face)
+	application.openActivity()
+	deadline := time.Now().Add(10 * time.Second)
+	for len(application.activity.read) == 0 {
+		require.True(t, time.Now().Before(deadline), "the history was not read")
+		application.pollActivity()
+		time.Sleep(5 * time.Millisecond)
+	}
+	application.openActivityLink(*application.activity.chart.Chart().Series[0].Points[0].Link)
+	require.True(t, application.details.IsOpen())
+
+	application.details.Bounds = func() stdimage.Rectangle { return stdimage.Rect(0, 0, 1200, 800) }
+	link := stdimage.Pt(-1, -1)
+	for y := 0; y < 800 && link.X < 0; y += 2 {
+		for x := 0; x < 1200; x += 10 {
+			if application.details.CursorAt(stdimage.Pt(x, y)) == pixframe.CursorPointer {
+				link = stdimage.Pt(x, y)
+				break
+			}
+		}
+	}
+	require.GreaterOrEqual(t, link.X, 0, "a link in the detail")
+	application.details.Pointer(link, true, false, pixframe.Modifiers{})
+	application.details.Pointer(link, false, true, pixframe.Modifiers{})
+	assert.False(t, application.activityOpen(), "the click went to the commit")
+	require.Len(t, application.loader.Arguments, 1)
+	assert.True(t, strings.HasSuffix(application.loader.Arguments[0], "^!"))
 }
