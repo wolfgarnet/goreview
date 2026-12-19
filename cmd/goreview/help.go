@@ -72,6 +72,9 @@ var keySections = []help.Section{
 		{Key: "click a commit", Does: "its change, as a review shows it, read only; its message above the code"},
 		{Key: "< / >", Does: "the older / newer commit of the history"},
 		{Key: "[ ] / n N", Does: "in a commit's change: its files / its changes"},
+		{Key: "b", Does: "beside a file browsed: who last changed each line, and when; again, hidden"},
+		{Key: "hover the blame", Does: "the commit's whole message above the code"},
+		{Key: "click the blame", Does: "the change of that line's commit, at the line"},
 	}},
 	{Name: "Activity", Keys: []help.Key{
 		{Key: "A", Does: "what the team did over time: commits, lines, files, active days, pull requests and reviews per person"},

@@ -6,11 +6,13 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ebitenui/ebitenui/event"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/wolfgarnet/goreview/browse"
 	"github.com/wolfgarnet/goreview/codeview"
 	"github.com/wolfgarnet/goreview/config"
 	"github.com/wolfgarnet/goreview/navigate"
@@ -289,4 +291,66 @@ func TestBrowseHistoryPages(t *testing.T) {
 	require.True(t, application.readMoreHistory())
 	assert.Len(t, history.commits, 3, "the rest read after")
 	assert.False(t, history.more)
+}
+
+// waitForBlame waits for the file on show's blame to be read and shown.
+func waitForBlame(t *testing.T, application *app) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for application.view.MarginFile() != application.view.File() {
+		require.True(t, time.Now().Before(deadline), "the blame was not read")
+		application.pollBlame()
+		application.syncBlame()
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+func TestBrowseBlame(t *testing.T) {
+	application, repository := browseRepository(t)
+	require.True(t, application.startBrowse("", "pkg/a.go", 0))
+	application.toggleBlame()
+	waitForBlame(t, application)
+	blame, ok := application.shownBlame()
+	require.True(t, ok)
+	assert.Equal(t, browse.NotCommitted, blame.Lines[1].Hash, "pkg/a.go is changed on disk")
+
+	require.True(t, application.browseFile("pkg/b.go", 0, true))
+	waitForBlame(t, application)
+	blame, _ = application.shownBlame()
+	hash := blame.Lines[51].Hash
+	assert.Equal(t, strings.TrimSpace(gitOutput(t, repository, "rev-parse", "HEAD")), hash)
+	margin := blameMargin(blame)
+	assert.Contains(t, margin.Lines[51].Text, "Ada", "hash, day and author")
+
+	application.hoverBlame(hash)
+	application.syncCommitBanner()
+	assert.True(t, application.browser.commitBannerOn, "the commit's message above the code while hovered")
+	assert.Contains(t, application.browser.commitText.Label, "Add pkg/b.go")
+	application.hoverBlame("")
+	application.syncCommitBanner()
+	assert.False(t, application.browser.commitBannerOn, "gone when the mouse leaves")
+	application.openBlameCommit(hash, 51)
+	assert.False(t, application.view.InSource(), "the commit's change")
+	assert.Equal(t, "pkg/b.go", application.view.File().Diff.Path())
+	application.syncCommitBanner()
+	assert.True(t, application.browser.commitBannerOn, "its message above")
+	application.goBack()
+	assert.True(t, application.view.InSource(), "back to the file blamed")
+	application.syncBlame()
+	assert.NotNil(t, application.view.MarginFile(), "its blame read once, shown again")
+
+	application.toggleBlame()
+	assert.Nil(t, application.view.MarginFile(), "hidden")
+	application.toggleBrowse()
+	application.syncBlame()
+	assert.Nil(t, application.view.MarginFile(), "none in the review")
+}
+
+func TestFileHistoryCounts(t *testing.T) {
+	application, _ := browseRepository(t)
+	require.True(t, application.startBrowse("", "README.md", 0))
+	application.showHistoryFor(t, "README.md")
+	history := application.browser.history
+	label := application.historyLabel(history, history.list.Entries()[0].(*historyRow))
+	assert.Contains(t, label, "+51 -0", "the lines the commit added to the file")
 }

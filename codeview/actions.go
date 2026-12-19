@@ -86,6 +86,7 @@ func (view *CodeView) browseActions(hasFile bool, selected bool) []pixframe.Acti
 	collect(view.OnActivity != nil, "Activity: who did what, over time", "A", view.OnActivity)
 	collect(view.OnHistory != nil, "History of the branch", "L", func() { view.OnHistory(false) })
 	collect(view.OnHistory != nil, "History of the file or folder picked", "F", func() { view.OnHistory(true) })
+	collect(view.OnBlame != nil && hasFile && view.InSource(), "Show or hide who changed each line (blame)", "b", view.OnBlame)
 	inCommit := hasFile && !view.InSource()
 	collect(inCommit, "Next change", "n", func() { view.StepChange(1) })
 	collect(inCommit, "Previous change", "N", func() { view.StepChange(-1) })

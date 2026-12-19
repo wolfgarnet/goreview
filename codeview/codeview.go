@@ -193,6 +193,15 @@ type CodeView struct {
 	// OnHistory is L while browsing, the branch's history, and F, the
 	// history of the file or folder picked (path true).
 	OnHistory func(path bool)
+	// OnBlame is b while browsing: the margin of who changed each line.
+	OnBlame func()
+	// OnMarginHover tells of the margin's run under the mouse, "" when it
+	// leaves them; OnMarginClick of a click on one, at a line number.
+	OnMarginHover func(key string)
+	OnMarginClick func(key string, line int)
+	margin        *Margin
+	marginFile    *review.File
+	marginHover   string
 	// Browsing turns the review's keys off: the files shown are read, not
 	// reviewed. SourceTag, when set, is what the header says of a file
 	// outside the diff in place of "not in the diff".
@@ -446,10 +455,13 @@ func (view *CodeView) rebuildRows() {
 // geometry ---------------------------------------------------------------
 
 type layout struct {
-	header     image.Rectangle
-	body       image.Rectangle
-	footer     image.Rectangle
-	scrollbar  image.Rectangle
+	header    image.Rectangle
+	body      image.Rectangle
+	footer    image.Rectangle
+	scrollbar image.Rectangle
+	// marginX and marginEnd bound the margin, when one is shown.
+	marginX    float64
+	marginEnd  float64
 	freshX     float64 // centre of the dot marking a fresh change
 	checkboxX  float64
 	oldNumberX float64 // right edge of the old line number
@@ -496,6 +508,11 @@ func (view *CodeView) layout() layout {
 	numberWidth := float64(digits) * view.characterWidth
 	gap := view.characterWidth
 	x := float64(rect.Min.X) + 6*view.scale
+	if view.marginShown() {
+		result.marginX = x + 6*view.scale
+		result.marginEnd = result.marginX + float64(view.margin.Width)*view.characterWidth
+		x = result.marginEnd + gap
+	}
 	result.freshX = x + 4*view.scale
 	x += 10 * view.scale
 	result.checkboxX = x
@@ -1236,6 +1253,9 @@ func (view *CodeView) handleMouse() {
 	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButton4) && cursor.In(view.widget.Rect) && view.OnForward != nil {
 		view.OnForward()
 	}
+	if view.handleMarginMouse(cursor, geometry, inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft)) {
+		return // a click on the margin goes to its commit
+	}
 	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
 		view.selection = Selection{}
 		view.jump.active = false
@@ -1410,6 +1430,9 @@ func (view *CodeView) drawBody(screen *ebiten.Image, geometry layout) {
 		}
 	}
 	view.drawScopeBoxes(body, geometry)
+	if view.marginShown() {
+		view.drawMargin(body, geometry, first, last)
+	}
 }
 
 // lineBackground is the background of a changed line, or nil for an

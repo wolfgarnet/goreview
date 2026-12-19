@@ -46,6 +46,17 @@ type browser struct {
 	commitBanner   *widget.Container
 	commitText     *widget.Text
 	commitBannerOn bool
+	// blameOn shows who changed each line beside the files browsed;
+	// blames are those read, by path, blameReading those being read, and
+	// blameResults delivers them.
+	blameOn      bool
+	blames       map[string]*fileBlame
+	blameReading map[string]bool
+	blameResults chan blameRead
+	// hovered is the blame's commit under the mouse, its message above
+	// the code; messages are the commits' bodies read, by hash.
+	hovered  *browse.Commit
+	messages map[string]string
 	// review is the review left for browsing, put back on return; groups
 	// says its group header was on show.
 	review *review.Review
@@ -211,6 +222,11 @@ func (app *app) newBrowser(revision string) (*browser, error) {
 		sources:   map[string]*review.File{},
 		commits:   map[string]*review.Review{},
 		commitOf:  map[*review.Review]browse.Commit{},
+		blames:    map[string]*fileBlame{},
+		messages:  map[string]string{},
+		// Each file is read at most once at a time: room for a few.
+		blameReading: map[string]bool{},
+		blameResults: make(chan blameRead, 16),
 	}
 	browser.placeholder = &widgets.FixedHeight{Container: widget.NewContainer()}
 	browser.heading = widget.NewText(

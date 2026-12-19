@@ -66,3 +66,12 @@ func parseLog(output string) []Commit {
 	}
 	return commits
 }
+
+// Message is a commit's message after its subject, "" for none.
+func Message(top string, hash string) (string, error) {
+	output, err := git(top, "show", "-s", "--format=%b", hash)
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(string(output)), nil
+}

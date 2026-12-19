@@ -166,6 +166,10 @@ func TestLog(t *testing.T) {
 	assert.False(t, commits[1].When.IsZero())
 	assert.True(t, strings.HasPrefix(commits[2].Hash, commits[2].Short))
 
+	body, err := Message(top, commits[1].Hash)
+	require.NoError(t, err)
+	assert.Equal(t, "With a body\nof two lines.", body, "a commit's message after its subject")
+
 	paged, err := Log(top, "", "", false, 1, 1)
 	require.NoError(t, err)
 	require.Len(t, paged, 1)
@@ -183,4 +187,47 @@ func TestLog(t *testing.T) {
 	at, err := Log(top, first, "", false, 0, 10)
 	require.NoError(t, err)
 	assert.Len(t, at, 1, "from a revision back")
+}
+
+func TestBlame(t *testing.T) {
+	top, first := repository(t)
+	blame, err := ReadBlame(top, first, "README.md")
+	require.NoError(t, err)
+	require.Contains(t, blame.Lines, 1)
+	line := blame.Lines[1]
+	assert.Equal(t, first, line.Hash)
+	assert.Equal(t, 1, line.Line)
+	assert.Equal(t, "README.md", line.Path)
+	commit := blame.Commits[first]
+	assert.Equal(t, "Ada", commit.Author)
+	assert.Equal(t, "First", commit.Subject)
+	assert.False(t, commit.When.IsZero())
+	assert.True(t, commit.Root, "the first commit: nothing before it")
+
+	working, err := ReadBlame(top, "", "README.md")
+	require.NoError(t, err)
+	assert.Equal(t, NotCommitted, working.Lines[1].Hash, "changed on disk, not committed")
+}
+
+func TestLineCounts(t *testing.T) {
+	top, first := repository(t)
+	run := func(arguments ...string) {
+		command := exec.Command("git", arguments...)
+		command.Dir = top
+		command.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_AUTHOR_NAME=Ada", "GIT_AUTHOR_EMAIL=ada@example.com",
+			"GIT_COMMITTER_NAME=Ada", "GIT_COMMITTER_EMAIL=ada@example.com")
+		output, err := command.CombinedOutput()
+		require.NoError(t, err, string(output))
+	}
+	run("add", "README.md")
+	run("commit", "-qm", "Again")
+	counts, err := LineCounts(top, "", "README.md")
+	require.NoError(t, err)
+	assert.Equal(t, [2]int{1, 0}, counts[first], "the first commit added its line")
+	assert.Len(t, counts, 2)
+	for hash, count := range counts {
+		if hash != first {
+			assert.Equal(t, [2]int{1, 1}, count, "the second changed it")
+		}
+	}
 }

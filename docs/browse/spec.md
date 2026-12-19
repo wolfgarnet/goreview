@@ -1,6 +1,6 @@
 # Browse — Living Spec
 
-Status: **phase 2 built**, waiting for confirmation.
+Status: **phase 3 built**, waiting for confirmation. All phases built.
 
 ## Goal
 goreview opens a repository to read it, not only to review a change:
@@ -185,6 +185,43 @@ made it, shown as goreview shows a change for review.
   - Found on the way: a place saved before a reload must not bring the
     old review back; only while browsing does a place switch reviews.
 
+## Built (phase 3)
+- `browse.ReadBlame`: porcelain blame at the revision browsed or on
+  disk: per line, the commit, the line's number in that commit and the
+  file's path there; per commit, author, time, subject and whether blame
+  stopped there (a first commit). `browse.LineCounts`: the lines each
+  commit of a file's history added and removed in it, renames followed.
+- The code view's `Margin`: text per line beside the code, unified only,
+  on the first line of each run of one key, dimmed where asked; the code
+  moves right of it. Hovering a run tells the host once
+  (`OnMarginHover`) and colours it; a click on it (`OnMarginClick`) is
+  its own, with the line's number.
+- `cmd/goreview/blame.go`: `b` turns blame on for the files browsed: the
+  file on show's blame is read in the background, once per file and
+  revision, and shown beside it; it follows from file to file while on,
+  and hides over a commit's change and in the review. Runs say hash,
+  day and author; the older half of the file's commits is dimmed; lines
+  changed on disk say "not committed". Hovering a run shows the
+  commit's whole message above the code, in the banner a commit's
+  change has (its body read once per commit: blame gives the subject
+  alone); a click shows its change at that line, its message above, and
+  `Alt+←` comes back.
+- A file's history (`F` on a file) gives each commit's lines added and
+  removed ("+12 -3") before its subject.
+- Help and README updated.
+- Tests: blame (commit, line there, path, author, subject, a first
+  commit, lines not committed), line counts; the margin's layout, hover
+  once per run, clicks; blame in the app: reading, following files,
+  hover, a click to the commit and back, hiding, none in the review;
+  the counts in a file's history.
+- Differed from the plan:
+  - Blame shows beside files browsed, not beside a commit's change.
+  - Dimming is two steps, newer and older half, not a gradient: the
+    theme has two text colours to keep it readable in every theme.
+  - On hover the commit's message shows in the banner above the code,
+    not a tooltip: a whole message is too long for one (asked for on
+    trying it).
+
 ## Design notes
 - Browse is a mode of the app, not a second app: the loader gets a
   "browse" source beside diff arguments and pull requests, so the
@@ -220,3 +257,5 @@ made it, shown as goreview shows a change for review.
   clicked stays picked, since picking the file on show again scrolled
   the list to it, often to the end (top-level files come last).
 - v5 (2026-12-19): phase 2 built.
+- v6 (2026-12-19): phase 3 built; on request, a blame's commit message
+  above the code while its lines are hovered.

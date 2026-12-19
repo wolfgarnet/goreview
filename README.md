@@ -166,7 +166,14 @@ shows its change as a review does, read only, with its message above the
 code; `<` and `>` step to the older and newer commit, `[` `]` and `n` `N`
 through its files and changes, and `Alt+←` goes back to where you were.
 `L` again or Escape returns to the tree. The history is read 300 commits at
-a time; its last line reads more.
+a time; its last line reads more. A file's history also says how many of its
+lines each commit added and removed.
+
+`b` shows who last changed each line beside a file browsed: the commit's
+hash, day and author on the first line of each run, the older half of the
+file's commits dimmed, and "not committed" for lines changed on disk.
+Hovering a run shows the commit's whole message above the code; a click
+shows its change at that line. `b` again hides it; while on, it follows you from file to file.
 
 ## Keys
 

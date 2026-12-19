@@ -385,6 +385,9 @@ func newApp(reviewed *review.Review, codeFace *text.GoTextFace, listFace *text.F
 	result.view.OnActivity = result.openActivity
 	result.view.OnBrowse = result.toggleBrowse
 	result.view.OnHistory = result.openHistory
+	result.view.OnBlame = result.toggleBlame
+	result.view.OnMarginHover = result.hoverBlame
+	result.view.OnMarginClick = result.openBlameCommit
 	result.view.OnProgress = func(file *review.File) {
 		result.list.UpdateEntry(file)
 		result.refreshPackage(file)
@@ -728,6 +731,7 @@ func (app *app) registerPolls() {
 		app.pollViewed,
 		app.pollGroups,
 		app.pollAsk,
+		app.pollBlame,
 	} {
 		app.window.AddPoll(poll)
 	}
@@ -748,6 +752,7 @@ func (app *app) updateWindow(typing bool) {
 	app.fitListWidth()
 	if app.browser != nil {
 		app.syncCommitBanner()
+		app.syncBlame()
 	}
 	// The view's keys pause while typing goes to the note editor, the search
 	// or the question.

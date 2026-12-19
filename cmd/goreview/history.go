@@ -30,6 +30,9 @@ type browseHistory struct {
 	path    string
 	file    bool
 	commits []browse.Commit
+	// counts are, for a file's history, the lines each commit added and
+	// removed in it, by hash.
+	counts map[string][2]int
 	// more says older commits are left to read.
 	more bool
 	list *widget.List
@@ -73,6 +76,10 @@ func (app *app) openHistory(path bool) {
 		return
 	}
 	history := &browseHistory{path: wanted, file: file, commits: commits, more: len(commits) == historyPage, shown: -1}
+	if file {
+		// Without them the history still reads: the counts are a help.
+		history.counts, _ = browse.LineCounts(browser.top, browser.revision, wanted)
+	}
 	history.list = app.kit.List(0,
 		func(entry any) string { return app.historyLabel(history, entry.(*historyRow)) },
 		func(entry any) {
@@ -185,12 +192,20 @@ func (app *app) historyLabel(history *browseHistory, row *historyRow) string {
 	name := string(author) + strings.Repeat(" ", historyAuthor-utf8.RuneCountInString(string(author)))
 	// Names and subjects are anyone's text: what reads as a colour tag
 	// stays text.
+	counted := ""
+	if count, ok := history.counts[commit.Hash]; ok {
+		counted = fmt.Sprintf("%*s ", historyCount, fmt.Sprintf("+%d -%d", count[0], count[1]))
+	}
 	return app.listMark(commit.Short) + " " + commit.When.Format("2006-01-02") + " " +
-		markdown.Text(name, "") + " " + markdown.Text(commit.Subject, "")
+		markdown.Text(name, "") + " " + counted + markdown.Text(commit.Subject, "")
 }
 
-// historyAuthor is the width of the author's column.
-const historyAuthor = 14
+// historyAuthor is the width of the author's column; historyCount that of
+// a file's lines added and removed.
+const (
+	historyAuthor = 14
+	historyCount  = 11
+)
 
 // showHistoryCommit shows a commit's change as a review shows it, read
 // only: the file on show when the commit changed it, the history's file
@@ -289,7 +304,12 @@ func (app *app) stepHistory(direction int) {
 func (app *app) syncCommitBanner() {
 	browser := app.browser
 	commit, shown := browse.Commit{}, false
-	if browser != nil && browser.on && app.view.File() != nil && !app.view.InSource() {
+	switch {
+	case browser == nil || !browser.on:
+	case browser.hovered != nil && app.view.MarginFile() == app.view.File():
+		// The blame's commit under the mouse.
+		commit, shown = *browser.hovered, true
+	case app.view.File() != nil && !app.view.InSource():
 		commit, shown = browser.commitOf[app.view.Review()]
 	}
 	if shown {
