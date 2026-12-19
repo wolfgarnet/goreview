@@ -102,6 +102,9 @@ func (app *app) contextMenu(target codeview.Target) []codeview.MenuItem {
 			ai = append(ai, codeview.MenuItem{Label: quick.Label, Action: func() { app.askNowAbout(asked, quick.Question) }})
 		}
 	}
+	if app.browsing() {
+		notes, ai = nil, nil // browsing reads: no notes, and the AI asks about a review
+	}
 	var items []codeview.MenuItem
 	for _, group := range [][]codeview.MenuItem{notes, ai, navigation, actions} {
 		if len(group) == 0 {

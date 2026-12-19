@@ -3,6 +3,7 @@
 //
 //	goreview [-C dir] [git diff arguments]
 //	goreview [-C dir] pr [-prune] [number | url | branch]
+//	goreview [-C dir] browse [revision]
 //
 // The arguments go to git diff unchanged: none compares the working tree to
 // HEAD (staged work included), "master...HEAD" shows a branch, "HEAD~3" the
@@ -11,6 +12,10 @@
 // pr reviews a GitHub pull request, read through the gh command and fetched
 // into refs/goreview/; with no number, the current branch's. A revision
 // named pr is reached with goreview -- pr.
+//
+// browse shows the repository to read: its files as a tree, at revision
+// or in the working tree, each whole. B switches between it and a review
+// of the uncommitted changes; in a review, B browses what is reviewed.
 //
 // Checks are saved as they are made, in the repository's .git/goreview/,
 // keyed by each change's content: a change that is the same in a later
@@ -54,6 +59,7 @@ import (
 	"github.com/wolfgarnet/pixframe/widgets"
 
 	"github.com/wolfgarnet/goreview/ask"
+	"github.com/wolfgarnet/goreview/browse"
 	"github.com/wolfgarnet/goreview/codeview"
 	"github.com/wolfgarnet/goreview/config"
 	"github.com/wolfgarnet/goreview/export"
@@ -71,6 +77,7 @@ func main() {
 	flag.Usage = func() {
 		fmt.Fprintln(os.Stderr, "usage: goreview [-C dir] [-fontsize n] [-export] [git diff arguments]")
 		fmt.Fprintln(os.Stderr, "       goreview [-C dir] [-fontsize n] [-export] pr [-prune] [number | url | branch]")
+		fmt.Fprintln(os.Stderr, "       goreview [-C dir] [-fontsize n] browse [revision]")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -114,6 +121,16 @@ func main() {
 	// pull is the pull request to review in goreview pr: zero, with the
 	// list open, when the branch has none.
 	var pull *github.Opened
+	// browsed is the revision goreview browse starts at, "" for the
+	// working tree; browsing says it was asked for.
+	browsed, browsing, err := browseArguments(*directory)
+	if err != nil {
+		log.Fatal(err)
+	}
+	if browsing {
+		loader.Arguments = nil // B reviews the uncommitted changes
+		title = "HEAD"
+	}
 	if flag.NArg() > 0 && flag.Arg(0) == "pr" && !afterTerminator() {
 		opened, pruned, err := openPull(*directory, folder, flag.Args()[1:])
 		if err != nil && !(errors.Is(err, github.ErrNoPull) && !*exportOnly) {
@@ -206,6 +223,13 @@ func main() {
 	app.startIndexing(reviewed)
 
 	app.applyChoice()
+	if browsing && !app.startBrowse(browsed, "", 0) {
+		log.Fatal(app.notices.Problem())
+	}
+	if browsing && browsed != "" {
+		app.browser.label = flag.Arg(1)
+		app.applyChoice()
+	}
 	if len(report.Warnings) > 0 {
 		app.notices.SetProblem(strings.Join(report.Warnings, " · "))
 	}
@@ -261,6 +285,8 @@ type app struct {
 	overview *groupOverview
 	// activity shows what the team did over time; nil until first opened.
 	activity *activityView
+	// browser shows the repository to read it; nil until first browsed.
+	browser *browser
 	// popup is where dropdowns open their choices.
 	popup *dropdown.Popup
 	// ghProgram is the gh command run, "" for gh on PATH: tests give a
@@ -354,6 +380,7 @@ func newApp(reviewed *review.Review, codeFace *text.GoTextFace, listFace *text.F
 	}
 	result.view.OnFilesByPackage = result.toggleFilesByPackage
 	result.view.OnActivity = result.openActivity
+	result.view.OnBrowse = result.toggleBrowse
 	result.view.OnProgress = func(file *review.File) {
 		result.list.UpdateEntry(file)
 		result.refreshPackage(file)
@@ -497,7 +524,15 @@ func (app *app) showReview(reviewed *review.Review) {
 	app.resetAsk() // the change it was about may be gone
 	app.setEntries(reviewed)
 	app.forgetPlaces()
-	app.view.SetReview(reviewed)
+	if app.browsing() {
+		// The review changed under browsing, as when its pull request is
+		// found: the file browsed stays on show.
+		browsed := app.view.Place()
+		app.view.SetReview(reviewed)
+		app.view.Restore(browsed)
+	} else {
+		app.view.SetReview(reviewed)
+	}
 	if app.pull != nil {
 		app.placeDiscussion()
 	}
@@ -520,8 +555,8 @@ func (app *app) newFileList(face *text.Face) *widget.List {
 			return app.listedFileLabel(entry.(*review.File), app.listMark)
 		},
 		func(entry any) {
-			if app.following {
-				return
+			if app.following || app.browsing() {
+				return // hidden while browsing: only a selection the code made comes
 			}
 			if row, ok := entry.(*groupRow); ok {
 				app.pickGroupRow(row)
@@ -706,6 +741,29 @@ func (app *app) updateWindow(typing bool) {
 	// The view's keys pause while typing goes to the note editor, the search
 	// or the question.
 	app.view.Suspended = typing
+}
+
+// browseArguments reads goreview browse [revision]: the commit to
+// browse, "" for the working tree, and whether browse was asked for.
+func browseArguments(directory string) (string, bool, error) {
+	if flag.NArg() == 0 || flag.Arg(0) != "browse" || afterTerminator() {
+		return "", false, nil
+	}
+	if flag.NArg() > 2 {
+		return "", false, errors.New("goreview browse takes one revision at most")
+	}
+	if flag.NArg() == 1 {
+		return "", true, nil
+	}
+	top, err := browse.Top(directory)
+	if err != nil {
+		return "", false, fmt.Errorf("goreview browse: %w", err)
+	}
+	hash, err := browse.Resolve(top, flag.Arg(1))
+	if err != nil {
+		return "", false, fmt.Errorf("goreview browse %s: %w", flag.Arg(1), err)
+	}
+	return hash, true, nil
 }
 
 // afterTerminator says whether the arguments came after --, so a revision

@@ -94,3 +94,17 @@ func TestActionsRun(t *testing.T) {
 	assert.True(t, view.file.Checked[0])
 	assert.Equal(t, 1, view.current)
 }
+
+func TestBrowsingActions(t *testing.T) {
+	view := hookedView(t)
+	view.OnBrowse = func() {}
+	assert.True(t, actionKeys(view.Actions())["B"], "B browses from the review")
+	view.Browsing = true
+	keys := actionKeys(view.Actions())
+	for _, key := range []string{"n", "u", "x", "space", "c", "a", "m", "r", "<", "]", "g", "ctrl+s"} {
+		assert.False(t, keys[key], "%s reviews: off while browsing", key)
+	}
+	for _, key := range []string{"/", "alt+←", "home", "B"} {
+		assert.True(t, keys[key], "%s reads: on while browsing", key)
+	}
+}

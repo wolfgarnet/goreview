@@ -61,6 +61,13 @@ var keySections = []help.Section{
 		{Key: "- / +", Does: "broader / finer groups"},
 		{Key: "o", Does: "an overview of the groups: their changes, lines and checks"},
 	}},
+	{Name: "Browsing", Keys: []help.Key{
+		{Key: "B", Does: "browse the repository at what is reviewed, at the file and line on show; again, back to the review as left"},
+		{Key: "click a folder / file", Does: "in the tree: fold or unfold it / show it whole"},
+		{Key: "shift shift", Does: "find a file and show it, its folders unfolded"},
+		{Key: "alt+← / alt+→", Does: "back / forward between the files shown"},
+		{Key: "ctrl+click", Does: "go to a definition, in the working tree only"},
+	}},
 	{Name: "Activity", Keys: []help.Key{
 		{Key: "A", Does: "what the team did over time: commits, lines, files, active days, pull requests and reviews per person"},
 		{Key: "m / r / b", Does: "the next measure / range / period: by day, week or month"},

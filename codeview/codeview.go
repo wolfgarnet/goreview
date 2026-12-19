@@ -187,6 +187,14 @@ type CodeView struct {
 	OnFilesByPackage func()
 	// OnActivity is A, showing what the team did over time.
 	OnActivity func()
+	// OnBrowse is B, switching between reviewing and browsing the
+	// repository.
+	OnBrowse func()
+	// Browsing turns the review's keys off: the files shown are read, not
+	// reviewed. SourceTag, when set, is what the header says of a file
+	// outside the diff in place of "not in the diff".
+	Browsing  bool
+	SourceTag string
 	// Stepper, when set, steps between changes in its own order: n, N, u,
 	// Space and x ask it first, and step through the files only when it
 	// reports false.
@@ -773,7 +781,9 @@ func (view *CodeView) Update(updateObject *widget.UpdateObject) {
 	if !view.Suspended && view.handleFileless() {
 		return
 	}
-	view.handlePullListKey()
+	if !view.Browsing {
+		view.handlePullListKey()
+	}
 	if view.file == nil {
 		return
 	}
@@ -786,8 +796,10 @@ func (view *CodeView) Update(updateObject *widget.UpdateObject) {
 	} else if view.file.NoteCount() > 0 && view.wrapColumns() != view.noteColumns {
 		view.rebuildRows() // the view was resized: rewrap the notes
 	}
-	view.handleNoteKey()
-	view.handleAskKey()
+	if !view.Browsing {
+		view.handleNoteKey()
+		view.handleAskKey()
+	}
 	if !view.Suspended {
 		view.handleKeys()
 	}
@@ -805,6 +817,13 @@ func (view *CodeView) Update(updateObject *widget.UpdateObject) {
 // before the check for a file: a commit with nothing to show must not trap
 // the reviewer in it. It reports whether the commit changed.
 func (view *CodeView) handleFileless() bool {
+	if typed('B') && view.OnBrowse != nil {
+		view.OnBrowse()
+		return true
+	}
+	if view.Browsing {
+		return false
+	}
 	switch {
 	case typed('r') && view.OnReload != nil:
 		view.OnReload()
@@ -836,6 +855,10 @@ func (view *CodeView) handleKeys() {
 	// review keys: Ctrl+X must not mark a change reviewed.
 	// + and - are matched by character: they sit on different keys per
 	// layout.
+	if view.Browsing {
+		view.handleBrowseKeys(shift, page)
+		return
+	}
 	if view.OnGroupZoom != nil && (typed('-') || typed('+')) {
 		view.OnGroupZoom(map[bool]int{true: -1, false: 1}[typed('-')])
 		return
@@ -1692,7 +1715,10 @@ func (view *CodeView) drawHeader(screen *ebiten.Image, geometry layout) {
 		x += text.Advance(view.scope, view.face) + 2*view.characterWidth
 	}
 	if view.InSource() {
-		const tag = "not in the diff"
+		tag := "not in the diff"
+		if view.SourceTag != "" {
+			tag = view.SourceTag
+		}
 		view.drawText(screen, tag, x, top, view.theme.Fresh, text.AlignStart)
 		x += text.Advance(tag, view.face) - 2*view.characterWidth
 	} else {

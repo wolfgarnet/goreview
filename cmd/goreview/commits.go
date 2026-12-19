@@ -66,7 +66,7 @@ func (app *app) newCommitPicker(face *text.Face) {
 	picker.list = app.kit.List(0,
 		func(entry any) string { return entry.(*pickerEntry).text(app.listMark) },
 		func(entry any) {
-			if picker.following {
+			if picker.following || app.browsing() {
 				return
 			}
 			for index, candidate := range picker.entries {
@@ -262,6 +262,11 @@ func (app *app) applyChoice() {
 	if picker.choice > 0 && picker.choice < len(picker.entries) {
 		entry := picker.entries[picker.choice].(*pickerEntry)
 		app.title, short = entry.title, entry.short
+	}
+	if app.browsing() {
+		app.view.SetScope("")
+		ebiten.SetWindowTitle("goreview browse " + app.browser.name())
+		return
 	}
 	app.view.SetScope(short)
 	ebiten.SetWindowTitle("goreview " + strings.TrimSpace(app.title))

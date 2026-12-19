@@ -32,6 +32,7 @@ ask/           AI agent profiles, runner and prompts
 groups/        changes grouped by what they do: prompt, answer, folders
 activity/      what a team did: commits per person and period, for charts
 github/        pull requests through gh: read, fetch, worktree
+browse/        a repository's files at a revision, as a tree, to read
 syntax/        highlighting: Go and JSON our own, the rest through chroma
 themes/        goreview's colours on top of pixframe/look; the built-in themes
 sample.go      embeds goreview.sample.yaml for the settings' comments

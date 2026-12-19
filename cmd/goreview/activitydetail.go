@@ -128,6 +128,9 @@ func (app *app) cantOpen(title string, why string, command string) {
 // closeActivity closes the activity and the details over it.
 func (app *app) closeActivity() {
 	app.details.CloseAll()
+	if app.browsing() {
+		app.stopBrowse() // what opens is reviewed
+	}
 	if app.activity != nil {
 		app.activity.open = false
 	}

@@ -185,6 +185,11 @@ func (app *app) pollIndex() {
 // navigate answers a Ctrl+click: the definition, or the references.
 func (app *app) navigate(request codeview.Request) {
 	navigator := app.navigator
+	if app.browsing() && app.browser.revision != "" {
+		// The index reads the files on disk, not those of another commit.
+		app.notices.Notify("Go navigation works in the working tree: run goreview browse to browse it")
+		return
+	}
 	if navigator.index == nil {
 		message := navigator.unavailable
 		switch {
@@ -231,6 +236,9 @@ func (app *app) hover(request codeview.Request) (int, int, bool) {
 // jump shows a location, remembering where the view was for going back: in
 // the review when the file is in the diff, else the file read-only.
 func (app *app) jump(location navigate.Location) bool {
+	if app.browsing() {
+		return app.browseJump(location)
+	}
 	navigator := app.navigator
 	place := app.view.Place()
 	for index, file := range app.view.Review().Files {

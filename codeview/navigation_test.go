@@ -3,6 +3,7 @@ package codeview
 import (
 	"bytes"
 	"image"
+	"strings"
 	"testing"
 
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
@@ -246,4 +247,19 @@ func TestToggleCurrent(t *testing.T) {
 			assert.Equal(t, testCase.want, position{view.fileIndex, view.current})
 		})
 	}
+}
+
+func TestShowSourceTop(t *testing.T) {
+	view := newTestView(t, "+")
+	view.SetLocation(image.Rect(0, 0, 800, 200))
+	lines := make([]string, 200)
+	for index := range lines {
+		lines[index] = "line"
+	}
+	source := review.Source("long.go", strings.Join(lines, "\n"))
+	view.ShowSourceTop(source, 120)
+	assert.True(t, view.InSource())
+	assert.Equal(t, 120, view.TopLine(), "the line asked for at the top")
+	view.ShowSourceTop(source, 999)
+	assert.Equal(t, 120, view.TopLine(), "a line past the end: the view stays")
 }

@@ -259,6 +259,10 @@ func (app *app) fileEntry(section string, path string, inReview bool, positions 
 // openFile shows a file: the review's at its top, else as navigation opens
 // one at the head.
 func (app *app) openFile(path string) {
+	if app.browsing() {
+		app.browseFile(path, 0, true)
+		return
+	}
 	for index, file := range app.view.Review().Files {
 		if file.Diff.Path() == path {
 			app.pushPlace(app.view.Place())

@@ -15,6 +15,9 @@ func (view *CodeView) Actions() []pixframe.Action {
 	hasFile := view.file != nil
 	inFocus := hasFile && view.current >= 0
 	selected := hasFile && !view.selection.Empty()
+	if view.Browsing {
+		return view.browseActions(hasFile, selected)
+	}
 
 	add(hasFile, "Next change", "n", func() { view.StepChange(1) })
 	add(hasFile, "Previous change", "N", func() { view.StepChange(-1) })
@@ -47,6 +50,7 @@ func (view *CodeView) Actions() []pixframe.Action {
 	add(view.OnGroups != nil, "Group changes by what they do (AI)", "G", func() { view.OnGroups(true) })
 	add(view.OnActivity != nil, "Activity: who did what, over time", "A", view.OnActivity)
 	add(view.OnFilesByPackage != nil, "List files by package or in one list", "P", view.OnFilesByPackage)
+	add(view.OnBrowse != nil, "Browse the repository", "B", view.OnBrowse)
 	add(view.OnGroupOverview != nil, "Overview of the groups", "o", view.OnGroupOverview)
 	add(view.OnGroupZoom != nil, "Broader groups (zoom out)", "-", func() { view.OnGroupZoom(-1) })
 	add(view.OnGroupZoom != nil, "Finer groups (zoom in)", "+", func() { view.OnGroupZoom(1) })
@@ -59,6 +63,28 @@ func (view *CodeView) Actions() []pixframe.Action {
 	add(view.OnStepThread != nil, "Next unresolved thread", ".", func() { view.OnStepThread(1) })
 	add(view.OnStepThread != nil, "Previous unresolved thread", ",", func() { view.OnStepThread(-1) })
 	add(view.OnSendReview != nil, "Send the review", "ctrl+s", view.OnSendReview)
+	return actions
+}
+
+// browseActions are the actions while browsing: no review.
+func (view *CodeView) browseActions(hasFile bool, selected bool) []pixframe.Action {
+	var actions []pixframe.Action
+	collect := func(possible bool, name string, key string, run func()) {
+		if possible {
+			actions = append(actions, pixframe.Action{Name: name, Key: key, Run: run})
+		}
+	}
+	collect(hasFile, "Go to the top of the file", "home", view.ScrollToTop)
+	collect(hasFile, "Go to the end of the file", "end", view.ScrollToEnd)
+	collect(hasFile && view.OnFind != nil, "Find in this file", "/", view.OnFind)
+	searched := view.search != "" || view.lastSearch != ""
+	collect(hasFile && searched, "Find next", "F3", func() { view.FindAgain(1) })
+	collect(hasFile && searched, "Find previous", "shift+F3", func() { view.FindAgain(-1) })
+	collect(view.OnBack != nil, "Go back", "alt+←", view.OnBack)
+	collect(view.OnForward != nil, "Go forward", "alt+→", view.OnForward)
+	collect(selected && view.OnCopy != nil, "Copy the selection", "ctrl+c", view.copy)
+	collect(view.OnActivity != nil, "Activity: who did what, over time", "A", view.OnActivity)
+	collect(view.OnBrowse != nil, "Back to the review", "B", view.OnBrowse)
 	return actions
 }
 

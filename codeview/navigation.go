@@ -160,6 +160,35 @@ func (view *CodeView) ShowSource(file *review.File) {
 	view.showFile(file)
 }
 
+// ShowSourceTop shows a file outside the diff with line (1-based) at the
+// top, as it was in the file left.
+func (view *CodeView) ShowSourceTop(file *review.File, line int) {
+	if view.file != file {
+		view.ShowSource(file)
+	}
+	index := LineOfNew(view.file.Diff.Lines, line)
+	if index < 0 {
+		return
+	}
+	view.scrollTarget = view.clampScroll(float64(view.rowOfLine(index)))
+	view.scroll = view.scrollTarget
+}
+
+// TopLine is the new line number of the first line at the top of the
+// view, 0 when there is none.
+func (view *CodeView) TopLine() int {
+	if view.file == nil {
+		return 0
+	}
+	for index := max(0, int(view.scroll)); index < len(view.rows); index++ {
+		line := view.rows[index].AnyLine()
+		if line >= 0 && line < len(view.file.Diff.Lines) && view.file.Diff.Lines[line].Kind != diff.Removed {
+			return view.file.Diff.Lines[line].New
+		}
+	}
+	return 0
+}
+
 // returnToReview goes back to the review file left for a source file.
 func (view *CodeView) returnToReview() {
 	if view.InSource() {

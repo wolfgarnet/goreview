@@ -143,6 +143,22 @@ in `.git/goreview/pr/<n>/`. `pr -prune` removes the worktrees and refs of
 pull requests that are no longer open. A revision named `pr` is reached with
 `goreview -- pr`.
 
+## Browse
+
+`goreview browse [revision]` opens the repository to read it, not to
+review: its files as a tree on the left, every folder folded, and
+a file whole on the right. A click on a folder folds or unfolds it, on a
+file shows it. Without a revision it shows the working tree, as on disk;
+with one, that commit's files. `Shift Shift` finds a file and shows it;
+`Alt+←` and `Alt+→` go between the files shown. Checks, notes and the
+other review keys are off; Go navigation works in the working tree.
+
+`B` switches between reviewing and browsing in the same window. From a
+review it browses what you review (the commit picked, the range's last
+commit, or the working tree when the review holds uncommitted changes), at
+the file and line on show; `B` again returns to the review as you left it.
+Started as `goreview browse`, `B` reviews the uncommitted changes.
+
 ## Keys
 
 **Anything, by name.** Tap `Shift` twice to open a box over the code that
@@ -187,6 +203,7 @@ note on the change" without a change in focus.
 | `t` | open or close every thread and check message in the file |
 | `Ctrl+S` | send your notes to the pull request as a review (in `goreview pr`) |
 | `<` / `>` | review the previous / next commit of the range (see below) |
+| `B` | browse the repository at what you review, and back (see Browse) |
 | `/` or `Ctrl+F` | search this file: matches highlight as you type; Enter / Shift+Enter step through them |
 | `F3` / `Shift+F3` | next / previous match — also after the search is closed, bringing the last query back |
 | `Ctrl`+click | go to the definition (Go code); holding Ctrl underlines what can be clicked |

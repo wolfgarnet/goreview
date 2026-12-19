@@ -1,0 +1,140 @@
+package browse
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// repository makes a throwaway repository with one commit, then changes
+// the working tree after it.
+func repository(t *testing.T) (string, string) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+	top := t.TempDir()
+	run := func(arguments ...string) string {
+		command := exec.Command("git", arguments...)
+		command.Dir = top
+		command.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_AUTHOR_NAME=Ada", "GIT_AUTHOR_EMAIL=ada@example.com",
+			"GIT_COMMITTER_NAME=Ada", "GIT_COMMITTER_EMAIL=ada@example.com")
+		output, err := command.CombinedOutput()
+		require.NoError(t, err, string(output))
+		return strings.TrimSpace(string(output))
+	}
+	write := func(path string, content string) {
+		full := filepath.Join(top, filepath.FromSlash(path))
+		require.NoError(t, os.MkdirAll(filepath.Dir(full), 0o755))
+		require.NoError(t, os.WriteFile(full, []byte(content), 0o644))
+	}
+	run("init", "-q")
+	write("README.md", "# hello\n")
+	write("cmd/tool/main.go", "package main\n")
+	write("gone.txt", "soon gone\n")
+	write(".gitignore", "*.log\n")
+	run("add", ".")
+	run("commit", "-qm", "First")
+	commit := run("rev-parse", "HEAD")
+	write("new.go", "package new\n")
+	write("debug.log", "ignored\n")
+	write("README.md", "# hello again\n")
+	require.NoError(t, os.Remove(filepath.Join(top, "gone.txt")))
+	return top, commit
+}
+
+func TestFiles(t *testing.T) {
+	top, commit := repository(t)
+	tests := []struct {
+		name     string
+		revision string
+		want     []string
+	}{
+		{name: "the working tree: untracked in, ignored and deleted out", revision: "", want: []string{".gitignore", "README.md", "cmd/tool/main.go", "new.go"}},
+		{name: "a commit", revision: commit, want: []string{".gitignore", "README.md", "cmd/tool/main.go", "gone.txt"}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			files, err := Files(top, test.revision)
+			require.NoError(t, err)
+			assert.Equal(t, test.want, files)
+		})
+	}
+}
+
+func TestRead(t *testing.T) {
+	top, commit := repository(t)
+	content, err := Read(top, "", "README.md")
+	require.NoError(t, err)
+	assert.Equal(t, "# hello again\n", content, "the working tree: as on disk")
+	content, err = Read(top, commit, "README.md")
+	require.NoError(t, err)
+	assert.Equal(t, "# hello\n", content, "a commit: as committed")
+	_, err = Read(top, commit, "new.go")
+	assert.Error(t, err, "not in that commit")
+}
+
+func TestResolve(t *testing.T) {
+	top, commit := repository(t)
+	hash, err := Resolve(top, "HEAD")
+	require.NoError(t, err)
+	assert.Equal(t, commit, hash)
+	_, err = Resolve(top, "nonsense")
+	assert.Error(t, err)
+	found, err := Top(filepath.Join(top, "cmd"))
+	require.NoError(t, err)
+	resolved, _ := filepath.EvalSymlinks(top)
+	assert.Equal(t, resolved, found, "from a folder inside, the top")
+}
+
+// labels are rows as text: set in by depth, folders with their fold.
+func labels(rows []Row) []string {
+	var lines []string
+	for _, row := range rows {
+		line := strings.Repeat("  ", row.Depth) + row.Name
+		if row.Folder {
+			line += map[bool]string{true: "/ open", false: "/"}[row.Open]
+		}
+		lines = append(lines, line)
+	}
+	return lines
+}
+
+func TestTree(t *testing.T) {
+	tree := NewTree([]string{"b.go", "A.md", "cmd/goreview/main.go", "cmd/goreview/help.go", "docs/x/spec.md", "docs/y.md", "zeta/z.go"})
+	assert.Equal(t, []string{
+		"cmd/goreview/",
+		"docs/",
+		"zeta/",
+		"A.md",
+		"b.go",
+	}, labels(tree.Rows()), "every folder folded; folders first, by name, case aside; a folder holding one folder is one line")
+
+	tree.Toggle("cmd/goreview")
+	tree.Toggle("docs")
+	tree.Toggle("docs/x")
+	assert.Equal(t, []string{
+		"cmd/goreview/ open",
+		"  help.go",
+		"  main.go",
+		"docs/ open",
+		"  x/ open",
+		"    spec.md",
+		"  y.md",
+		"zeta/",
+		"A.md",
+		"b.go",
+	}, labels(tree.Rows()))
+	tree.Toggle("docs")
+	assert.NotContains(t, labels(tree.Rows()), "  y.md", "folded again")
+
+	assert.True(t, tree.Reveal("zeta/z.go"), "a file's folders unfold")
+	assert.Contains(t, labels(tree.Rows()), "  z.go")
+	assert.False(t, tree.Reveal("cmd/missing.go"))
+	assert.False(t, tree.Reveal("nowhere/file.go"))
+	assert.True(t, tree.Reveal("A.md"), "a file at the top")
+}

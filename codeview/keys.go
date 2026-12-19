@@ -81,3 +81,51 @@ func heldKeys() []ebiten.Key {
 	}
 	return held
 }
+
+// handleBrowseKeys are the keys while browsing: moving, finding, going
+// back and forward, copying. What reviews (checks, notes, steps between
+// changes and files) is off.
+func (view *CodeView) handleBrowseKeys(shift bool, page float64) {
+	alt := ebiten.IsKeyPressed(ebiten.KeyAlt)
+	switch {
+	case typed('/') && view.OnFind != nil:
+		view.OnFind()
+	case inpututil.IsKeyJustPressed(ebiten.KeyF3) && shift:
+		view.FindAgain(-1)
+	case inpututil.IsKeyJustPressed(ebiten.KeyF3):
+		view.FindAgain(1)
+	case inpututil.IsKeyJustPressed(ebiten.KeyBackspace), alt && inpututil.IsKeyJustPressed(ebiten.KeyArrowLeft):
+		if view.OnBack != nil {
+			view.OnBack()
+		}
+	case alt && inpututil.IsKeyJustPressed(ebiten.KeyArrowRight):
+		if view.OnForward != nil {
+			view.OnForward()
+		}
+	case controlPressed():
+		if inpututil.IsKeyJustPressed(ebiten.KeyF) && view.OnFind != nil {
+			view.OnFind()
+		}
+		if inpututil.IsKeyJustPressed(ebiten.KeyC) {
+			view.copy()
+		}
+	case repeating(ebiten.KeyJ), repeating(ebiten.KeyArrowDown):
+		view.scrollTarget += 2
+	case repeating(ebiten.KeyK), repeating(ebiten.KeyArrowUp):
+		view.scrollTarget -= 2
+	case repeating(ebiten.KeyPageDown):
+		view.scrollTarget += page
+	case repeating(ebiten.KeyPageUp):
+		view.scrollTarget -= page
+	case inpututil.IsKeyJustPressed(ebiten.KeyHome):
+		view.ScrollToTop()
+	case inpututil.IsKeyJustPressed(ebiten.KeyEnd):
+		view.ScrollToEnd()
+	case repeating(ebiten.KeyH), repeating(ebiten.KeyArrowLeft):
+		view.scrollColumn -= 4
+	case repeating(ebiten.KeyL), repeating(ebiten.KeyArrowRight):
+		view.scrollColumn += 4
+	case typed('A') && view.OnActivity != nil:
+		view.OnActivity()
+	}
+}
