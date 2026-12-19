@@ -33,6 +33,9 @@ const groupProgress = 8
 // else by folder, in the file list, and the selected group's summary above
 // the code.
 type grouper struct {
+	// docs are the documents the grouping names for the agent to read
+	// first, said on its progress screen.
+	docs []ask.Doc
 	// set is the groups in use; agent says an agent made them.
 	set   groups.Set
 	nodes []*groups.Node
@@ -572,7 +575,11 @@ func (app *app) startGrouping() {
 			app.notices.Notify("Grouping goes on: the line above the list says how far it is · Escape stops it")
 		},
 		Detail: func() string {
-			return app.groupingActivity() + "\nEnter keeps reviewing while it works · Escape stops it"
+			detail := app.groupingActivity() + "\nEnter keeps reviewing while it works · Escape stops it"
+			if docs := grouper.docs; len(docs) > 0 {
+				detail += "\n\n" + docsNotice(docs)
+			}
+			return detail
 		},
 	})
 }
@@ -593,12 +600,13 @@ func (app *app) groupingActivity() string {
 // groupsRequest is what the agent is told besides the changes.
 func (app *app) groupsRequest() groups.Request {
 	settings := app.settings.AI.Groups
+	app.grouper.docs = app.relevantDocs("")
 	request := groups.Request{
 		Instructions: settings.Prompt,
 		Reviewing:    app.title,
 		Pull:         app.pullBackground(),
 		Commits:      app.commitMessages(),
-		Docs:         ask.DocsText(app.relevantDocs("")),
+		Docs:         ask.DocsText(app.grouper.docs),
 		MaxDiffLines: settings.MaxDiffLines,
 		MaxPrompt:    settings.MaxPrompt,
 		Unit:         app.unitName,

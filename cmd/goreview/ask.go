@@ -109,6 +109,16 @@ func (app *app) renderAsk() {
 	panel.area.SetText(strings.Join(parts, "\n\n"))
 }
 
+// docsNotice says which documents a question names for the agent to read
+// first, each with why.
+func docsNotice(docs []ask.Doc) string {
+	lines := []string{"Documents named for the agent to read first:"}
+	for _, doc := range docs {
+		lines = append(lines, "  "+doc.Path+" ("+doc.Why+")")
+	}
+	return strings.Join(lines, "\n")
+}
+
 // clearAsk empties the conversation on show.
 func (app *app) clearAsk() {
 	app.asker.transcript = nil
@@ -274,6 +284,9 @@ func (app *app) submitQuestion(question string) {
 	}
 	panel.input.SetText("")
 	app.askWrite(questionPart, question)
+	if len(panel.turns) == 0 && len(panel.target.context.Docs) > 0 {
+		app.askWrite(noticePart, docsNotice(panel.target.context.Docs))
+	}
 	app.renderAsk()
 
 	ctx, cancel := context.WithCancel(context.Background())

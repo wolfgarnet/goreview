@@ -297,6 +297,11 @@ func TestAskNamesTheDocuments(t *testing.T) {
 	prompt := application.asker.turns[0].Answer
 	assert.Contains(t, prompt, "- README.md (beside the code asked about)\n")
 	assert.NotContains(t, prompt, "docs/a/spec.md", "a is too short a word to name a topic")
+	var shown []string
+	for _, part := range application.asker.transcript {
+		shown = append(shown, part.text)
+	}
+	assert.Contains(t, shown, "Documents named for the agent to read first:\n  README.md (beside the code asked about)", "the panel says which, under the question")
 
 	application.settings.AI.Docs.Most = 0
 	application.resetAsk()

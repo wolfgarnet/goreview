@@ -320,7 +320,9 @@ agent to read before it answers: those changed under review, those the
 commit messages or pull request name, those beside the code asked about,
 those on its topic (`docs/browse/` for `browse/tree.go`, or for a word of
 the commit messages), and those beside the other changes. Only their paths
-go in the prompt, at most six. `ai.docs.patterns` says which files are
+go in the prompt, at most six. The Ask panel lists them under your first
+question, each with why it was picked; grouping lists them on its progress
+screen. `ai.docs.patterns` says which files are
 documents, `ai.docs.most` how many are named; 0 names none.
 
 Right-click a change for a menu: **Explain this change** asks at once, **Ask
