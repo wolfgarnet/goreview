@@ -119,6 +119,9 @@ func (shown activityRange) noun() string {
 // activityRead is the history read for a range, or why it couldn't be.
 type activityRead struct {
 	rangeValue string
+	// generation is the view's when the read began: one begun before the
+	// people changed is dropped.
+	generation int
 	commits    []activity.Commit
 	err        error
 }
@@ -142,10 +145,12 @@ type activityView struct {
 	chart   *chart.View
 	people  *widget.List
 	badge   badge
-	measure *dropdown.Dropdown
-	span    *widgets.Segmented
-	by      *widgets.Segmented
-	open    bool
+	// generation counts the changes to the people while open.
+	generation int
+	measure    *dropdown.Dropdown
+	span       *widgets.Segmented
+	by         *widgets.Segmented
+	open       bool
 	// opening says it opened this tick, so the key that opened it doesn't
 	// close it.
 	opening bool
@@ -254,7 +259,7 @@ func (app *app) openActivity() {
 		view.status,
 		view.chart,
 		peopleBox,
-		line("m measure · r range · b by day, week or month · s sort · t numbers · ← → ↑ ↓ pick, Enter or a click on a bar says what was done · a click on a person shows only them · A or Escape closes"),
+		line("m measure · r range · b by day, week or month · s sort · t numbers · ← → ↑ ↓ pick, Enter or a click on a bar says what was done · a click on a person shows only them, a right-click says who they are · A or Escape closes"),
 	)
 	view.ui = app.kit.WindowModal(view.page)
 	view.open, view.opening = true, true
@@ -390,9 +395,10 @@ func (app *app) readActivity(shown activityRange) {
 	since := shown.since(view.now)
 	aliases := view.aliases
 	byAddress := app.settings.Activity.ByAddress
+	generation := view.generation
 	results := view.results
 	go func() {
-		read := &activityRead{rangeValue: shown.key()}
+		read := &activityRead{rangeValue: shown.key(), generation: generation}
 		commits, err := activity.Read(directory, activity.Options{
 			Since:     since,
 			Aliases:   aliases,
@@ -428,6 +434,9 @@ func (app *app) pollActivity() {
 	for {
 		select {
 		case read := <-view.results:
+			if read.generation != view.generation {
+				continue // read with the people as they were
+			}
 			view.read[read.rangeValue] = read
 			delete(view.reading, read.rangeValue)
 			if read.rangeValue == app.activityRange().key() {
@@ -476,6 +485,11 @@ func (app *app) updateActivity() {
 	}
 	view.ui.Update()
 	app.trackBadge(cursor)
+	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonRight) {
+		if person := app.personAt(cursor); person >= 0 {
+			app.askWhoIs(person)
+		}
+	}
 }
 
 // drawActivity draws the activity over the window.

@@ -260,3 +260,9 @@ Per person, per period:
   repository, and a copy saved to one repository's private file went
   over the user's list there, older names and all. A file over the one
   edited that sets its own list is named, with a button to remove it.
+- v13 (2026-12-20): a right-click on a person in the legend or the list
+  asks who they are: one of the people set, or a person of their own by
+  a name. Their addresses as shown and written (a GitHub account, its
+  `@login`) go there, taken from whoever had them; one left with none was
+  this person and goes. Saved to the user's settings; the history is
+  read again with them.

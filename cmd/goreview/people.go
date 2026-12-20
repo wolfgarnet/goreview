@@ -52,6 +52,15 @@ func newPeopleList(value map[string][]string) *peopleList {
 	return list
 }
 
+// clone is a copy to change without changing the list.
+func (list *peopleList) clone() *peopleList {
+	copied := &peopleList{}
+	for _, entry := range list.people {
+		copied.people = append(copied.people, person{name: entry.name, addresses: slices.Clone(entry.addresses)})
+	}
+	return copied
+}
+
 func (list *peopleList) sort() {
 	slices.SortFunc(list.people, func(first person, second person) int {
 		return strings.Compare(strings.ToLower(first.name), strings.ToLower(second.name))

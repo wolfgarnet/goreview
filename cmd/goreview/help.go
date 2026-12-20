@@ -85,6 +85,8 @@ var keySections = []help.Section{
 		{Key: "click a person", Does: "show only them in the chart; again, everyone"},
 		{Key: "s, click a column's name", Does: "sort the people by the next column / by that one; again, the other way"},
 		{Key: "click a name", Does: "in the legend: hide or show that person"},
+		{Key: "rest on a person", Does: "their name and address, and what else they wrote as"},
+		{Key: "right-click a person", Does: "say who they are: one of the people set, or their own, by a name; kept in your settings"},
 		{Key: "esc or A", Does: "close"},
 	}},
 	{Name: "Group overview", Keys: []help.Key{

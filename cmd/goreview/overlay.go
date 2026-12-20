@@ -30,7 +30,6 @@ func (app *app) registerOverlays() {
 		Draw:    app.drawSettingModal,
 		TextBox: func(point stdimage.Point) bool { return widgets.TextBoxAt(app.settingModal.ui.Container, point) },
 	})
-	app.valuePrompt.Register(window) // a name or an address, over the setting modal
 	window.AddOverlay(pixframe.Overlay{
 		Open:   app.groupOverviewOpen,
 		Update: app.updateGroupOverview,
@@ -47,6 +46,8 @@ func (app *app) registerOverlays() {
 			return app.activity.chart.CursorAt(point)
 		},
 	})
+	// A name or an address, over the setting modal or the activity.
+	app.valuePrompt.Register(window)
 	app.popup.Register(window) // the activity's measure opens over it
 	app.helpPage.Register(window)
 	window.AddOverlay(pixframe.Overlay{
