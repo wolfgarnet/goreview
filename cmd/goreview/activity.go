@@ -150,7 +150,9 @@ type activityView struct {
 	measure    *dropdown.Dropdown
 	span       *widgets.Segmented
 	by         *widgets.Segmented
-	open       bool
+	// layout puts each period's people stacked or side by side.
+	layout *widgets.Segmented
+	open   bool
 	// opening says it opened this tick, so the key that opened it doesn't
 	// close it.
 	opening bool
@@ -221,13 +223,16 @@ func (app *app) openActivity() {
 		periods = append(periods, widgets.Choice{Label: period.label, Value: period.value})
 	}
 	view.by = app.kit.Segmented(periods, activityDefaultPeriod, func(string) { app.showActivity() })
+	view.layout = app.kit.Segmented([]widgets.Choice{
+		{Label: "stacked", Value: layoutStacked}, {Label: "side by side", Value: layoutSideBySide},
+	}, layoutStacked, func(string) { app.showActivity() })
 	switches := widget.NewContainer(widget.ContainerOpts.Layout(widget.NewGridLayout(
-		widget.GridLayoutOpts.Columns(4),
-		widget.GridLayoutOpts.Stretch([]bool{true, false, false, false}, []bool{false}),
+		widget.GridLayoutOpts.Columns(5),
+		widget.GridLayoutOpts.Stretch([]bool{true, false, false, false, false}, []bool{false}),
 		widget.GridLayoutOpts.Spacing(int(12*scale), 0),
 		widget.GridLayoutOpts.Padding(&widget.Insets{Left: int(widgets.EntryPadding * scale), Right: int(widgets.EntryPadding * scale), Top: int(6 * scale), Bottom: int(2 * scale)}),
 	)))
-	switches.AddChild(view.heading, view.measure.Button(), view.span.Container(), view.by.Container())
+	switches.AddChild(view.heading, view.measure.Button(), view.span.Container(), view.by.Container(), view.layout.Container())
 
 	view.chart = chart.New(app.kit)
 	view.chart.Still = true // switching measures redraws at once
@@ -259,7 +264,7 @@ func (app *app) openActivity() {
 		view.status,
 		view.chart,
 		peopleBox,
-		line("m measure · r range · b by day, week or month · s sort · t numbers · ← → ↑ ↓ pick, Enter or a click on a bar says what was done · a click on a person shows only them, a right-click says who they are · A or Escape closes"),
+		line("m measure · r range · b by day, week or month · g stacked or side by side · s sort · t numbers · ← → ↑ ↓ pick, Enter or a click on a bar says what was done · a click on a person shows only them, a right-click says who they are · A or Escape closes"),
 	)
 	view.ui = app.kit.WindowModal(view.page)
 	view.open, view.opening = true, true
@@ -301,7 +306,12 @@ func (app *app) showActivity() {
 	measure := pickedMeasure(view.measure.Value())
 	view.status.Label = activityStatus(read, pulls, summary, shown)
 	view.heading.Label = "Activity · HEAD"
-	view.chart.SetChart(activityChart(summary, measure, shown, view.now))
+	made := activityChart(summary, measure, shown, view.now)
+	if view.layout.Value() == layoutSideBySide {
+		// Each person's bar of their own, named under it.
+		made.Kind, made.BarNames = chart.Bars, true
+	}
+	view.chart.SetChart(made)
 	app.showActivityRows()
 }
 
@@ -480,6 +490,8 @@ func (app *app) updateActivity() {
 		view.span.Step(1)
 	case !typing && keys.Typed('b'):
 		view.by.Step(1)
+	case !typing && keys.Typed('g'):
+		view.layout.Step(1)
 	case !typing && keys.Typed('s'):
 		app.sortActivity((view.sorted.column + 1) % (len(activityMeasures) + 1))
 	}
@@ -579,6 +591,13 @@ func activityStatus(read *activityRead, pulls *pullsRead, summary activity.Summa
 	}
 	return fmt.Sprintf("%s · %s%s · by %s, merges and bots left out", commits, plural(len(pulls.pulls), "pull request"), note, people)
 }
+
+// The chart's layouts: each period's people stacked in one bar, or each
+// in a bar of their own beside the others.
+const (
+	layoutStacked    = "stacked"
+	layoutSideBySide = "side"
+)
 
 // activityChart is a measure per period, a stack per person, over the
 // whole range: periods with nothing in them show, as gaps.

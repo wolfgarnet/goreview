@@ -266,3 +266,6 @@ Per person, per period:
   `@login`) go there, taken from whoever had them; one left with none was
   this person and goes. Saved to the user's settings; the history is
   read again with them.
+- v14 (2026-12-20): a switch, `g`, beside the others: each period's
+  people stacked in one bar, or side by side, a bar each, their names
+  written upward under their bars where the bars are wide enough.

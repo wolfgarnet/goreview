@@ -315,6 +315,15 @@ func TestActivityView(t *testing.T) {
 	application.activity.measure.Pick("days")
 	assert.Equal(t, "Active days (days with a commit) per week", application.activity.chart.Chart().Title, "a measure picked shows at once")
 
+	assert.Equal(t, chart.StackedBars, application.activity.chart.Chart().Kind, "stacked at first")
+	application.activity.layout.Step(1)
+	shown := application.activity.chart.Chart()
+	assert.Equal(t, chart.Bars, shown.Kind, "side by side")
+	assert.True(t, shown.BarNames, "each named under their bar")
+	assert.Equal(t, "Active days (days with a commit) per week", shown.Title, "the same measure")
+	application.activity.layout.Step(1)
+	assert.Equal(t, chart.StackedBars, application.activity.chart.Chart().Kind, "stacked again")
+
 	application.activity.by.Pick("day")
 	assert.Contains(t, application.activity.status.Label, "Reading the history", "another period is read again")
 	for application.activity.read[application.activityRange().key()] == nil {
