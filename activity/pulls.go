@@ -1,6 +1,7 @@
 package activity
 
 import (
+	"slices"
 	"strings"
 	"time"
 )
@@ -58,13 +59,18 @@ func NewIdentities(commits []Commit, aliases Aliases) Identities {
 			}
 		}
 		identities.byName[commit.Author.Name] = commit.Author
+		if commit.Named != "" {
+			// The name as written too: GitHub has that one.
+			identities.byName[commit.Named] = commit.Author
+		}
 	}
 	return identities
 }
 
 // Person is the person of the history an account is, found by its login
 // among the aliases, its commits' addresses, its login in a noreply
-// address, or its commits' names, in that order. An account found by none
+// address, its commits' names or its login as a commit's name, in that
+// order. An account found by none
 // is a person of its own, named by its login, unless the aliases name it.
 func (identities Identities) Person(account Account) Person {
 	if person, ok := identities.aliases.Login(account.Login); ok {
@@ -78,8 +84,14 @@ func (identities Identities) Person(account Account) Person {
 	if person, ok := identities.byLogin[strings.ToLower(account.Login)]; ok {
 		return person
 	}
-	for _, name := range account.Names {
+	for _, name := range append(slices.Clone(account.Names), account.Login) {
 		if person, ok := identities.byName[name]; ok {
+			return person
+		}
+	}
+	for _, name := range account.Names {
+		// A name the aliases give, among commits not read.
+		if person := identities.aliases.Person(Person{Name: name}); person.Email != "" {
 			return person
 		}
 	}

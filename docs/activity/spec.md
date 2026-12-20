@@ -45,7 +45,7 @@ Per person, per period:
 | Lines changed | `--numstat`, added + removed | generated files left out; binary files count 0 |
 | Files touched | `--numstat` | distinct paths in the period |
 | Active days | author dates | days with a commit: the steadiest proxy for time spent |
-| PRs opened | `gh pr list --state all` | by `createdAt` |
+| PRs opened | `gh api graphql`, pull requests by last update | by `createdAt` |
 | PRs merged | same | by `mergedAt`, credited to the author |
 | Reviews | the PRs' `reviews` | by reviewer and `submittedAt`; comments-only reviews count |
 
@@ -123,8 +123,8 @@ Per person, per period:
   list itself (see revision v6).
 
 ## Built (phase 3)
-- `github/activity.go`: `Activity` runs one `gh pr list --state all
-  --search updated:>=<since>` for at most 1000 pull requests: number,
+- `github/activity.go`: `Activity` reads pull requests updated since
+  the range's start, at most 1000 (through `gh api graphql` since v11): number,
   title, state, author, opened, merged, reviews, and the authors of
   their commits. gh's `null` and zero `mergedAt` both read as not
   merged.
@@ -165,9 +165,10 @@ Per person, per period:
   again, or on the heading, everyone's.
 - Asked for along the way: **`activity.people`**, a setting that makes
   one person of several, after `.mailmap`, for a reviewer who would
-  rather not change the repository: each person as `"Name <address>"`,
-  with the addresses, names and GitHub logins (`@login`) that are theirs
-  too. Applied to commits as read (by the address as written, then
+  rather not change the repository: each person by name, with the
+  addresses that are theirs (the first shown), and other names and
+  GitHub logins (`@login`) too; `"Name <address>"` as the name still
+  reads (v10). Applied to commits as read (by the address as written, then
   after mailmap, then the name) and to GitHub logins before anything
   else. An alias claimed by two people, a person written without an
   address, or an empty alias is refused when the settings are read.
@@ -235,3 +236,27 @@ Per person, per period:
   list, once the mouse rests there, drawn by the view: name and address,
   the other names and addresses their commits were written under, or
   that they are a GitHub account no commit's author matched.
+- v10 (2026-12-20): `activity.people` by name, with a list of addresses,
+  the first shown; a person needs one. `"Name <address>"` still reads.
+  On the settings page it is edited with buttons, not YAML: Add person,
+  and for each person Add address, Show this and Remove; a click on a
+  name or an address changes it. Each is typed in a small form over the
+  setting, which says what is wrong before it closes.
+  A file's list replaces those of the files under it, rather than adding
+  to them: renaming a person in one file left them their old self in
+  another, the same addresses claimed twice, and the save refused. The
+  editor says whose list it shows and what saving does.
+- v11 (2026-12-20): pull requests read through GitHub's GraphQL API, 50
+  a page, back to the range's start: gh pr list asked for so many commits
+  and authors per pull request that GitHub refused more than about 40,
+  so real repositories read none. Each commit's author comes with the
+  login GitHub links to its address; one with none is taken as the pull
+  request's author's, an account's most written address first. An
+  account is also found by the names commits carry as written, and by
+  its login as such a name. A GitHub account still found by none says,
+  in its badge, to add `@login` to a person.
+- v12 (2026-12-20): the people editor saves to the user's settings unless
+  another file is picked: the people one works with are the same in every
+  repository, and a copy saved to one repository's private file went
+  over the user's list there, older names and all. A file over the one
+  edited that sets its own list is named, with a button to remove it.

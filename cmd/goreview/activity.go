@@ -321,12 +321,16 @@ func activitySummary(read *activityRead, pulls *pullsRead, shown activityRange, 
 
 // activityPulls are pull requests as the activity counts them, their
 // authors and reviewers joined to the people of the history: by the
-// names and addresses on the commits each login wrote, in any of them.
+// names and addresses on the commits each login wrote, in any of them. A
+// commit's author GitHub links to no login is taken as the pull request's
+// author: most often it is; where not, their own addresses outvote it.
 func activityPulls(pulls []github.PullActivity, identities activity.Identities) []activity.Pull {
 	accounts := map[string]*activity.Account{}
+	votes := map[string]map[github.CommitAuthor]int{}
 	account := func(login github.Login) *activity.Account {
 		if accounts[login.Login] == nil {
 			accounts[login.Login] = &activity.Account{Login: login.Login}
+			votes[login.Login] = map[github.CommitAuthor]int{}
 		}
 		found := accounts[login.Login]
 		found.Bot = found.Bot || login.IsBot
@@ -335,12 +339,26 @@ func activityPulls(pulls []github.PullActivity, identities activity.Identities) 
 	for _, pull := range pulls {
 		account(pull.Author)
 		for _, author := range pull.Authors {
-			if author.Login == "" {
-				continue
+			login := author.Login
+			if login == "" {
+				login = pull.Author.Login
 			}
-			found := account(github.Login{Login: author.Login})
-			found.Names = append(found.Names, author.Name)
-			found.Emails = append(found.Emails, author.Email)
+			account(github.Login{Login: login})
+			votes[login][github.CommitAuthor{Name: author.Name, Email: author.Email}]++
+		}
+	}
+	for login, counted := range votes {
+		authors := make([]github.CommitAuthor, 0, len(counted))
+		for author := range counted {
+			authors = append(authors, author)
+		}
+		// The most written first, as the account is found by its first.
+		slices.SortFunc(authors, func(first github.CommitAuthor, second github.CommitAuthor) int {
+			return cmp.Or(counted[second]-counted[first], strings.Compare(first.Email, second.Email), strings.Compare(first.Name, second.Name))
+		})
+		for _, author := range authors {
+			accounts[login].Names = append(accounts[login].Names, author.Name)
+			accounts[login].Emails = append(accounts[login].Emails, author.Email)
 		}
 	}
 	person := func(login github.Login) activity.Person { return identities.Person(*account(login)) }
@@ -833,7 +851,7 @@ func personBadgeText(summary activity.Summary, commits []activity.Commit, person
 	}
 	who := summary.People[person]
 	if who.Email == "" {
-		return who.Name + "\nA GitHub account no commit's author matched"
+		return who.Name + "\nA GitHub account no commit's author matched:\nadd @" + strings.TrimSuffix(who.Name, "[bot]") + " to a person in activity.people"
 	}
 	lines := []string{who.Name, who.Email}
 	var names, addresses []string

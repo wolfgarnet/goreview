@@ -123,8 +123,8 @@ type Config struct {
 
 	Activity struct {
 		// People make one person of several in the activity, after
-		// .mailmap: each person, as "Name <address>", and the addresses,
-		// names and GitHub logins ("@login") that are theirs too.
+		// .mailmap: by name, the addresses that are theirs, the first
+		// shown, and other names and GitHub logins ("@login") too.
 		People map[string][]string `yaml:"people"`
 		// ByAddress makes one person of the names one address goes by,
 		// named as in their newest commit.
@@ -472,6 +472,7 @@ func unknownKeys(err error) []string {
 // a teammate's newer goreview may have written it, and an older one
 // shouldn't refuse to start.
 func decodeLayer(layer Layer, data []byte, config *Config) ([]string, error) {
+	replacePeople(data, config)
 	if layer.Name != Shared {
 		return nil, decode(data, config, true)
 	}
@@ -507,6 +508,22 @@ func decodeLayer(layer Layer, data []byte, config *Config) ([]string, error) {
 		warnings = append(warnings, key+" is not a setting this goreview knows (from a newer one?): ignored")
 	}
 	return warnings, decode(data, config, unknown == nil)
+}
+
+// replacePeople empties the people when a file sets them, so its list
+// replaces those of the files under it rather than adding to them: the
+// list edited is then the list in force, and a person renamed in one file
+// isn't also their old self from another, with the same addresses.
+func replacePeople(data []byte, config *Config) {
+	var probe struct {
+		Activity struct {
+			People map[string][]string `yaml:"people"`
+		} `yaml:"activity"`
+	}
+	// A file that doesn't read fails in the decoding that follows.
+	if yaml.Unmarshal(data, &probe) == nil && probe.Activity.People != nil {
+		config.Activity.People = map[string][]string{}
+	}
 }
 
 func (config Config) validate() error {

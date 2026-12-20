@@ -52,6 +52,7 @@ import (
 	"github.com/wolfgarnet/pixframe/detail"
 	"github.com/wolfgarnet/pixframe/dropdown"
 	"github.com/wolfgarnet/pixframe/fonts"
+	"github.com/wolfgarnet/pixframe/form"
 	"github.com/wolfgarnet/pixframe/help"
 	"github.com/wolfgarnet/pixframe/look"
 	"github.com/wolfgarnet/pixframe/markdown"
@@ -292,6 +293,8 @@ type app struct {
 	docs repositoryDocs
 	// popup is where dropdowns open their choices.
 	popup *dropdown.Popup
+	// valuePrompt asks for a value over the setting modal.
+	valuePrompt *form.Modal
 	// ghProgram is the gh command run, "" for gh on PATH: tests give a
 	// fake one.
 	ghProgram string
@@ -437,6 +440,7 @@ func newApp(reviewed *review.Review, codeFace *text.GoTextFace, listFace *text.F
 	result.ui = &ebitenui.UI{Container: root, DisableDefaultFocus: true}
 	result.window.UI = result.ui
 	result.popup = dropdown.New(result.kit)
+	result.valuePrompt = form.New(result.kit)
 	result.registerOverlays()
 	result.registerEscapes()
 	result.registerKeyTakers()

@@ -46,14 +46,19 @@ type settingModal struct {
 	buttons []*widget.Button
 	chosen  string
 	box     *editor.Editor
-	// types edits the file types as rows, in place of box.
-	types *fileTypesEditor
+	// types edits the file types as rows, in place of box; people the
+	// activity's people.
+	types  *fileTypesEditor
+	people *peopleEditor
 
 	save   *widget.Button
 	remove *widget.Button
 	status *widget.Text
 	// focusPending focuses the box on the next update.
 	focusPending bool
+	// restoreTarget is where edits went before this setting moved them to
+	// its own usual file, -1 when it didn't: put back on closing.
+	restoreTarget int
 }
 
 // openSettingModal edits a setting in the modal, its value as the target
@@ -64,7 +69,11 @@ func (app *app) openSettingModal(key string) {
 	scale := app.scale
 	face := page.face
 	kind, _ := app.settings.Kind(key)
-	modal := &settingModal{key: key, kind: kind}
+	modal := &settingModal{key: key, kind: kind, restoreTarget: -1}
+	if user := app.layerIndex("user"); key == peopleKey && user >= 0 && user != page.target {
+		// The people one works with are the same in every repository.
+		modal.restoreTarget, page.target = page.target, user
+	}
 
 	value, _ := app.settings.Get(key)
 	shown := app.settings
@@ -118,6 +127,14 @@ func (app *app) openSettingModal(key string) {
 		modal.box = typesEditor.pattern
 		modal.focusPending = true
 		valueRow = typesEditor.container
+	case key == peopleKey:
+		people, err := app.newPeopleEditor()
+		if err != nil {
+			app.setPageText(page.notice, err.Error())
+			return
+		}
+		modal.people = people
+		valueRow = people.container
 	case modal.choices != nil:
 		modal.chosen = value
 		choices := row()
@@ -162,6 +179,8 @@ func (app *app) openSettingModal(key string) {
 	switch {
 	case modal.types != nil:
 		hint = "Enter adds the pattern typed, or saves with none · Escape cancels"
+	case modal.people != nil:
+		hint = "A click on a name or an address changes it · Enter saves · Escape cancels"
 	case modal.choices != nil:
 		hint = "← → choose · " + hint
 	case kind == "list" || kind == "map":
@@ -211,6 +230,9 @@ func (app *app) openSettingModal(key string) {
 	page.input.Focus(false)
 	if modal.types != nil {
 		app.buildFileTypes()
+	}
+	if modal.people != nil {
+		app.buildPeople()
 	}
 	app.refreshModal()
 }
@@ -266,6 +288,9 @@ func (app *app) closeSettingModal() {
 	if app.settingModal == nil {
 		return
 	}
+	if restore := app.settingModal.restoreTarget; restore >= 0 {
+		app.settingsPage.target = restore
+	}
 	app.settingModal = nil
 	if app.settingsPageOpen() {
 		app.settingsPage.focusPending = true
@@ -291,6 +316,7 @@ func (app *app) layerNames() []string {
 // next.
 func (app *app) chooseModalTarget(target int) {
 	app.settingsPage.target = target
+	app.settingModal.restoreTarget = -1 // picked: kept
 	if modal := app.settingModal; modal.types != nil {
 		// Each file holds its own patterns: the rows become the new
 		// target's, and what was changed but not saved goes.
@@ -301,6 +327,9 @@ func (app *app) chooseModalTarget(target int) {
 			modal.types.types = types
 			app.buildFileTypes()
 		}
+	}
+	if modal := app.settingModal; modal.people != nil {
+		app.buildPeople() // what saving there does differs
 	}
 	app.refreshModal()
 }
@@ -359,6 +388,10 @@ func (app *app) updateSettingModal() {
 			return
 		}
 	}
+	if modal.people != nil && (inpututil.IsKeyJustPressed(ebiten.KeyEnter) || inpututil.IsKeyJustPressed(ebiten.KeyNumpadEnter)) {
+		app.saveSettingModal()
+		return
+	}
 	if modal.focusPending {
 		modal.box.Focus(true)
 		modal.focusPending = false
@@ -379,6 +412,10 @@ func (modal *settingModal) value() string {
 		text, _ := modal.types.types.text() // a map of strings always encodes
 		return text
 	}
+	if modal.people != nil {
+		text, _ := modal.people.list.text()
+		return text
+	}
 	if modal.choices != nil {
 		return modal.chosen
 	}
@@ -394,9 +431,12 @@ func (app *app) saveSettingModal() {
 	}
 	var notice string
 	var ok bool
-	if modal.types != nil && len(modal.types.types.own) == 0 {
+	switch {
+	case modal.types != nil && len(modal.types.types.own) == 0:
 		notice, ok = app.removeFileTypes()
-	} else {
+	case modal.people != nil && len(modal.people.list.people) == 0:
+		notice, ok = app.removePeople()
+	default:
 		notice, ok = app.writeSetting(modal.key, modal.value())
 	}
 	if !ok {

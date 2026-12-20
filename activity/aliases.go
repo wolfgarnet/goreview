@@ -18,18 +18,39 @@ type Aliases struct {
 // personPattern reads a person as "Name <address>".
 var personPattern = regexp.MustCompile(`^\s*(.*?)\s*<([^<>\s]+)>\s*$`)
 
+// settingPerson is the person a setting names: by "Name <address>", or by
+// a name alone and the first address among what else they go by.
+func settingPerson(written string, others []string) (Person, error) {
+	if personPattern.MatchString(written) {
+		return ParsePerson(written)
+	}
+	name := strings.TrimSpace(written)
+	if name == "" || strings.ContainsAny(name, "<>") {
+		return Person{}, fmt.Errorf("%q is no name; write the name, then their addresses", written)
+	}
+	for _, other := range others {
+		other = strings.TrimSpace(other)
+		if strings.Contains(other, "@") && !strings.HasPrefix(other, "@") {
+			return Person{Name: name, Email: other}, nil
+		}
+	}
+	// Without an address, they would be one with every author without one.
+	return Person{}, fmt.Errorf("%s has no address; list at least one", name)
+}
+
 // ParsePerson reads a person written as "Name <address>".
 func ParsePerson(text string) (Person, error) {
 	match := personPattern.FindStringSubmatch(text)
 	if match == nil || match[1] == "" {
-		return Person{}, fmt.Errorf("%q is no person; write Name <address>", text)
+		return Person{}, fmt.Errorf("%q is no name; write the name, then their addresses", text)
 	}
 	return Person{Name: match[1], Email: match[2]}, nil
 }
 
-// ParseAliases reads people as the settings write them: each person, as
-// "Name <address>", and what else they go by: an address, a name, or a
-// GitHub login as "@login".
+// ParseAliases reads people as the settings write them: each person's
+// name, and the addresses, other names and GitHub logins ("@login") that
+// are theirs. Their first address is the one shown. A name written as
+// "Name <address>" gives the address shown itself.
 func ParseAliases(people map[string][]string) (Aliases, error) {
 	aliases := Aliases{byEmail: map[string]Person{}, byName: map[string]Person{}, byLogin: map[string]Person{}}
 	claim := func(into map[string]Person, key string, person Person, alias string) error {
@@ -40,7 +61,7 @@ func ParseAliases(people map[string][]string) (Aliases, error) {
 		return nil
 	}
 	for written, others := range people {
-		person, err := ParsePerson(written)
+		person, err := settingPerson(written, others)
 		if err != nil {
 			return Aliases{}, err
 		}

@@ -280,14 +280,40 @@ func TestAliases(t *testing.T) {
 	assert.Equal(t, ada, identities.Person(Account{Login: "other", Emails: []string{"ada@home.example.com"}}), "a login no commit knows, by an alias address")
 }
 
+func TestAliasesByName(t *testing.T) {
+	aliases, err := ParseAliases(map[string][]string{
+		"Ada Lovelace": {"@ada-l", "ada@example.com", "Ada@Work.example.com", "ada l"},
+	})
+	require.NoError(t, err)
+	ada := Person{Name: "Ada Lovelace", Email: "ada@example.com"}
+	tests := []struct {
+		name   string
+		person Person
+	}{
+		{name: "the first address, shown", person: Person{Name: "Ada", Email: "ada@example.com"}},
+		{name: "another address", person: Person{Name: "A", Email: "ada@work.example.com"}},
+		{name: "another name", person: Person{Name: "ada l", Email: "al@example.com"}},
+		{name: "her name", person: Person{Name: "Ada Lovelace", Email: "lovelace@example.com"}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			assert.Equal(t, ada, aliases.Person(test.person))
+		})
+	}
+	found, ok := aliases.Login("ada-l")
+	assert.True(t, ok)
+	assert.Equal(t, ada, found)
+}
+
 func TestParseAliasesFails(t *testing.T) {
 	tests := []struct {
 		name   string
 		people map[string][]string
 		want   string
 	}{
-		{name: "no address", people: map[string][]string{"Ada": {"a@example.com"}}, want: `"Ada" is no person; write Name <address>`},
-		{name: "no name", people: map[string][]string{"<a@example.com>": nil}, want: "is no person"},
+		{name: "no address", people: map[string][]string{"Ada": {"@ada-l", "Ada L"}}, want: "Ada has no address; list at least one"},
+		{name: "no name", people: map[string][]string{"<a@example.com>": nil}, want: "is no name"},
+		{name: "an empty name", people: map[string][]string{" ": {"a@example.com"}}, want: "is no name"},
 		{name: "an empty alias", people: map[string][]string{"Ada <a@example.com>": {" "}}, want: "Ada has an empty alias"},
 		{name: "one alias, two people", people: map[string][]string{"Ada <a@example.com>": {"x@example.com"}, "Bob <b@example.com>": {"x@example.com"}}, want: `"x@example.com" is both`},
 	}

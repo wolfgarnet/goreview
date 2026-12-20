@@ -30,6 +30,7 @@ func (app *app) registerOverlays() {
 		Draw:    app.drawSettingModal,
 		TextBox: func(point stdimage.Point) bool { return widgets.TextBoxAt(app.settingModal.ui.Container, point) },
 	})
+	app.valuePrompt.Register(window) // a name or an address, over the setting modal
 	window.AddOverlay(pixframe.Overlay{
 		Open:   app.groupOverviewOpen,
 		Update: app.updateGroupOverview,

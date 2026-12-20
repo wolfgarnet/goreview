@@ -227,6 +227,27 @@ func TestActivityPulls(t *testing.T) {
 	assert.Equal(t, []activity.Review{{Reviewer: ada, When: opened}}, pulls[1].Reviews, "a reviewer joined by what their own pull requests say; a pending review left out")
 	assert.True(t, pulls[2].Author.Bot())
 
+	carol := activity.Person{Name: "Carol", Email: "carol@example.com"}
+	dan := activity.Person{Name: "Dan", Email: "dan@example.com"}
+	identities = activity.NewIdentities([]activity.Commit{
+		{Author: carol, Named: "Carol Smith", Written: "carol@work.example.com"},
+		{Author: dan, Named: "dan-the-man", Written: "dan@example.com"},
+	}, activity.Aliases{})
+	unlinked := func(name string, email string) github.CommitAuthor {
+		return github.CommitAuthor{Name: name, Email: email}
+	}
+	pulls = activityPulls([]github.PullActivity{
+		// Commits GitHub links to no login: taken as the author's, the
+		// most written first.
+		{Number: 4, Author: github.Login{Login: "cs"}, Authors: []github.CommitAuthor{unlinked("Dan", "dan@example.com")}},
+		{Number: 5, Author: github.Login{Login: "cs"}, Authors: []github.CommitAuthor{unlinked("Carol Smith", "carol@work.example.com")}},
+		{Number: 6, Author: github.Login{Login: "cs"}, Authors: []github.CommitAuthor{unlinked("Carol Smith", "carol@work.example.com")}},
+		// A reviewer only, whose login is a name their commits carry.
+		{Number: 7, Author: github.Login{Login: "cs"}, Reviews: []github.ReviewGiven{{Author: github.Login{Login: "dan-the-man"}, State: "APPROVED", SubmittedAt: opened}}},
+	}, identities)
+	assert.Equal(t, carol, pulls[0].Author, "the author's own address outvotes another's commit in their pull request")
+	assert.Equal(t, dan, pulls[3].Reviews[0].Reviewer, "a login that is a name as written")
+
 	summary, _ := activitySummary(&activityRead{}, &pullsRead{pulls: []github.PullActivity{
 		{Number: 3, Author: github.Login{Login: "app/dependabot", IsBot: true}, CreatedAt: time.Now()},
 	}}, pickedRange("4"), time.Now(), activity.Aliases{})
@@ -255,7 +276,7 @@ func TestActivityView(t *testing.T) {
 	run("commit", "-qm", "First")
 	application.loader.Directory = repository
 	fakeGH := filepath.Join(folder, "gh")
-	require.NoError(t, os.WriteFile(fakeGH, []byte("#!/bin/sh\necho '[{\"number\": 7, \"title\": \"Add a\", \"state\": \"OPEN\", \"author\": {\"login\": \"ada\"}, \"createdAt\": \"'$(date -u +%Y-%m-%dT%H:%M:%SZ)'\", \"commits\": [{\"authors\": [{\"login\": \"ada\", \"name\": \"Ada\", \"email\": \"ada@example.com\"}]}]}]'\n"), 0o755))
+	require.NoError(t, os.WriteFile(fakeGH, []byte("#!/bin/sh\nnow=$(date -u +%Y-%m-%dT%H:%M:%SZ)\necho '{\"data\": {\"repository\": {\"pullRequests\": {\"pageInfo\": {\"hasNextPage\": false}, \"nodes\": [{\"number\": 7, \"title\": \"Add a\", \"state\": \"OPEN\", \"author\": {\"login\": \"ada\"}, \"updatedAt\": \"'$now'\", \"createdAt\": \"'$now'\", \"reviews\": {\"nodes\": []}, \"commits\": {\"nodes\": [{\"commit\": {\"authors\": {\"nodes\": [{\"name\": \"Ada\", \"email\": \"ada@example.com\", \"user\": {\"login\": \"ada\"}}]}}}]}}]}}}}'\n"), 0o755))
 	application.ghProgram = fakeGH
 
 	application.openActivity()
@@ -518,7 +539,7 @@ func TestPersonBadge(t *testing.T) {
 	}
 	assert.Equal(t, "Robert\nbob@example.com\nAlso named: Bob, bob s\nAlso wrote as: bob@home.example.com",
 		personBadgeText(summary, commits, 0), "who they are, and what else their commits say")
-	assert.Equal(t, "octocat\nA GitHub account no commit's author matched", personBadgeText(summary, commits, 1))
+	assert.Equal(t, "octocat\nA GitHub account no commit's author matched:\nadd @octocat to a person in activity.people", personBadgeText(summary, commits, 1))
 	assert.Empty(t, personBadgeText(summary, commits, -1), "the heading has none")
 }
 

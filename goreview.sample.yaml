@@ -121,10 +121,16 @@ ai:
 
 activity:
   people: {}          # one person under several names in the activity (A),
-                      # after .mailmap: the person as "Name <address>", and
-                      # the addresses, names and GitHub logins that are
-                      # theirs too, as:
-                      #   "Ada <ada@example.com>": [ada@home.example.com, "@ada-l"]
+                      # after .mailmap: a name, then the addresses that are
+                      # theirs, the first one shown; other names and GitHub
+                      # logins ("@login") may follow. Hover a person in the
+                      # activity to see what they wrote under. The settings
+                      # page (Ctrl+,) edits it with buttons. A file's list
+                      # replaces those of the files under it. As:
+                      #   Ada Lovelace:
+                      #     - ada@example.com
+                      #     - ada@work.example.com
+                      #     - "@ada-l"
   byAddress: true     # one person for all the names an address goes by,
                       # named as in their newest commit
 

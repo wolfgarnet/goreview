@@ -198,7 +198,34 @@ func TestActivityPeople(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, map[string][]string{"Ada <ada@example.com>": {"ada@home.example.com", "@ada-l"}}, changed.Activity.People)
 
-	_, err = Default().With("activity.people", `{"Ada": [ada@home.example.com]}`)
+	changed, err = Default().With("activity.people", "Ada Lovelace:\n  - ada@example.com\n  - ada@work.example.com\n")
+	require.NoError(t, err, "a name and their addresses")
+	assert.Equal(t, map[string][]string{"Ada Lovelace": {"ada@example.com", "ada@work.example.com"}}, changed.Activity.People)
+
+	_, err = Default().With("activity.people", `{"Ada": ["@ada-l"]}`)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "activity.people: \"Ada\" is no person; write Name <address>")
+	assert.Contains(t, err.Error(), "activity.people: Ada has no address; list at least one")
+}
+
+func TestActivityPeopleReplaced(t *testing.T) {
+	folder := t.TempDir()
+	layers := []Layer{{Name: "user", Base: filepath.Join(folder, "user")}, {Name: "private", Base: filepath.Join(folder, "private")}}
+	tests := []struct {
+		name    string
+		private string
+		want    map[string][]string
+	}{
+		{name: "a file without people keeps those under it", private: "fold:\n  minimum: 5\n", want: map[string][]string{"wolfgarnet": {"w@example.com"}}},
+		{name: "a renamed person isn't their old self too", private: "activity:\n  people:\n    Christian:\n      - w@example.com\n", want: map[string][]string{"Christian": {"w@example.com"}}},
+		{name: "none at all", private: "activity:\n  people: {}\n", want: map[string][]string{}},
+	}
+	require.NoError(t, os.WriteFile(layers[0].Base+".yaml", []byte("activity:\n  people:\n    wolfgarnet:\n      - w@example.com\n"), 0o644))
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			require.NoError(t, os.WriteFile(layers[1].Base+".yaml", []byte(test.private), 0o644))
+			config, _, err := Load(layers)
+			require.NoError(t, err)
+			assert.Equal(t, test.want, config.Activity.People)
+		})
+	}
 }

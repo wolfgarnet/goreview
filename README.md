@@ -572,4 +572,6 @@ what it does under the list. `Enter` flips a switch, offers a choice's
 values, or edits a number or text in the box; once set, the box closes and
 the change takes effect at once, until goreview exits. The font size and
 `github.detect` are read only at start: they show, but are set in a file.
-Lists and maps are edited on the settings page.
+Lists and maps are edited on the settings page. `activity.people` is edited there
+with buttons: Add person, and for each person Add address; a click on a
+name or an address changes it.
