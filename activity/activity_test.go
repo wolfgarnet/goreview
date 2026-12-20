@@ -184,6 +184,37 @@ func TestSummarize(t *testing.T) {
 	assert.Equal(t, Totals{Commits: 2, Lines: 1 + 3, Files: 3, ActiveDays: 2}, summary.Overall[bob], "the binary file is a file touched")
 }
 
+func TestSummarizeSoFar(t *testing.T) {
+	ada := Person{Name: "Ada", Email: "ada@example.com"}
+	bob := Person{Name: "Bob", Email: "bob@example.com"}
+	commit := func(author Person, when string, paths ...string) Commit {
+		moment, err := time.Parse(time.RFC3339, when)
+		require.NoError(t, err)
+		made := Commit{Author: author, When: moment}
+		for _, path := range paths {
+			made.Files = append(made.Files, FileChange{Path: path, Added: 1})
+		}
+		return made
+	}
+	commits := []Commit{
+		commit(ada, "2026-11-30T09:00:00Z", "a.go", "b.go"),
+		commit(ada, "2026-11-30T15:00:00Z", "a.go"),
+		commit(bob, "2026-12-08T09:00:00Z", "c.go"),
+		commit(ada, "2026-12-15T09:00:00Z", "a.go", "d.go"),
+	}
+	pulls := []Pull{{Author: ada, Opened: time.Date(2026, 12, 9, 0, 0, 0, 0, time.UTC)}}
+	summary := Summarize(commits, pulls, time.Time{}, chart.Week.Start)
+	first, second, third := time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC), time.Date(2026, 12, 7, 0, 0, 0, 0, time.UTC), time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC)
+	assert.Equal(t, map[time.Time]Totals{
+		first:  {Commits: 2, Lines: 3, Files: 2, ActiveDays: 1},
+		second: {Commits: 2, Lines: 3, Files: 2, ActiveDays: 1, Opened: 1},
+		third:  {Commits: 3, Lines: 5, Files: 3, ActiveDays: 2, Opened: 1},
+	}, summary.SoFar[ada], "added up, a period without hers carried on; a file and a day counted once")
+	assert.Equal(t, Totals{}, summary.SoFar[bob][first], "nothing yet")
+	assert.Equal(t, Totals{Commits: 1, Lines: 1, Files: 1, ActiveDays: 1}, summary.SoFar[bob][third])
+	assert.Equal(t, summary.Overall[ada], summary.SoFar[ada][third], "the last is the whole")
+}
+
 func TestSummarizeNothing(t *testing.T) {
 	summary := Summarize(nil, nil, time.Time{}, chart.Week.Start)
 	assert.Empty(t, summary.People)

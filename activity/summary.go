@@ -2,6 +2,7 @@ package activity
 
 import (
 	"cmp"
+	"maps"
 	"slices"
 	"time"
 )
@@ -36,6 +37,10 @@ type Summary struct {
 	ByPeriod map[Person]map[time.Time]Totals
 	// Overall are each person's totals over every period.
 	Overall map[Person]Totals
+	// SoFar are each person's totals from the start up to and including
+	// each of Periods, theirs or not: files and days counted once however
+	// many periods they come up in.
+	SoFar map[Person]map[time.Time]Totals
 }
 
 // Summarize counts commits, and pull requests opened, merged and reviewed
@@ -139,7 +144,31 @@ func Summarize(commits []Commit, pulls []Pull, since time.Time, start func(momen
 		summary.Periods = append(summary.Periods, period)
 	}
 	slices.SortFunc(summary.Periods, func(first time.Time, second time.Time) int { return first.Compare(second) })
+	summary.SoFar = map[Person]map[time.Time]Totals{}
+	for _, person := range summary.People {
+		running := newTally()
+		summary.SoFar[person] = map[time.Time]Totals{}
+		for _, period := range summary.Periods {
+			if counted := tallies[key{person, period}]; counted != nil {
+				running.totals = running.totals.plus(counted.totals)
+				maps.Copy(running.files, counted.files)
+				maps.Copy(running.days, counted.days)
+			}
+			summary.SoFar[person][period] = finish(running)
+		}
+	}
 	return summary
+}
+
+// plus is two totals added, but for the files and days, which are counted
+// from their sets.
+func (totals Totals) plus(other Totals) Totals {
+	totals.Commits += other.Commits
+	totals.Lines += other.Lines
+	totals.Opened += other.Opened
+	totals.Merged += other.Merged
+	totals.Reviews += other.Reviews
+	return totals
 }
 
 // calendarDay is the day a moment falls on where it was made, as midnight

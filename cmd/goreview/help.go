@@ -80,6 +80,7 @@ var keySections = []help.Section{
 		{Key: "A", Does: "what the team did over time: commits, lines, files, active days, pull requests and reviews per person"},
 		{Key: "m / r / b", Does: "the next measure / range / period: by day, week or month"},
 		{Key: "g", Does: "each period's people stacked, or side by side with their names under their bars"},
+		{Key: "c", Does: "each period's own, or added up: everything from the range's start up to each period"},
 		{Key: "← → ↑ ↓", Does: "pick a period and a person; the tooltip gives the numbers"},
 		{Key: "t", Does: "the chart's numbers as a table"},
 		{Key: "enter, click a bar", Does: "what that person did then; a commit goes to its change, a pull request opens"},

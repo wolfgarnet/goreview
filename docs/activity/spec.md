@@ -269,3 +269,9 @@ Per person, per period:
 - v14 (2026-12-20): a switch, `g`, beside the others: each period's
   people stacked in one bar, or side by side, a bar each, their names
   written upward under their bars where the bars are wide enough.
+- v15 (2026-12-20): a switch, `c`: each period's own, or added up, every
+  period of the range holding each person's total so far, carried
+  through those they did nothing in. Files and days are counted once
+  however many periods they come up in (`Summary.SoFar`). A bar's
+  detail still says what was done in that period; the people's totals
+  are the range's either way.

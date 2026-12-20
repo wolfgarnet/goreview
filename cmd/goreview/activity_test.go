@@ -103,6 +103,55 @@ func TestActivityChart(t *testing.T) {
 	assert.Empty(t, activityChart(activity.Summary{}, pickedMeasure("commits"), pickedRange("12"), now).Series, "no one, no series")
 }
 
+func TestPeriodStarts(t *testing.T) {
+	day := func(month time.Month, number int) time.Time {
+		return time.Date(2026, month, number, 0, 0, 0, 0, time.UTC)
+	}
+	tests := []struct {
+		name   string
+		period chart.Period
+		from   time.Time
+		to     time.Time
+		want   []time.Time
+	}{
+		{name: "days", period: chart.Day, from: day(12, 30), to: time.Date(2027, 1, 1, 15, 0, 0, 0, time.UTC),
+			want: []time.Time{day(12, 30), day(12, 31), time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)}},
+		{name: "weeks from Monday", period: chart.Week, from: day(11, 18), to: day(12, 9),
+			want: []time.Time{day(11, 16), day(11, 23), day(11, 30), day(12, 7)}},
+		{name: "months", period: chart.Month, from: day(10, 20), to: day(12, 9), want: []time.Time{day(10, 1), day(11, 1), day(12, 1)}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			assert.Equal(t, test.want, periodStarts(test.period, test.from, test.to))
+		})
+	}
+}
+
+func TestActivityAddedUp(t *testing.T) {
+	now := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+	summary := teamSummary()
+	first, second := summary.Periods[0], summary.Periods[1]
+	ada, bob := summary.People[0], summary.People[1]
+	summary.SoFar = map[activity.Person]map[time.Time]activity.Totals{
+		ada: {first: {Lines: 13}, second: {Lines: 15}},
+		bob: {first: {}, second: {Lines: 4}},
+	}
+	made := activityAddedUp(summary, pickedMeasure("lines"), pickedRange("4"), now)
+	assert.Equal(t, "Lines changed (added + removed, generated files left out) per week, added up", made.Title)
+	require.Len(t, made.Series, 2)
+	values := func(series chart.Series) []float64 {
+		var all []float64
+		for _, point := range series.Points {
+			all = append(all, point.Y)
+		}
+		return all
+	}
+	assert.Equal(t, []float64{0, 0, 13, 15}, values(made.Series[0]), "every week of the range, nothing before the first")
+	assert.Equal(t, []float64{0, 0, 0, 4}, values(made.Series[1]))
+	assert.Nil(t, made.Series[1].Points[2].Link, "a week Bob did nothing in links nowhere")
+	assert.NotNil(t, made.Series[0].Points[2].Link, "one Ada worked in says what she did")
+}
+
 // rowLabelsOf are the labels of the people's lines.
 func rowLabelsOf(rows []any) []string {
 	var labels []string
@@ -323,6 +372,10 @@ func TestActivityView(t *testing.T) {
 	assert.Equal(t, "Active days (days with a commit) per week", shown.Title, "the same measure")
 	application.activity.layout.Step(1)
 	assert.Equal(t, chart.StackedBars, application.activity.chart.Chart().Kind, "stacked again")
+	application.activity.count.Step(1)
+	assert.Contains(t, application.activity.chart.Chart().Title, ", added up")
+	application.activity.count.Step(1)
+	assert.NotContains(t, application.activity.chart.Chart().Title, "added up", "per period again")
 
 	application.activity.by.Pick("day")
 	assert.Contains(t, application.activity.status.Label, "Reading the history", "another period is read again")

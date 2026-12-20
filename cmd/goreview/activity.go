@@ -152,7 +152,9 @@ type activityView struct {
 	by         *widgets.Segmented
 	// layout puts each period's people stacked or side by side.
 	layout *widgets.Segmented
-	open   bool
+	// count shows each period's own, or everything up to it added up.
+	count *widgets.Segmented
+	open  bool
 	// opening says it opened this tick, so the key that opened it doesn't
 	// close it.
 	opening bool
@@ -226,13 +228,16 @@ func (app *app) openActivity() {
 	view.layout = app.kit.Segmented([]widgets.Choice{
 		{Label: "stacked", Value: layoutStacked}, {Label: "side by side", Value: layoutSideBySide},
 	}, layoutStacked, func(string) { app.showActivity() })
+	view.count = app.kit.Segmented([]widgets.Choice{
+		{Label: "per period", Value: countPerPeriod}, {Label: "added up", Value: countAddedUp},
+	}, countPerPeriod, func(string) { app.showActivity() })
 	switches := widget.NewContainer(widget.ContainerOpts.Layout(widget.NewGridLayout(
-		widget.GridLayoutOpts.Columns(5),
-		widget.GridLayoutOpts.Stretch([]bool{true, false, false, false, false}, []bool{false}),
+		widget.GridLayoutOpts.Columns(6),
+		widget.GridLayoutOpts.Stretch([]bool{true, false, false, false, false, false}, []bool{false}),
 		widget.GridLayoutOpts.Spacing(int(12*scale), 0),
 		widget.GridLayoutOpts.Padding(&widget.Insets{Left: int(widgets.EntryPadding * scale), Right: int(widgets.EntryPadding * scale), Top: int(6 * scale), Bottom: int(2 * scale)}),
 	)))
-	switches.AddChild(view.heading, view.measure.Button(), view.span.Container(), view.by.Container(), view.layout.Container())
+	switches.AddChild(view.heading, view.measure.Button(), view.span.Container(), view.by.Container(), view.layout.Container(), view.count.Container())
 
 	view.chart = chart.New(app.kit)
 	view.chart.Still = true // switching measures redraws at once
@@ -264,7 +269,7 @@ func (app *app) openActivity() {
 		view.status,
 		view.chart,
 		peopleBox,
-		line("m measure · r range · b by day, week or month · g stacked or side by side · s sort · t numbers · ← → ↑ ↓ pick, Enter or a click on a bar says what was done · a click on a person shows only them, a right-click says who they are · A or Escape closes"),
+		line("m measure · r range · b by day, week or month · g stacked or side by side · c per period or added up · s sort · t numbers · ← → ↑ ↓ pick, Enter or a click on a bar says what was done · a click on a person shows only them, a right-click says who they are · A or Escape closes"),
 	)
 	view.ui = app.kit.WindowModal(view.page)
 	view.open, view.opening = true, true
@@ -307,6 +312,9 @@ func (app *app) showActivity() {
 	view.status.Label = activityStatus(read, pulls, summary, shown)
 	view.heading.Label = "Activity · HEAD"
 	made := activityChart(summary, measure, shown, view.now)
+	if view.count.Value() == countAddedUp {
+		made = activityAddedUp(summary, measure, shown, view.now)
+	}
 	if view.layout.Value() == layoutSideBySide {
 		// Each person's bar of their own, named under it.
 		made.Kind, made.BarNames = chart.Bars, true
@@ -492,6 +500,8 @@ func (app *app) updateActivity() {
 		view.by.Step(1)
 	case !typing && keys.Typed('g'):
 		view.layout.Step(1)
+	case !typing && keys.Typed('c'):
+		view.count.Step(1)
 	case !typing && keys.Typed('s'):
 		app.sortActivity((view.sorted.column + 1) % (len(activityMeasures) + 1))
 	}
@@ -623,6 +633,54 @@ func activityChart(summary activity.Summary, measure activityMeasure, shown acti
 		made.Series[0].Points = append(made.Series[0].Points, ends...)
 	}
 	return made
+}
+
+// How the chart counts: each period's own, or everything from the range's
+// start up to it.
+const (
+	countPerPeriod = "period"
+	countAddedUp   = "added"
+)
+
+// activityAddedUp is a measure added up period by period over the range:
+// every period has each person's total so far, carried through those
+// they did nothing in. A bar's link still says what they did in it.
+func activityAddedUp(summary activity.Summary, measure activityMeasure, shown activityRange, now time.Time) chart.Chart {
+	made := activityChart(summary, measure, shown, now)
+	made.Title = measure.title + " per " + shown.noun() + ", added up"
+	starts := periodStarts(shown.period, shown.since(now), now)
+	for index, person := range summary.People {
+		series := chart.Series{Name: person.Name}
+		value := 0
+		for _, start := range starts {
+			if totals, ok := summary.SoFar[person][start]; ok {
+				value = measure.of(totals)
+			}
+			point := chart.Point{Time: start, Y: float64(value)}
+			if _, did := summary.ByPeriod[person][start]; did {
+				point.Link = activityPointLink(index, start)
+			}
+			series.Points = append(series.Points, point)
+		}
+		made.Series[index] = series
+	}
+	return made
+}
+
+// periodStarts are the starts of the periods from one moment's to
+// another's, as the summary keys them.
+func periodStarts(period chart.Period, from time.Time, to time.Time) []time.Time {
+	last := calendarDay(period.Start(to))
+	var starts []time.Time
+	for current := calendarDay(period.Start(from)); !current.After(last); {
+		starts = append(starts, current)
+		next := current
+		for calendarDay(period.Start(next)).Equal(current) {
+			next = next.AddDate(0, 0, 1) // a month is the longest: at most 31 steps
+		}
+		current = calendarDay(period.Start(next))
+	}
+	return starts
 }
 
 // calendarDay is a moment's day as midnight UTC, as the summary keys its
